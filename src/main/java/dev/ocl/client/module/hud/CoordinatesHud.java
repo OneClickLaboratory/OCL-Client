@@ -1,0 +1,25 @@
+package dev.ocl.client.module.hud;
+
+import dev.ocl.client.gui.Theme;
+import dev.ocl.client.module.HudModule;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.util.Render2D;
+import net.minecraft.client.gui.DrawContext;
+
+public class CoordinatesHud extends HudModule {
+    private final BoolSetting direction = add(new BoolSetting("Направление", true));
+
+    public CoordinatesHud() { super("Координаты", "XYZ и направление взгляда"); setEnabled(true); }
+
+    @Override
+    public void render(DrawContext ctx) {
+        if (mc.player == null) return;
+        String text = String.format("XYZ: %d %d %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
+        if (direction.get()) text += "  |  " + mc.player.getHorizontalFacing().asString();
+        int w = mc.textRenderer.getWidth(text) + 12;
+        int y = mc.getWindow().getScaledHeight() - 22;
+        Render2D.round(ctx, 6, y, w, 16, Theme.HUD_BG);
+        ctx.fill(6, y, 8, y + 16, Theme.ACCENT);
+        ctx.drawText(mc.textRenderer, text, 12, y + 4, Theme.TEXT, true);
+    }
+}

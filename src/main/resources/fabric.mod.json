@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "oclclient",
+  "version": "${version}",
+  "name": "OCL-Client",
+  "description": "Визуальный клиент-помощник: HUD, визуал, PvP-инфо, выживание, оптимизация.",
+  "authors": ["OCL"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.ocl.client.OCLClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

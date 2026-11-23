@@ -1,0 +1,273 @@
+package dev.ocl.client.gui;
+
+import dev.ocl.client.config.ConfigManager;
+import dev.ocl.client.module.Category;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ModeSetting;
+import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.setting.Setting;
+import dev.ocl.client.util.Render2D;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Главное меню OCL-Client: сайдбар с категориями слева, карточки модулей справа. */
+public class ClickGuiScreen extends Screen {
+    private static final int W = 520, H = 300, SIDE = 112;
+    private static final int HEADER = 20, ROW = 22, GAP = 6;
+
+    private record Hit(int x, int y, int w, int h, Module module, Setting setting) {
+        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
+    private static Category lastCategory = Category.HUD;
+
+    private Category current = lastCategory;
+    private String search = "";
+    private boolean searching;
+    private double scroll;
+    private Module expanded;
+    private NumberSetting dragging;
+    private int dragX, dragW;
+    private final List<Hit> hits = new ArrayList<>();
+
+    private int x0, y0, cx, cy, cw, ch;
+
+    public ClickGuiScreen() { super(Text.literal("OCL-Client")); }
+
+    @Override public boolean shouldPause() { return false; }
+
+    @Override
+    public void removed() { ConfigManager.save(); }
+
+    private List<Module> visibleModules() {
+        if (!search.isEmpty()) {
+            String q = search.toLowerCase(Locale.ROOT);
+            List<Module> r = new ArrayList<>();
+            for (Module m : ModuleManager.all()) if (m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
+            return r;
+        }
+        return ModuleManager.byCategory(current);
+    }
+
+    private int cardHeight(Module m) {
+        return HEADER + (m == expanded ? m.getSettings().size() * ROW + 2 : 0);
+    }
+
+    @Override
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        x0 = (width - W) / 2;
+        y0 = (height - H) / 2;
+        cx = x0 + SIDE + 10;
+        cy = y0 + 30;
+        cw = W - SIDE - 20;
+        ch = H - 40;
+
+        ctx.fill(0, 0, width, height, 0x80000000);
+        Render2D.round(ctx, x0, y0, W, H, Theme.BG);
+        ctx.fill(x0 + 1, y0 + 1, x0 + SIDE, y0 + H - 1, Theme.SIDEBAR);
+
+        // Логотип
+        ctx.drawText(textRenderer, Text.literal("OCL-CLIENT").formatted(Formatting.BOLD), x0 + 12, y0 + 12, Theme.TEXT, false);
+        ctx.drawText(textRenderer, "main", x0 + 12, y0 + 30, Theme.TEXT_DIM, false);
+
+        // Категории
+        Category[] cats = Category.values();
+        for (int i = 0; i < cats.length; i++) {
+            int ry = catY(i);
+            boolean sel = cats[i] == current && search.isEmpty();
+            boolean hov = mouseX >= x0 && mouseX < x0 + SIDE && mouseY >= ry && mouseY < ry + 18;
+            if (sel) {
+                Render2D.round(ctx, x0 + 6, ry, SIDE - 12, 18, Theme.CARD_HI);
+                ctx.fill(x0 + 6, ry + 3, x0 + 8, ry + 15, Theme.ACCENT);
+            }
+            ctx.drawText(textRenderer, cats[i].title, x0 + 16, ry + 5, sel || hov ? Theme.TEXT : Theme.TEXT_DIM, false);
+        }
+
+        // Поиск
+        int sy = y0 + H - 28;
+        Render2D.round(ctx, x0 + 8, sy, SIDE - 16, 16, searching ? Theme.CARD_HI : Theme.CARD);
+        String st = search.isEmpty() && !searching ? "Поиск" : search + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+        ctx.drawText(textRenderer, st, x0 + 14, sy + 4, search.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
+
+        // Заголовок
+        String title = search.isEmpty() ? current.title : "Поиск: " + search;
+        ctx.drawText(textRenderer, Text.literal(title).formatted(Formatting.BOLD), cx, y0 + 12, Theme.TEXT, false);
+
+        // Модули
+        hits.clear();
+        List<Module> list = visibleModules();
+        int colW = (cw - 8) / 2;
+        int[] heights = {0, 0};
+
+        ctx.enableScissor(cx, cy, cx + cw, cy + ch);
+        for (Module m : list) {
+            int col = heights[0] <= heights[1] ? 0 : 1;
+            int x = cx + col * (colW + 8);
+            int y = cy + heights[col] - (int) scroll;
+            int h = cardHeight(m);
+            drawCard(ctx, m, x, y, colW, h, mouseX, mouseY);
+            heights[col] += h + GAP;
+        }
+        if (list.isEmpty()) {
+            ctx.drawText(textRenderer, "Модули появятся на следующих этапах", cx + 4, cy + 8, Theme.TEXT_DIM, false);
+        }
+        ctx.disableScissor();
+
+        double maxScroll = Math.max(0, Math.max(heights[0], heights[1]) - ch);
+        scroll = Math.max(0, Math.min(maxScroll, scroll));
+    }
+
+    private int catY(int i) { return y0 + 46 + i * 20; }
+
+    private void drawCard(DrawContext ctx, Module m, int x, int y, int w, int h, int mx, int my) {
+        boolean hov = mx >= x && mx < x + w && my >= y && my < y + HEADER && my >= cy && my < cy + ch;
+        Render2D.round(ctx, x, y, w, h, hov ? Theme.CARD_HI : Theme.CARD);
+        ctx.drawText(textRenderer, m.name, x + 7, y + 6, m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
+        drawToggle(ctx, x + w - 25, y + 6, m.isEnabled());
+        hits.add(new Hit(x, y, w, HEADER, m, null));
+
+        if (m == expanded) {
+            int sy = y + HEADER;
+            for (Setting s : m.getSettings()) {
+                drawSetting(ctx, s, x, sy, w);
+                hits.add(new Hit(x, sy, w, ROW, m, s));
+                sy += ROW;
+            }
+        }
+    }
+
+    private void drawToggle(DrawContext ctx, int x, int y, boolean on) {
+        Render2D.round(ctx, x, y, 18, 9, on ? Theme.ACCENT : Theme.OFF);
+        int kx = on ? x + 10 : x + 1;
+        ctx.fill(kx, y + 1, kx + 7, y + 8, Theme.TEXT);
+    }
+
+    private void drawSetting(DrawContext ctx, Setting s, int x, int y, int w) {
+        if (s instanceof BoolSetting b) {
+            ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            drawToggle(ctx, x + w - 25, y + 6, b.get());
+        } else if (s instanceof NumberSetting n) {
+            ctx.drawText(textRenderer, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
+            String v = n.step >= 1 ? String.valueOf(n.getInt()) : String.format(Locale.ROOT, "%.1f", n.get());
+            ctx.drawText(textRenderer, v, x + w - 7 - textRenderer.getWidth(v), y + 3, Theme.TEXT, false);
+            int bx = x + 7, bw = w - 14, by = y + 15;
+            ctx.fill(bx, by, bx + bw, by + 3, Theme.OFF);
+            int fill = (int) (bw * (n.get() - n.min) / (n.max - n.min));
+            ctx.fill(bx, by, bx + fill, by + 3, Theme.ACCENT);
+            ctx.fill(bx + fill - 1, by - 1, bx + fill + 1, by + 4, Theme.TEXT);
+        } else if (s instanceof ModeSetting md) {
+            ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            ctx.drawText(textRenderer, md.get(), x + w - 7 - textRenderer.getWidth(md.get()), y + 7, Theme.ACCENT, false);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        searching = false;
+
+        // Категории
+        Category[] cats = Category.values();
+        for (int i = 0; i < cats.length; i++) {
+            int ry = catY(i);
+            if (mx >= x0 && mx < x0 + SIDE && my >= ry && my < ry + 18) {
+                current = cats[i];
+                lastCategory = current;
+                search = "";
+                scroll = 0;
+                expanded = null;
+                return true;
+            }
+        }
+
+        // Поиск
+        int sy = y0 + H - 28;
+        if (mx >= x0 + 8 && mx < x0 + SIDE - 8 && my >= sy && my < sy + 16) {
+            searching = true;
+            return true;
+        }
+
+        // Модули и настройки
+        if (mx >= cx && mx < cx + cw && my >= cy && my < cy + ch) {
+            for (Hit h : hits) {
+                if (!h.in(mx, my)) continue;
+                if (h.setting == null) {
+                    if (button == 0) h.module.toggle();
+                    else if (button == 1 && !h.module.getSettings().isEmpty()) {
+                        expanded = expanded == h.module ? null : h.module;
+                    }
+                } else if (h.setting instanceof BoolSetting b) {
+                    b.toggle();
+                } else if (h.setting instanceof ModeSetting md) {
+                    md.cycle();
+                } else if (h.setting instanceof NumberSetting n) {
+                    dragging = n;
+                    dragX = h.x + 7;
+                    dragW = h.w - 14;
+                    updateSlider(mx);
+                }
+                return true;
+            }
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    private void updateSlider(double mx) {
+        if (dragging == null) return;
+        double t = Math.max(0, Math.min(1, (mx - dragX) / dragW));
+        dragging.set(dragging.min + t * (dragging.max - dragging.min));
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (dragging != null) { updateSlider(mx); return true; }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        dragging = null;
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        scroll -= vertical * 20;
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (searching) {
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
+                search = search.substring(0, search.length() - 1);
+                scroll = 0;
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
+                searching = false;
+                return true;
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char chr, int modifiers) {
+        if (searching && chr >= 32 && search.length() < 20) {
+            search += chr;
+            scroll = 0;
+            return true;
+        }
+        return super.charTyped(chr, modifiers);
+    }
+}
