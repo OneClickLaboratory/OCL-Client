@@ -16,14 +16,16 @@ public class WorldEnvModule extends Module {
     private final NumberSetting time = add(new NumberSetting("Время суток (тики)", 6000, 0, 24000, 100));
     private final NumberSetting speed = add(new NumberSetting("Скорость времени", 5, 0.5, 60, 0.5));
 
-    private double t = -1;
-    private long last = System.nanoTime();
+    // Текущее время суток, которое мы установили. Обновляем его вручную —
+    // в ClientWorld нет геттера для чтения времени, только setLevelProperties().setTimeOfDay().
+    private long timeOfDay = -1;
+    private long lastNano = System.nanoTime();
 
     public WorldEnvModule() {
         super("Погода и время", "Локально меняет погоду и время суток (0=утро, 6000=день, 13000=ночь)", Category.RENDER);
     }
 
-    @Override public void onDisable() { t = -1; }
+    @Override public void onDisable() { timeOfDay = -1; }
 
     @Override
     public void onFrame() {
@@ -31,18 +33,19 @@ public class WorldEnvModule extends Module {
         if (w == null) return;
 
         long now = System.nanoTime();
-        double dt = Math.min(0.1, (now - last) / 1e9);
-        last = now;
+        double dt = Math.min(0.1, (now - lastNano) / 1e9);
+        lastNano = now;
 
         if (timeMode.is("Фиксированное")) {
-            w.setDayTime((long) time.get());
-            t = -1;
+            long target = (long) time.get();
+            w.getLevelProperties().setTimeOfDay(target);
+            timeOfDay = target;
         } else if (timeMode.is("Идёт быстрее")) {
-            if (t < 0) t = Math.max(0, w.getDayTime());
-            t += dt * 20.0 * speed.get();
-            w.setDayTime((long) t);
+            if (timeOfDay < 0) timeOfDay = (long) time.get();
+            timeOfDay += (long) (dt * 20.0 * speed.get());
+            w.getLevelProperties().setTimeOfDay(timeOfDay % 24000L);
         } else {
-            t = -1;
+            timeOfDay = -1;
         }
 
         if (!weather.is("Как на сервере")) {
