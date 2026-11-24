@@ -1,8 +1,14 @@
 package dev.ocl.client.module;
 
+import dev.ocl.client.module.hud.ArmorHud;
 import dev.ocl.client.module.hud.CoordinatesHud;
+import dev.ocl.client.module.hud.CpsHud;
 import dev.ocl.client.module.hud.FpsPingHud;
+import dev.ocl.client.module.hud.ItemCounterHud;
+import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
+import dev.ocl.client.module.render.ViewModelModule;
+import dev.ocl.client.module.render.ZoomModule;
 import net.minecraft.client.gui.DrawContext;
 
 import java.util.ArrayList;
@@ -18,6 +24,12 @@ public final class ModuleManager {
         register(new WatermarkHud());
         register(new FpsPingHud());
         register(new CoordinatesHud());
+        register(new CpsHud());
+        register(new ArmorHud());
+        register(new ItemCounterHud());
+        register(new PotionHud());
+        register(new ViewModelModule());
+        register(new ZoomModule());
         // Следующие этапы: визуал (атмосфера мира, China Hat), PvP-инфо, выживание, оптимизация.
     }
 

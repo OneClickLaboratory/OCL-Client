@@ -3,6 +3,7 @@ package dev.ocl.client;
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.module.render.ZoomModule;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -33,9 +34,13 @@ public class OCLClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc.options.hudHidden || mc.currentScreen instanceof ClickGuiScreen) return;
+            if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.renderOverlay(ctx);
             ModuleManager.renderHud(ctx);
         });
 
-        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> ConfigManager.save());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
+            if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
+            ConfigManager.save();
+        });
     }
 }

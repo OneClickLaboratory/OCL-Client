@@ -5,6 +5,8 @@ import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ButtonSetting;
+import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.setting.Setting;
@@ -36,6 +38,7 @@ public class ClickGuiScreen extends Screen {
     private double scroll;
     private Module expanded;
     private NumberSetting dragging;
+    private KeybindSetting listeningBind;
     private int dragX, dragW;
     private final List<Hit> hits = new ArrayList<>();
 
@@ -157,13 +160,20 @@ public class ClickGuiScreen extends Screen {
             drawToggle(ctx, x + w - 25, y + 6, b.get());
         } else if (s instanceof NumberSetting n) {
             ctx.drawText(textRenderer, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
-            String v = n.step >= 1 ? String.valueOf(n.getInt()) : String.format(Locale.ROOT, "%.1f", n.get());
+            String v = n.step >= 1 ? String.valueOf(n.getInt()) : String.format(Locale.ROOT, n.step >= 0.1 ? "%.1f" : "%.2f", n.get());
             ctx.drawText(textRenderer, v, x + w - 7 - textRenderer.getWidth(v), y + 3, Theme.TEXT, false);
             int bx = x + 7, bw = w - 14, by = y + 15;
             ctx.fill(bx, by, bx + bw, by + 3, Theme.OFF);
             int fill = (int) (bw * (n.get() - n.min) / (n.max - n.min));
             ctx.fill(bx, by, bx + fill, by + 3, Theme.ACCENT);
             ctx.fill(bx + fill - 1, by - 1, bx + fill + 1, by + 4, Theme.TEXT);
+        } else if (s instanceof ButtonSetting) {
+            Render2D.round(ctx, x + 7, y + 3, w - 14, 16, Theme.CARD_HI);
+            ctx.drawText(textRenderer, s.name, x + (w - textRenderer.getWidth(s.name)) / 2, y + 7, Theme.TEXT, false);
+        } else if (s instanceof KeybindSetting kb) {
+            ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            String v = "[" + kb.displayName() + "]";
+            ctx.drawText(textRenderer, v, x + w - 7 - textRenderer.getWidth(v), y + 7, kb.listening ? Theme.TEXT : Theme.ACCENT, false);
         } else if (s instanceof ModeSetting md) {
             ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
             ctx.drawText(textRenderer, md.get(), x + w - 7 - textRenderer.getWidth(md.get()), y + 7, Theme.ACCENT, false);
@@ -173,6 +183,16 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         searching = false;
+        if (listeningBind != null) {
+            if (button >= 2) {
+                listeningBind.set(KeybindSetting.MOUSE_BASE + button);
+                listeningBind.listening = false;
+                listeningBind = null;
+                return true;
+            }
+            listeningBind.listening = false;
+            listeningBind = null;
+        }
 
         // Категории
         Category[] cats = Category.values();
@@ -206,6 +226,11 @@ public class ClickGuiScreen extends Screen {
                     }
                 } else if (h.setting instanceof BoolSetting b) {
                     b.toggle();
+                } else if (h.setting instanceof KeybindSetting kb) {
+                    kb.listening = true;
+                    listeningBind = kb;
+                } else if (h.setting instanceof ButtonSetting bt) {
+                    bt.action.run();
                 } else if (h.setting instanceof ModeSetting md) {
                     md.cycle();
                 } else if (h.setting instanceof NumberSetting n) {
@@ -246,6 +271,13 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (listeningBind != null) {
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) listeningBind.set(KeybindSetting.NONE);
+            else if (keyCode != GLFW.GLFW_KEY_ESCAPE) listeningBind.set(keyCode);
+            listeningBind.listening = false;
+            listeningBind = null;
+            return true;
+        }
         if (searching) {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
                 search = search.substring(0, search.length() - 1);
