@@ -11,11 +11,22 @@ public class CoordinatesHud extends HudModule {
 
     public CoordinatesHud() { super("Координаты", "XYZ и направление взгляда"); setEnabled(true); }
 
+    private String text() {
+        if (mc.player == null) return "XYZ: 0 0 0";
+        String text = String.format("XYZ: %d %d %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
+        if (direction.get()) text += "  |  " + mc.player.getHorizontalFacing().asString();
+        return text;
+    }
+
+    @Override
+    public int[] hudBounds() {
+        return new int[]{6, mc.getWindow().getScaledHeight() - 22, mc.textRenderer.getWidth(text()) + 12, 16};
+    }
+
     @Override
     public void render(DrawContext ctx) {
         if (mc.player == null) return;
-        String text = String.format("XYZ: %d %d %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
-        if (direction.get()) text += "  |  " + mc.player.getHorizontalFacing().asString();
+        String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
         int y = mc.getWindow().getScaledHeight() - 22;
         Render2D.round(ctx, 6, y, w, 16, Theme.HUD_BG);

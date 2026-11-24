@@ -13,6 +13,11 @@ public class ArmorHud extends HudModule {
     public ArmorHud() { super("Броня", "Надетая броня и её прочность"); }
 
     @Override
+    public int[] hudBounds() {
+        return new int[]{mc.getWindow().getScaledWidth() - 64, mc.getWindow().getScaledHeight() / 2 - 36, 62, 72};
+    }
+
+    @Override
     public void render(DrawContext ctx) {
         if (mc.player == null) return;
         EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};

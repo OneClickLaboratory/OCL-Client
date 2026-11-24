@@ -38,6 +38,7 @@ public class WaypointsModule extends Module {
     public WaypointsModule() {
         super("Метки", "Метки на блоках в мире, радар и список координат", Category.UTIL);
         INSTANCE = this;
+        enableHudMove();
         setEnabled(true);
         add(new ButtonSetting("Открыть список меток", () -> mc.setScreen(new WaypointScreen())));
         add(new ButtonSetting("Добавить метку здесь", () -> addHere("")));
@@ -134,6 +135,12 @@ public class WaypointsModule extends Module {
     }
 
     // ---------- радар ----------
+    @Override
+    public int[] hudBounds() {
+        if (!radar.get()) return null;
+        return new int[]{mc.getWindow().getScaledWidth() - 82, 6, 76, 76};
+    }
+
     @Override
     public void renderHud(DrawContext ctx) {
         if (!radar.get() || mc.player == null) return;

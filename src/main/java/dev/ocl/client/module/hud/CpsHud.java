@@ -15,6 +15,11 @@ public class CpsHud extends HudModule {
 
     public CpsHud() { super("CPS", "Клики в секунду (ЛКМ | ПКМ)"); }
 
+    private String text() { return "CPS  " + left.size() + "  |  " + right.size(); }
+
+    @Override
+    public int[] hudBounds() { return new int[]{6, 46, mc.textRenderer.getWidth(text()) + 12, 16}; }
+
     @Override
     public void render(DrawContext ctx) {
         long win = mc.getWindow().getHandle();
@@ -29,7 +34,7 @@ public class CpsHud extends HudModule {
         while (!left.isEmpty() && now - left.peekFirst() > 1000) left.pollFirst();
         while (!right.isEmpty() && now - right.peekFirst() > 1000) right.pollFirst();
 
-        String text = "CPS  " + left.size() + "  |  " + right.size();
+        String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
         Render2D.round(ctx, 6, 46, w, 16, Theme.HUD_BG);
         ctx.fill(6, 46, 8, 62, Theme.ACCENT);

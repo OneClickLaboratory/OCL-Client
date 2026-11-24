@@ -7,6 +7,8 @@ import dev.ocl.client.module.hud.FpsPingHud;
 import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
+import dev.ocl.client.module.render.FreeLookModule;
+import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.ViewModelModule;
 import dev.ocl.client.module.render.WorldEnvModule;
 import dev.ocl.client.module.util.MusicModule;
@@ -35,6 +37,8 @@ public final class ModuleManager {
         register(new ViewModelModule());
         register(new ZoomModule());
         register(new WorldEnvModule());
+        register(new NoRenderModule());
+        register(new FreeLookModule());
         register(new WaypointsModule());
         register(new MusicModule());
         // Следующие этапы: визуал (атмосфера мира, China Hat), PvP-инфо, выживание, оптимизация.
@@ -61,7 +65,15 @@ public final class ModuleManager {
 
     public static void renderHud(DrawContext ctx) {
         for (Module m : MODULES) {
-            if (m.isEnabled()) m.renderHud(ctx);
+            if (!m.isEnabled()) continue;
+            if (m.isMovable()) {
+                ctx.getMatrices().push();
+                ctx.getMatrices().translate((float) m.hudOffX(), (float) m.hudOffY(), 0f);
+                m.renderHud(ctx);
+                ctx.getMatrices().pop();
+            } else {
+                m.renderHud(ctx);
+            }
         }
     }
 }

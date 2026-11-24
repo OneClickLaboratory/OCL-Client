@@ -1,11 +1,13 @@
 package dev.ocl.client.mixin;
 
+import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.ZoomModule;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(GameRenderer.class)
@@ -17,5 +19,15 @@ public class GameRendererMixin {
         if (!changingFov) return; // руку не трогаем, только мир
         ZoomModule z = ZoomModule.INSTANCE;
         if (z != null) cir.setReturnValue((float) z.modifyFov(cir.getReturnValueF()));
+    }
+
+    @Inject(method = "tiltViewWhenHurt", at = @At("HEAD"), cancellable = true, require = 0)
+    private void ocl$hurtTilt(CallbackInfo ci) {
+        if (NoRenderModule.noHurtTilt()) ci.cancel();
+    }
+
+    @Inject(method = "showFloatingItem", at = @At("HEAD"), cancellable = true, require = 0)
+    private void ocl$totem(CallbackInfo ci) {
+        if (NoRenderModule.noTotem()) ci.cancel();
     }
 }

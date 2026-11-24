@@ -3,6 +3,7 @@ package dev.ocl.client;
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.ZoomModule;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -46,6 +47,7 @@ public class OCLClient implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
+            if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();
             ConfigManager.save();
         });
     }

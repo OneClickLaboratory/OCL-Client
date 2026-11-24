@@ -5,7 +5,11 @@
   "client": [
     "HeldItemRendererMixin",
     "GameRendererMixin",
-    "MouseMixin"
+    "MouseMixin",
+    "EntityMixin",
+    "CameraMixin",
+    "InGameOverlayRendererMixin",
+    "InGameHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

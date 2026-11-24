@@ -70,7 +70,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private int cardHeight(Module m) {
-        return HEADER + (m == expanded ? m.getSettings().size() * ROW + 2 : 0);
+        return HEADER + (m == expanded ? m.getVisibleSettings().size() * ROW + 2 : 0);
     }
 
     @Override
@@ -108,6 +108,13 @@ public class ClickGuiScreen extends Screen {
         Render2D.round(ctx, x0 + 8, sy, SIDE - 16, 16, searching ? Theme.CARD_HI : Theme.CARD);
         String st = search.isEmpty() && !searching ? "Поиск" : search + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
         ctx.drawText(textRenderer, st, x0 + 14, sy + 4, search.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
+
+        // Кнопка редактора HUD
+        int hy = y0 + H - 50;
+        boolean hovHud = mouseX >= x0 + 8 && mouseX < x0 + SIDE - 8 && mouseY >= hy && mouseY < hy + 16;
+        Render2D.round(ctx, x0 + 8, hy, SIDE - 16, 16, hovHud ? Theme.ACCENT : Theme.CARD_HI);
+        String hl = "Редактор HUD";
+        ctx.drawText(textRenderer, hl, x0 + 8 + (SIDE - 16 - textRenderer.getWidth(hl)) / 2, hy + 4, Theme.TEXT, false);
 
         // Заголовок
         String title = search.isEmpty() ? current.title : "Поиск: " + search;
@@ -219,7 +226,7 @@ public class ClickGuiScreen extends Screen {
 
         if (m == expanded) {
             int sy = y + HEADER;
-            for (Setting s : m.getSettings()) {
+            for (Setting s : m.getVisibleSettings()) {
                 drawSetting(ctx, s, x, sy, w);
                 hits.add(new Hit(x, sy, w, ROW, m, s));
                 sy += ROW;
@@ -288,6 +295,13 @@ public class ClickGuiScreen extends Screen {
             }
         }
 
+        // Редактор HUD
+        int hy = y0 + H - 50;
+        if (mx >= x0 + 8 && mx < x0 + SIDE - 8 && my >= hy && my < hy + 16) {
+            client.setScreen(new HudEditorScreen());
+            return true;
+        }
+
         // Поиск
         int sy = y0 + H - 28;
         if (mx >= x0 + 8 && mx < x0 + SIDE - 8 && my >= sy && my < sy + 16) {
@@ -311,7 +325,7 @@ public class ClickGuiScreen extends Screen {
                 if (!h.in(mx, my)) continue;
                 if (h.setting == null) {
                     if (button == 0) h.module.toggle();
-                    else if (button == 1 && !h.module.getSettings().isEmpty()) {
+                    else if (button == 1 && !h.module.getVisibleSettings().isEmpty()) {
                         expanded = expanded == h.module ? null : h.module;
                     }
                 } else if (h.setting instanceof BoolSetting b) {

@@ -10,6 +10,18 @@ public class PotionHud extends HudModule {
     public PotionHud() { super("Эффекты", "Активные эффекты зелий и время до конца"); }
 
     @Override
+    public int[] hudBounds() {
+        int n = 0, w = 110;
+        if (mc.player != null) {
+            for (StatusEffectInstance e : mc.player.getStatusEffects()) {
+                n++;
+                w = Math.max(w, mc.textRenderer.getWidth(e.getEffectType().value().getName().getString() + " 10  10:00") + 12);
+            }
+        }
+        return new int[]{6, 70, w, Math.max(16, n * 18 - 2)};
+    }
+
+    @Override
     public void render(DrawContext ctx) {
         if (mc.player == null) return;
         int y = 70;

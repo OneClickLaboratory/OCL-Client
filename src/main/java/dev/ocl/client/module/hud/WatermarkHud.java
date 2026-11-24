@@ -11,10 +11,18 @@ public class WatermarkHud extends HudModule {
 
     public WatermarkHud() { super("Watermark", "Название клиента в углу экрана"); setEnabled(true); }
 
-    @Override
-    public void render(DrawContext ctx) {
+    private String text() {
         String text = "OCL-Client";
         if (showName.get() && mc.player != null) text += "  |  " + mc.player.getName().getString();
+        return text;
+    }
+
+    @Override
+    public int[] hudBounds() { return new int[]{6, 6, mc.textRenderer.getWidth(text()) + 12, 16}; }
+
+    @Override
+    public void render(DrawContext ctx) {
+        String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
         Render2D.round(ctx, 6, 6, w, 16, Theme.HUD_BG);
         ctx.fill(6, 6, 8, 22, Theme.ACCENT);

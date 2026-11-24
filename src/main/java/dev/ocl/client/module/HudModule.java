@@ -9,6 +9,7 @@ public abstract class HudModule extends Module {
 
     protected HudModule(String name, String description, Category category) {
         super(name, description, category);
+        enableHudMove();
     }
 
     public abstract void render(DrawContext ctx);

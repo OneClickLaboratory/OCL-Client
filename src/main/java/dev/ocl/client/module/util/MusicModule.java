@@ -113,17 +113,36 @@ public class MusicModule extends HudModule {
         return String.format("%d:%02d", s / 60, s % 60);
     }
 
-    @Override
-    public void render(DrawContext ctx) {
-        if (!showHud.get() || !player.isActive() || index < 0 || index >= tracks.size()) return;
+    private String title() {
+        if (index < 0 || index >= tracks.size()) return "";
         String name = tracks.get(index).getFileName().toString();
         int dot = name.lastIndexOf('.');
         if (dot > 0) name = name.substring(0, dot);
-        if (name.length() > 34) name = name.substring(0, 33) + "…";
-        String t = (player.isPaused() ? "❚❚ " : "♪ ") + name;
-        String pos = time(player.getPosMs()) + (player.getLenMs() > 0 ? " / " + time(player.getLenMs()) : "");
+        if (name.length() > 34) name = name.substring(0, 33) + "\u2026";
+        return (player.isPaused() ? "\u275A\u275A " : "\u266A ") + name;
+    }
 
-        int w = Math.max(150, Math.max(mc.textRenderer.getWidth(t), mc.textRenderer.getWidth(pos)) + 16);
+    private String posText() {
+        return time(player.getPosMs()) + (player.getLenMs() > 0 ? " / " + time(player.getLenMs()) : "");
+    }
+
+    private int boxWidth() {
+        if (!player.isActive() || index < 0 || index >= tracks.size()) return 150;
+        return Math.max(150, Math.max(mc.textRenderer.getWidth(title()), mc.textRenderer.getWidth(posText())) + 16);
+    }
+
+    @Override
+    public int[] hudBounds() {
+        int w = boxWidth();
+        return new int[]{(mc.getWindow().getScaledWidth() - w) / 2, 6, w, 26};
+    }
+
+    @Override
+    public void render(DrawContext ctx) {
+        if (!showHud.get() || !player.isActive() || index < 0 || index >= tracks.size()) return;
+        String t = title();
+        String pos = posText();
+        int w = boxWidth();
         int x = (mc.getWindow().getScaledWidth() - w) / 2, y = 6;
         Render2D.round(ctx, x, y, w, 26, Theme.HUD_BG);
         ctx.fill(x, y, x + 2, y + 26, Theme.ACCENT);

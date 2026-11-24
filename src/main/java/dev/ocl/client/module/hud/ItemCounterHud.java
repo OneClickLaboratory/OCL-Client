@@ -33,6 +33,29 @@ public class ItemCounterHud extends HudModule {
     }
 
     @Override
+    public int[] hudBounds() {
+        int total = 8;
+        int n = 0;
+        if (mc.player != null) {
+            for (Item it : enabledItems()) {
+                total += 18 + mc.textRenderer.getWidth(String.valueOf(count(it))) + 8;
+                n++;
+            }
+        }
+        if (n == 0) total = 100;
+        return new int[]{mc.getWindow().getScaledWidth() - total - 6, mc.getWindow().getScaledHeight() - 26, total, 22};
+    }
+
+    private List<Item> enabledItems() {
+        List<Item> items = new ArrayList<>();
+        if (totems.get()) items.add(Items.TOTEM_OF_UNDYING);
+        if (crystals.get()) items.add(Items.END_CRYSTAL);
+        if (apples.get()) items.add(Items.GOLDEN_APPLE);
+        if (pearls.get()) items.add(Items.ENDER_PEARL);
+        return items;
+    }
+
+    @Override
     public void render(DrawContext ctx) {
         if (mc.player == null) return;
         List<Item> items = new ArrayList<>();
