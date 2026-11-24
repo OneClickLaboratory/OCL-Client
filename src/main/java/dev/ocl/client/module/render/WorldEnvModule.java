@@ -35,12 +35,12 @@ public class WorldEnvModule extends Module {
         last = now;
 
         if (timeMode.is("Фиксированное")) {
-            w.setTimeOfDay((long) time.get());
+            w.setDayTime((long) time.get());
             t = -1;
         } else if (timeMode.is("Идёт быстрее")) {
-            if (t < 0) t = Math.max(0, w.getTimeOfDay());
+            if (t < 0) t = Math.max(0, w.getDayTime());
             t += dt * 20.0 * speed.get();
-            w.setTimeOfDay((long) t);
+            w.setDayTime((long) t);
         } else {
             t = -1;
         }
