@@ -11,6 +11,7 @@ public class KeybindSetting extends Setting {
     public static final int MOUSE_BASE = 1000;
 
     public boolean listening;
+    private boolean wasDown;
     private int key;
 
     public KeybindSetting(String name, int defaultKey) { super(name); this.key = defaultKey; }
@@ -22,6 +23,14 @@ public class KeybindSetting extends Setting {
         if (key < 0) return false;
         if (key >= MOUSE_BASE) return GLFW.glfwGetMouseButton(window, key - MOUSE_BASE) == GLFW.GLFW_PRESS;
         return GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS;
+    }
+
+    /** true один раз в момент нажатия (не повторяется при удержании). */
+    public boolean consumePress(long window, boolean allowed) {
+        boolean down = allowed && isDown(window);
+        boolean r = down && !wasDown;
+        wasDown = down;
+        return r;
     }
 
     public String displayName() {

@@ -12,14 +12,21 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.Stream;
 
+/** Текущая конфигурация (oclclient.json) и именованные профили (config/oclclient/profiles/*.json). */
 public final class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("oclclient.json");
+    private static final Path PROFILES = FabricLoader.getInstance().getConfigDir().resolve("oclclient").resolve("profiles");
 
     private ConfigManager() {}
 
-    public static void save() {
+    // ---------- сериализация ----------
+    private static JsonObject toJson() {
         JsonObject root = new JsonObject();
         for (Module m : ModuleManager.all()) {
             JsonObject o = new JsonObject();
@@ -29,29 +36,87 @@ public final class ConfigManager {
             o.add("settings", s);
             root.add(m.name, o);
         }
+        return root;
+    }
+
+    private static void fromJson(JsonObject root) {
+        for (Module m : ModuleManager.all()) {
+            if (!root.has(m.name)) continue;
+            JsonObject o = root.getAsJsonObject(m.name);
+            if (o.has("enabled")) m.setEnabled(o.get("enabled").getAsBoolean());
+            if (o.has("settings")) {
+                JsonObject s = o.getAsJsonObject("settings");
+                for (Setting st : m.getSettings()) if (s.has(st.name)) st.load(s.get(st.name));
+            }
+        }
+    }
+
+    private static void write(Path file) {
         try {
-            Files.writeString(FILE, GSON.toJson(root), StandardCharsets.UTF_8);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, GSON.toJson(toJson()), StandardCharsets.UTF_8);
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    public static void load() {
-        if (!Files.exists(FILE)) return;
+    private static boolean read(Path file) {
         try {
-            JsonObject root = GSON.fromJson(Files.readString(FILE, StandardCharsets.UTF_8), JsonObject.class);
-            if (root == null) return;
-            for (Module m : ModuleManager.all()) {
-                if (!root.has(m.name)) continue;
-                JsonObject o = root.getAsJsonObject(m.name);
-                if (o.has("enabled")) m.setEnabled(o.get("enabled").getAsBoolean());
-                if (o.has("settings")) {
-                    JsonObject s = o.getAsJsonObject("settings");
-                    for (Setting st : m.getSettings()) if (s.has(st.name)) st.load(s.get(st.name));
-                }
-            }
+            if (!Files.exists(file)) return false;
+            JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
+            if (root == null) return false;
+            fromJson(root);
+            return true;
         } catch (Exception e) {
             e.printStackTrace();
+            return false;
+        }
+    }
+
+    // ---------- текущая конфигурация ----------
+    public static void save() { write(FILE); }
+    public static void load() { read(FILE); }
+
+    // ---------- профили ----------
+    public static String sanitize(String name) {
+        if (name == null) return "";
+        return name.trim().replaceAll("[^\\p{L}\\p{N} _\\-]", "").trim();
+    }
+
+    private static Path profile(String name) { return PROFILES.resolve(sanitize(name) + ".json"); }
+
+    public static List<String> listProfiles() {
+        List<String> r = new ArrayList<>();
+        try {
+            if (!Files.isDirectory(PROFILES)) return r;
+            try (Stream<Path> s = Files.list(PROFILES)) {
+                s.map(p -> p.getFileName().toString())
+                        .filter(n -> n.endsWith(".json"))
+                        .map(n -> n.substring(0, n.length() - 5))
+                        .forEach(r::add);
+            }
+        } catch (IOException ignored) {}
+        Collections.sort(r, String.CASE_INSENSITIVE_ORDER);
+        return r;
+    }
+
+    public static boolean saveProfile(String name) {
+        if (sanitize(name).isEmpty()) return false;
+        write(profile(name));
+        return true;
+    }
+
+    public static boolean loadProfile(String name) {
+        boolean ok = read(profile(name));
+        if (ok) save();
+        return ok;
+    }
+
+    public static boolean deleteProfile(String name) {
+        try {
+            return Files.deleteIfExists(profile(name));
+        } catch (IOException e) {
+            return false;
         }
     }
 }

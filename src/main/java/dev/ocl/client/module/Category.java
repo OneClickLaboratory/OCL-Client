@@ -6,7 +6,8 @@ public enum Category {
     RENDER("Визуал"),
     PLAYER("Игрок"),
     UTIL("Утилиты"),
-    HUD("HUD");
+    HUD("HUD"),
+    CONFIGS("Конфиги");
 
     public final String title;
     Category(String title) { this.title = title; }

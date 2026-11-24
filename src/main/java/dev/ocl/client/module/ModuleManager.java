@@ -8,6 +8,10 @@ import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.render.ViewModelModule;
+import dev.ocl.client.module.render.WorldEnvModule;
+import dev.ocl.client.module.util.MusicModule;
+import dev.ocl.client.module.util.WaypointsModule;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import dev.ocl.client.module.render.ZoomModule;
 import net.minecraft.client.gui.DrawContext;
 
@@ -30,6 +34,9 @@ public final class ModuleManager {
         register(new PotionHud());
         register(new ViewModelModule());
         register(new ZoomModule());
+        register(new WorldEnvModule());
+        register(new WaypointsModule());
+        register(new MusicModule());
         // Следующие этапы: визуал (атмосфера мира, China Hat), PvP-инфо, выживание, оптимизация.
     }
 
@@ -44,9 +51,17 @@ public final class ModuleManager {
         for (Module m : MODULES) if (m.isEnabled()) m.onTick();
     }
 
+    public static void frame() {
+        for (Module m : MODULES) if (m.isEnabled()) m.onFrame();
+    }
+
+    public static void renderWorld(WorldRenderContext ctx) {
+        for (Module m : MODULES) if (m.isEnabled()) m.renderWorld(ctx);
+    }
+
     public static void renderHud(DrawContext ctx) {
         for (Module m : MODULES) {
-            if (m.isEnabled() && m instanceof HudModule h) h.render(ctx);
+            if (m.isEnabled()) m.renderHud(ctx);
         }
     }
 }

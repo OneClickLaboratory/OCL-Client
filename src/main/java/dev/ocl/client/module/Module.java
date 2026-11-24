@@ -1,7 +1,9 @@
 package dev.ocl.client.module;
 
 import dev.ocl.client.setting.Setting;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,4 +38,10 @@ public abstract class Module {
     public void onEnable() {}
     public void onDisable() {}
     public void onTick() {}
+    /** Каждый кадр перед отрисовкой мира. */
+    public void onFrame() {}
+    /** 2D-отрисовка поверх игры (HUD). */
+    public void renderHud(DrawContext ctx) {}
+    /** 3D-отрисовка в мире. */
+    public void renderWorld(WorldRenderContext ctx) {}
 }

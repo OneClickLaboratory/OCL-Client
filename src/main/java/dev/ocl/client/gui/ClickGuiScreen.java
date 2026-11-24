@@ -39,6 +39,14 @@ public class ClickGuiScreen extends Screen {
     private Module expanded;
     private NumberSetting dragging;
     private KeybindSetting listeningBind;
+
+    private record CfgHit(int x, int y, int w, int h, boolean clip, Runnable action) {
+        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+    private final List<CfgHit> cfgHits = new ArrayList<>();
+    private String cfgName = "", cfgMsg = "";
+    private boolean naming;
+    private int listTop;
     private int dragX, dragW;
     private final List<Hit> hits = new ArrayList<>();
 
@@ -107,6 +115,11 @@ public class ClickGuiScreen extends Screen {
 
         // Модули
         hits.clear();
+        cfgHits.clear();
+        if (current == Category.CONFIGS && search.isEmpty()) {
+            renderConfigs(ctx, mouseX, mouseY);
+            return;
+        }
         List<Module> list = visibleModules();
         int colW = (cw - 8) / 2;
         int[] heights = {0, 0};
@@ -127,6 +140,72 @@ public class ClickGuiScreen extends Screen {
 
         double maxScroll = Math.max(0, Math.max(heights[0], heights[1]) - ch);
         scroll = Math.max(0, Math.min(maxScroll, scroll));
+    }
+
+    private void drawBtn(DrawContext ctx, int x, int y, int w, int h, String t, int mx, int my) {
+        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
+        Render2D.round(ctx, x, y, w, h, hov ? Theme.ACCENT : Theme.CARD_HI);
+        ctx.drawText(textRenderer, t, x + (w - textRenderer.getWidth(t)) / 2, y + (h - 8) / 2, Theme.TEXT, false);
+    }
+
+    private void saveNewConfig() {
+        String n = ConfigManager.sanitize(cfgName);
+        if (n.isEmpty()) { cfgMsg = "Введи название конфига"; return; }
+        ConfigManager.saveProfile(n);
+        cfgMsg = "Сохранено: " + n;
+        cfgName = "";
+        naming = false;
+    }
+
+    private void renderConfigs(DrawContext ctx, int mx, int my) {
+        int x = cx, y = cy;
+        int iw = cw - 100;
+        Render2D.round(ctx, x, y, iw, 18, naming ? Theme.CARD_HI : Theme.CARD);
+        boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
+        String t = cfgName.isEmpty() && !naming ? "Название нового конфига" : cfgName + (naming && blink ? "_" : "");
+        ctx.drawText(textRenderer, t, x + 6, y + 5, cfgName.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
+        cfgHits.add(new CfgHit(x, y, iw, 18, false, () -> naming = true));
+        drawBtn(ctx, x + iw + 6, y, cw - iw - 6, 18, "Сохранить", mx, my);
+        cfgHits.add(new CfgHit(x + iw + 6, y, cw - iw - 6, 18, false, this::saveNewConfig));
+
+        y += 24;
+        if (!cfgMsg.isEmpty()) ctx.drawText(textRenderer, cfgMsg, x, y, Theme.ACCENT, false);
+        y += 14;
+        listTop = y;
+
+        List<String> names = ConfigManager.listProfiles();
+        double maxScroll = Math.max(0, names.size() * 26 - (cy + ch - y));
+        scroll = Math.max(0, Math.min(maxScroll, scroll));
+
+        ctx.enableScissor(cx, y, cx + cw, cy + ch);
+        if (names.isEmpty()) {
+            ctx.drawText(textRenderer, "Конфигов пока нет. Введи название и нажми «Сохранить».", x + 2, y + 4, Theme.TEXT_DIM, false);
+        }
+        int ry = y - (int) scroll;
+        for (String n : names) {
+            final String name = n;
+            Render2D.round(ctx, x, ry, cw, 22, Theme.CARD);
+            ctx.drawText(textRenderer, name, x + 8, ry + 7, Theme.TEXT, false);
+            int bx = x + cw - 6 - 22;
+            drawBtn(ctx, bx, ry + 3, 22, 16, "X", mx, my);
+            cfgHits.add(new CfgHit(bx, ry + 3, 22, 16, true, () -> {
+                ConfigManager.deleteProfile(name);
+                cfgMsg = "Удалено: " + name;
+            }));
+            bx -= 4 + 62;
+            drawBtn(ctx, bx, ry + 3, 62, 16, "Перезапись", mx, my);
+            cfgHits.add(new CfgHit(bx, ry + 3, 62, 16, true, () -> {
+                ConfigManager.saveProfile(name);
+                cfgMsg = "Перезаписано: " + name;
+            }));
+            bx -= 4 + 62;
+            drawBtn(ctx, bx, ry + 3, 62, 16, "Загрузить", mx, my);
+            cfgHits.add(new CfgHit(bx, ry + 3, 62, 16, true, () -> {
+                cfgMsg = ConfigManager.loadProfile(name) ? "Загружен: " + name : "Не удалось загрузить: " + name;
+            }));
+            ry += 26;
+        }
+        ctx.disableScissor();
     }
 
     private int catY(int i) { return y0 + 46 + i * 20; }
@@ -183,6 +262,7 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         searching = false;
+        naming = false;
         if (listeningBind != null) {
             if (button >= 2) {
                 listeningBind.set(KeybindSetting.MOUSE_BASE + button);
@@ -213,6 +293,16 @@ public class ClickGuiScreen extends Screen {
         if (mx >= x0 + 8 && mx < x0 + SIDE - 8 && my >= sy && my < sy + 16) {
             searching = true;
             return true;
+        }
+
+        // Конфиги
+        if (current == Category.CONFIGS && search.isEmpty()) {
+            for (CfgHit h : cfgHits) {
+                if (!h.in(mx, my)) continue;
+                if (h.clip() && (my < listTop || my >= cy + ch)) continue;
+                h.action().run();
+                return true;
+            }
         }
 
         // Модули и настройки
@@ -278,6 +368,12 @@ public class ClickGuiScreen extends Screen {
             listeningBind = null;
             return true;
         }
+        if (naming) {
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !cfgName.isEmpty()) cfgName = cfgName.substring(0, cfgName.length() - 1);
+            else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) saveNewConfig();
+            else if (keyCode == GLFW.GLFW_KEY_ESCAPE) naming = false;
+            return true;
+        }
         if (searching) {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
                 search = search.substring(0, search.length() - 1);
@@ -295,6 +391,10 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
+        if (naming && chr >= 32 && cfgName.length() < 24) {
+            cfgName += chr;
+            return true;
+        }
         if (searching && chr >= 32 && search.length() < 20) {
             search += chr;
             scroll = 0;
