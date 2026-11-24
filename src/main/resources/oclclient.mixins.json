@@ -9,7 +9,11 @@
     "EntityMixin",
     "CameraMixin",
     "InGameOverlayRendererMixin",
-    "InGameHudMixin"
+    "InGameHudMixin",
+    "SplashOverlayMixin",
+    "ResourcePackFolderMixin",
+    "PackScreenFolderMixin",
+    "PackListWidgetFolderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

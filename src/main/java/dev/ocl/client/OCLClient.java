@@ -1,5 +1,6 @@
 package dev.ocl.client;
 
+import dev.ocl.client.bind.BindManager;
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
@@ -26,6 +27,7 @@ public class OCLClient implements ClientModInitializer {
         ModuleManager.init();
         WaypointManager.load();
         ConfigManager.load();
+        BindManager.load();
 
         openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.oclclient.gui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.oclclient"));
