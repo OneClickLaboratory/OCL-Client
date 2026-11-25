@@ -29,7 +29,7 @@ public class CrosshairModule extends Module {
     /** Нужно ли скрыть ванильный прицел (вызывается из миксина). */
     public static boolean hidesVanilla() {
         CrosshairModule c = INSTANCE;
-        return c != null && c.isEnabled() && !c.mc.options.debugEnabled;
+        return c != null && c.isEnabled();
     }
 
     private int color() {
@@ -51,7 +51,7 @@ public class CrosshairModule extends Module {
 
     @Override
     public void renderHud(DrawContext ctx) {
-        if (mc.player == null || mc.currentScreen != null || mc.options.debugEnabled) return;
+        if (mc.player == null || mc.currentScreen != null) return;
         if (!mc.options.getPerspective().isFirstPerson()) return;
         int cx = Hud.sw() / 2, cy = Hud.sh() / 2;
         int c = color(), s = size.getInt(), g = gap.getInt(), t = thick.getInt();
