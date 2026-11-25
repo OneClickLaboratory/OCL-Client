@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "package": "dev.ocl.client.mixin.extra",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientPlayNetworkHandlerMixin",
+    "HandledScreenMixin",
+    "TextVisitFactoryMixin",
+    "ChatHudMixin",
+    "SplashOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

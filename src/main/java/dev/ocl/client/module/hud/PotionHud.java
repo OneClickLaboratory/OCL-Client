@@ -2,6 +2,7 @@ package dev.ocl.client.module.hud;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.render.FullbrightModule;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -9,11 +10,17 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 public class PotionHud extends HudModule {
     public PotionHud() { super("Эффекты", "Активные эффекты зелий и время до конца"); }
 
+    private static boolean isFake(StatusEffectInstance e) {
+        FullbrightModule f = FullbrightModule.INSTANCE;
+        return f != null && f.isOurs(e);
+    }
+
     @Override
     public int[] hudBounds() {
         int n = 0, w = 110;
         if (mc.player != null) {
             for (StatusEffectInstance e : mc.player.getStatusEffects()) {
+                if (isFake(e)) continue;
                 n++;
                 w = Math.max(w, mc.textRenderer.getWidth(e.getEffectType().value().getName().getString() + " 10  10:00") + 12);
             }
@@ -26,6 +33,7 @@ public class PotionHud extends HudModule {
         if (mc.player == null) return;
         int y = 70;
         for (StatusEffectInstance e : mc.player.getStatusEffects()) {
+            if (isFake(e)) continue;
             String name = e.getEffectType().value().getName().getString();
             String time;
             int sec = e.getDuration() / 20;

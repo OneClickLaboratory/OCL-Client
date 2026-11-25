@@ -1,194 +1,181 @@
 package dev.ocl.client.gui;
 
-import dev.ocl.client.bind.Bind;
-import dev.ocl.client.bind.BindManager;
-import dev.ocl.client.setting.KeybindSetting;
-import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.BindManager;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/** Список биндов: клавиша, тип (команда/предмет), значение, вкл/выкл, удалить. */
+/** Меню биндов: команда или предмет → клавиша и/или колесо. */
 public class BindScreen extends Screen {
-    private static final int W = 440, H = 260, ROW = 34;
+    private static final int PER = 7;
 
-    private record Hit(int x, int y, int w, int h, boolean clip, Runnable action) {
-        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    private final Screen parent;
+    private int page;
+    private BindManager.Bind listening;
+    private final Map<BindManager.Bind, ButtonWidget> keyButtons = new LinkedHashMap<>();
+
+    public BindScreen(Screen parent) {
+        super(Text.literal("Биндер"));
+        this.parent = parent;
     }
 
-    private final List<Hit> hits = new ArrayList<>();
-    private TextFieldWidget field;
-    private Bind editing, listening;
-    private double scroll;
-    private int x0, y0, listTop, listBottom;
-
-    public BindScreen() { super(Text.literal("Бинды")); }
-
-    @Override public boolean shouldPause() { return false; }
-    @Override public void removed() { BindManager.save(); }
+    private int[] layout() {
+        int w = Math.min(width - 16, 560);
+        int x0 = (width - w) / 2;
+        int rem = w - 278;
+        int nameW = Math.max(40, rem * 3 / 10), valW = Math.max(60, rem - nameW);
+        int nameX = x0 + 24;
+        int typeX = nameX + nameW + 4;
+        int valX = typeX + 68;
+        int keyX = valX + valW + 4;
+        int wheelX = keyX + 74;
+        int handX = wheelX + 60;
+        int delX = handX + 24;
+        return new int[]{x0, nameX, nameW, typeX, valX, valW, keyX, wheelX, handX, delX, w};
+    }
 
     @Override
     protected void init() {
-        field = new TextFieldWidget(textRenderer, 0, 0, 100, 16, Text.literal("Команда"));
-        field.setMaxLength(100);
-        field.setChangedListener(t -> { if (editing != null) editing.command = t; });
-        field.setEditableColor(0xFFFFFFFF);
-    }
+        keyButtons.clear();
+        List<BindManager.Bind> list = BindManager.all();
+        int pages = Math.max(1, (list.size() + PER - 1) / PER);
+        page = Math.max(0, Math.min(page, pages - 1));
+        int[] L = layout();
 
-    private void button(DrawContext ctx, int x, int y, int w, int h, String t, int mx, int my, boolean accent) {
-        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
-        Render2D.round(ctx, x, y, w, h, hov || accent ? Theme.ACCENT : Theme.CARD_HI);
-        String s = t.length() > 24 ? t.substring(0, 23) + "…" : t;
-        ctx.drawText(textRenderer, s, x + (w - textRenderer.getWidth(s)) / 2, y + (h - 8) / 2, Theme.TEXT, false);
-    }
+        for (int i = 0; i < PER; i++) {
+            int idx = page * PER + i;
+            if (idx >= list.size()) break;
+            BindManager.Bind b = list.get(idx);
+            int y = 58 + i * 24;
 
-    @Override
-    public void render(DrawContext ctx, int mx, int my, float delta) {
-        x0 = (width - W) / 2;
-        y0 = (height - H) / 2;
-        hits.clear();
+            TextFieldWidget name = new TextFieldWidget(textRenderer, L[1], y, L[2], 18, Text.empty());
+            name.setMaxLength(32);
+            name.setPlaceholder(Text.literal("Название"));
+            name.setText(b.name == null ? "" : b.name);
+            name.setChangedListener(s -> b.name = s);
+            addDrawableChild(name);
 
-        ctx.fill(0, 0, width, height, 0x80000000);
-        Render2D.round(ctx, x0, y0, W, H, Theme.BG);
-        ctx.drawText(textRenderer, "Бинды", x0 + 12, y0 + 12, Theme.TEXT, false);
-        ctx.drawText(textRenderer, "Клавиша сама вводит команду или берёт предмет из хотбара",
-                x0 + 52, y0 + 12, Theme.TEXT_DIM, false);
+            addDrawableChild(ButtonWidget.builder(Text.literal(b.isItem() ? "Предмет" : "Команда"), btn -> {
+                b.type = b.isItem() ? BindManager.COMMAND : BindManager.ITEM;
+                clearAndInit();
+            }).dimensions(L[3], y - 1, 64, 20).build());
 
-        int bx = x0 + W - 12 - 110;
-        button(ctx, bx, y0 + 8, 110, 18, "+ Добавить бинд", mx, my, false);
-        hits.add(new Hit(bx, y0 + 8, 110, 18, false, BindManager::add));
+            TextFieldWidget val = new TextFieldWidget(textRenderer, L[4], y, L[5], 18, Text.empty());
+            val.setMaxLength(256);
+            val.setPlaceholder(Text.literal(b.isItem() ? "golden_apple" : "/home  (несколько: /a ;; /b)"));
+            val.setText(b.value == null ? "" : b.value);
+            val.setChangedListener(s -> b.value = s);
+            addDrawableChild(val);
 
-        listTop = y0 + 34;
-        listBottom = y0 + H - 10;
-        List<Bind> list = BindManager.all();
-        scroll = Math.max(0, Math.min(Math.max(0, list.size() * ROW - (listBottom - listTop)), scroll));
+            ButtonWidget kb = ButtonWidget.builder(Text.literal(BindManager.keyName(b.key)), btn -> listening = b)
+                    .dimensions(L[6], y - 1, 70, 20).build();
+            keyButtons.put(b, kb);
+            addDrawableChild(kb);
 
-        ctx.enableScissor(x0 + 6, listTop, x0 + W - 6, listBottom);
-        if (list.isEmpty()) {
-            ctx.drawText(textRenderer, "Биндов пока нет. Нажми «+ Добавить бинд».",
-                    x0 + 14, listTop + 8, Theme.TEXT_DIM, false);
-        }
-        int y = listTop - (int) scroll;
-        for (Bind b : new ArrayList<>(list)) {
-            if (y + ROW < listTop || y > listBottom) { y += ROW; continue; }
-            int rx = x0 + 12, rw = W - 24;
-            Render2D.round(ctx, rx, y, rw, ROW - 4, Theme.CARD);
+            addDrawableChild(ButtonWidget.builder(Text.literal(b.wheel ? "Колесо ✓" : "Колесо ✗"), btn -> {
+                b.wheel = !b.wheel;
+                btn.setMessage(Text.literal(b.wheel ? "Колесо ✓" : "Колесо ✗"));
+            }).dimensions(L[7], y - 1, 56, 20).build());
 
-            int kx = rx + 6;
-            button(ctx, kx, y + 5, 64, 20, listening == b ? "..." : "[" + KeybindSetting.keyName(b.key) + "]", mx, my, listening == b);
-            hits.add(new Hit(kx, y + 5, 64, 20, true, () -> { stopEditing(); listening = b; }));
-
-            int tx = kx + 68;
-            button(ctx, tx, y + 5, 76, 20, b.type == Bind.Type.COMMAND ? "Команда" : "Предмет", mx, my, false);
-            hits.add(new Hit(tx, y + 5, 76, 20, true, () -> {
-                stopEditing();
-                b.type = b.type == Bind.Type.COMMAND ? Bind.Type.ITEM : Bind.Type.COMMAND;
-            }));
-
-            int del = rx + rw - 26;
-            int en = del - 6 - 44;
-            int cx = tx + 82, cw = en - 6 - cx;
-
-            if (b.type == Bind.Type.COMMAND) {
-                String t = editing == b ? field.getText() : b.command;
-                if (t.isEmpty()) t = editing == b ? "" : "/команда";
-                Render2D.round(ctx, cx, y + 5, cw, 20, editing == b ? Theme.CARD_HI : Theme.BG);
-                if (editing == b) {
-                    field.setX(cx + 4);
-                    field.setY(y + 7);
-                    field.setWidth(cw - 8);
-                    field.render(ctx, mx, my, delta);
-                } else {
-                    ctx.drawText(textRenderer, t, cx + 4, y + 11, b.command.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
-                }
-                hits.add(new Hit(cx, y + 5, cw, 20, true, () -> startEditing(b)));
-            } else {
-                Render2D.round(ctx, cx, y + 5, cw, 20, Theme.BG);
-                boolean has = BindManager.stack(b).isEmpty();
-                if (!has) ctx.drawItem(BindManager.stack(b), cx + 2, y + 7, 16);
-                String name = has ? "предмет не задан" : BindManager.stack(b).getName().getString();
-                ctx.drawText(textRenderer, textRenderer.trimToWidth(name, cw - 62), cx + 22, y + 11, has ? Theme.TEXT_DIM : Theme.TEXT, false);
-                int hb = cx + cw - 54;
-                button(ctx, hb, y + 6, 54, 18, "В руке", mx, my, false);
-                hits.add(new Hit(hb, y + 6, 54, 18, true, () -> {
-                    if (!client.player.getMainHandStack().isEmpty()) {
-                        b.item = client.player.getMainHandStack().getRegistryEntry().getKey().map(k -> k.getValue().toString()).orElse("");
+            if (b.isItem()) {
+                addDrawableChild(ButtonWidget.builder(Text.literal("✋"), btn -> {
+                    if (client != null && client.player != null && !client.player.getMainHandStack().isEmpty()) {
+                        b.value = Registries.ITEM.getId(client.player.getMainHandStack().getItem()).toString();
+                        clearAndInit();
                     }
-                }));
+                }).dimensions(L[8], y - 1, 20, 20).build());
             }
 
-            button(ctx, en, y + 5, 44, 20, b.enabled ? "Вкл" : "Выкл", mx, my, false);
-            hits.add(new Hit(en, y + 5, 44, 20, true, () -> b.enabled = !b.enabled));
-            button(ctx, del, y + 5, 20, 20, "X", mx, my, false);
-            hits.add(new Hit(del, y + 5, 20, 20, true, () -> { if (editing == b) editing = null; BindManager.remove(b); }));
-            y += ROW;
+            addDrawableChild(ButtonWidget.builder(Text.literal("×"), btn -> {
+                list.remove(b);
+                clearAndInit();
+            }).dimensions(L[9], y - 1, 20, 20).build());
         }
-        ctx.disableScissor();
-    }
 
-    private void startEditing(Bind b) {
-        stopEditing();
-        editing = b;
-        field.setText(b.command);
-        field.setFocused(true);
-    }
-
-    private void stopEditing() {
-        if (editing != null) editing.command = field.getText();
-        editing = null;
+        int by = 58 + PER * 24 + 6;
+        addDrawableChild(ButtonWidget.builder(Text.literal("+ Добавить"), btn -> {
+            list.add(new BindManager.Bind());
+            page = (list.size() - 1) / PER;
+            clearAndInit();
+        }).dimensions(L[0], by, 90, 20).build());
+        ButtonWidget prevB = addDrawableChild(ButtonWidget.builder(Text.literal("◀"), btn -> { page--; clearAndInit(); })
+                .dimensions(L[0] + 96, by, 24, 20).build());
+        prevB.active = page > 0;
+        ButtonWidget nextB = addDrawableChild(ButtonWidget.builder(Text.literal("▶"), btn -> { page++; clearAndInit(); })
+                .dimensions(L[0] + 124, by, 24, 20).build());
+        nextB.active = page < pages - 1;
+        addDrawableChild(ButtonWidget.builder(Text.literal("Готово"), btn -> close())
+                .dimensions(L[0] + L[10] - 90, by, 90, 20).build());
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (listening != null && button >= 2) {
-            listening.key = KeybindSetting.MOUSE_BASE + button;
-            listening = null;
-            return true;
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        for (Map.Entry<BindManager.Bind, ButtonWidget> e : keyButtons.entrySet()) {
+            e.getValue().setMessage(Text.literal(listening == e.getKey() ? "..." : BindManager.keyName(e.getKey().key)));
         }
-        listening = null;
-        if (editing != null && field.mouseClicked(mx, my, button)) return true;
-        stopEditing();
-        if (button == 0) {
-            for (Hit h : hits) {
-                if (!h.in(mx, my)) continue;
-                boolean inList = my >= listTop && my < listBottom;
-                if (!h.clip() || inList) { h.action().run(); return true; }
-            }
-        }
-        return super.mouseClicked(mx, my, button);
-    }
+        super.render(ctx, mouseX, mouseY, delta);
+        int[] L = layout();
+        ctx.drawText(textRenderer, getTitle(), L[0], 10, Theme.TEXT, true);
+        ctx.drawText(textRenderer, "Команда: /home или текст чата. Предмет: id (golden_apple) — берётся из хотбара, если он там есть.",
+                L[0], 24, Theme.TEXT_DIM, false);
+        ctx.drawText(textRenderer, "Клавиша: нажми кнопку, затем клавишу (Backspace — очистить, Esc — отмена). Колесо: открывается по V.",
+                L[0], 35, Theme.TEXT_DIM, false);
+        ctx.drawText(textRenderer, "Название", L[1], 47, Theme.TEXT_DIM, false);
+        ctx.drawText(textRenderer, "Что выполнить", L[4], 47, Theme.TEXT_DIM, false);
+        ctx.drawText(textRenderer, "Клавиша", L[6], 47, Theme.TEXT_DIM, false);
 
-    @Override
-    public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
-        scroll -= vertical * 20;
-        return true;
+        List<BindManager.Bind> list = BindManager.all();
+        for (int i = 0; i < PER; i++) {
+            int idx = page * PER + i;
+            if (idx >= list.size()) break;
+            BindManager.Bind b = list.get(idx);
+            int y = 58 + i * 24;
+            ItemStack icon = BindManager.icon(b);
+            if (!icon.isEmpty()) ctx.drawItem(icon, L[0] + 2, y);
+            else if (b.isItem()) ctx.drawText(textRenderer, "?", L[0] + 7, y + 5, 0xFFFF5555, false);
+            else ctx.drawText(textRenderer, "/", L[0] + 7, y + 5, Theme.TEXT_DIM, false);
+        }
+        int pages = Math.max(1, (list.size() + PER - 1) / PER);
+        ctx.drawText(textRenderer, (page + 1) + " / " + pages, L[0] + 156, 58 + PER * 24 + 12, Theme.TEXT_DIM, false);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (listening != null) {
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) listening.key = KeybindSetting.NONE;
-            else if (keyCode != GLFW.GLFW_KEY_ESCAPE) listening.key = keyCode;
+            if (keyCode != GLFW.GLFW_KEY_ESCAPE) {
+                listening.key = keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+            }
             listening = null;
             return true;
-        }
-        if (editing != null) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER || keyCode == GLFW.GLFW_KEY_ESCAPE) {
-                stopEditing();
-                return true;
-            }
-            return field.keyPressed(keyCode, scanCode, modifiers) || keyCode != GLFW.GLFW_KEY_ESCAPE;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
-        return editing != null && field.charTyped(chr, modifiers);
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (listening != null) {
+            if (button >= 2) {
+                listening.key = BindManager.MOUSE_BASE + button;
+                listening = null;
+                return true;
+            }
+            listening = null; // клик по интерфейсу отменяет ожидание клавиши
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public void close() {
+        BindManager.save();
+        if (client != null) client.setScreen(parent);
     }
 }

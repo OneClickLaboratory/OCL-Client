@@ -1,0 +1,75 @@
+package dev.ocl.client.module.render;
+
+import dev.ocl.client.module.Category;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ModeSetting;
+import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.Hud;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.math.MathHelper;
+
+/** Свой прицел вместо ванильного. */
+public class CrosshairModule extends Module {
+    public static CrosshairModule INSTANCE;
+
+    private final ModeSetting style = add(new ModeSetting("Стиль", "Крест", "Крест", "Крест с точкой", "Точка", "Квадрат"));
+    private final ModeSetting colorMode = add(new ModeSetting("Цвет", "Белый", "Белый", "Красный", "Зелёный", "Голубой", "Акцент", "Радуга"));
+    private final NumberSetting size = add(new NumberSetting("Размер", 5, 1, 20, 1));
+    private final NumberSetting gap = add(new NumberSetting("Зазор", 3, 0, 15, 1));
+    private final NumberSetting thick = add(new NumberSetting("Толщина", 1, 1, 4, 1));
+    private final BoolSetting outline = add(new BoolSetting("Обводка", true));
+    private final BoolSetting onTarget = add(new BoolSetting("Красный на цели", true));
+
+    public CrosshairModule() {
+        super("Прицел", "Настраиваемый прицел", Category.RENDER);
+        INSTANCE = this;
+    }
+
+    /** Нужно ли скрыть ванильный прицел (вызывается из миксина). */
+    public static boolean hidesVanilla() {
+        CrosshairModule c = INSTANCE;
+        return c != null && c.isEnabled() && !c.mc.options.debugEnabled;
+    }
+
+    private int color() {
+        if (onTarget.get() && mc.targetedEntity != null) return 0xFFFF4040;
+        return switch (colorMode.get()) {
+            case "Красный" -> 0xFFFF4040;
+            case "Зелёный" -> 0xFF55FF55;
+            case "Голубой" -> 0xFF55DDFF;
+            case "Акцент" -> 0xFF4C8DFF;
+            case "Радуга" -> 0xFF000000 | MathHelper.hsvToRgb((System.currentTimeMillis() % 4000) / 4000f, 0.8f, 1f);
+            default -> 0xFFFFFFFF;
+        };
+    }
+
+    private void rect(DrawContext ctx, int x1, int y1, int x2, int y2, int c) {
+        if (outline.get()) ctx.fill(x1 - 1, y1 - 1, x2 + 1, y2 + 1, 0xFF000000);
+        ctx.fill(x1, y1, x2, y2, c);
+    }
+
+    @Override
+    public void renderHud(DrawContext ctx) {
+        if (mc.player == null || mc.currentScreen != null || mc.options.debugEnabled) return;
+        if (!mc.options.getPerspective().isFirstPerson()) return;
+        int cx = Hud.sw() / 2, cy = Hud.sh() / 2;
+        int c = color(), s = size.getInt(), g = gap.getInt(), t = thick.getInt();
+        int h1 = t / 2, h2 = t - h1;
+        String st = style.get();
+        if (st.equals("Точка") || st.equals("Крест с точкой")) rect(ctx, cx - h1, cy - h1, cx + h2, cy + h2, c);
+        if (st.equals("Крест") || st.equals("Крест с точкой")) {
+            rect(ctx, cx - h1, cy - g - s, cx + h2, cy - g, c);
+            rect(ctx, cx - h1, cy + g, cx + h2, cy + g + s, c);
+            rect(ctx, cx - g - s, cy - h1, cx - g, cy + h2, c);
+            rect(ctx, cx + g, cy - h1, cx + g + s, cy + h2, c);
+        }
+        if (st.equals("Квадрат")) {
+            int r = g + s;
+            rect(ctx, cx - r, cy - r, cx + r, cy - r + t, c);
+            rect(ctx, cx - r, cy + r - t, cx + r, cy + r, c);
+            rect(ctx, cx - r, cy - r + t, cx - r + t, cy + r - t, c);
+            rect(ctx, cx + r - t, cy - r + t, cx + r, cy + r - t, c);
+        }
+    }
+}

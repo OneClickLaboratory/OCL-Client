@@ -4,15 +4,36 @@ import dev.ocl.client.module.hud.ArmorHud;
 import dev.ocl.client.module.hud.CoordinatesHud;
 import dev.ocl.client.module.hud.CpsHud;
 import dev.ocl.client.module.hud.FpsPingHud;
-import dev.ocl.client.module.hud.HealthBar;
 import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
+import dev.ocl.client.module.misc.BinderModule;
+import dev.ocl.client.module.misc.ChatToolsModule;
+import dev.ocl.client.module.misc.ChestSearchModule;
+import dev.ocl.client.module.misc.ClipboardScreenshotModule;
+import dev.ocl.client.module.misc.ContainerPreviewModule;
+import dev.ocl.client.module.misc.MacrosModule;
+import dev.ocl.client.module.misc.NotesModule;
+import dev.ocl.client.module.misc.QuickSettingsModule;
+import dev.ocl.client.module.misc.StreamerModeModule;
+import dev.ocl.client.module.player.AlertsModule;
+import dev.ocl.client.module.player.PickupLogHud;
+import dev.ocl.client.module.player.SpeedHud;
+import dev.ocl.client.module.player.ToolDurabilityModule;
+import dev.ocl.client.module.pvp.ArmorWarningModule;
+import dev.ocl.client.module.pvp.ComboReachHud;
+import dev.ocl.client.module.pvp.CooldownsHud;
+import dev.ocl.client.module.pvp.DamageNumbersModule;
+import dev.ocl.client.module.pvp.HealthBarModule;
+import dev.ocl.client.module.pvp.TargetHud;
+import dev.ocl.client.module.pvp.TotemPopsHud;
+import dev.ocl.client.module.render.CrosshairModule;
+import dev.ocl.client.module.render.FullbrightModule;
+import dev.ocl.client.module.render.LightLevelModule;
 import dev.ocl.client.module.render.FreeLookModule;
 import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.ViewModelModule;
 import dev.ocl.client.module.render.WorldEnvModule;
-import dev.ocl.client.module.util.BindsModule;
 import dev.ocl.client.module.util.MusicModule;
 import dev.ocl.client.module.util.WaypointsModule;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -43,9 +64,33 @@ public final class ModuleManager {
         register(new FreeLookModule());
         register(new WaypointsModule());
         register(new MusicModule());
-        register(new BindsModule());
-        register(new HealthBar());
-        // Следующие этапы: визуал (атмосфера мира, China Hat), PvP-инфо, выживание, оптимизация.
+        // PvP
+        register(new TargetHud());
+        register(new HealthBarModule());
+        register(new ComboReachHud());
+        register(new TotemPopsHud());
+        register(new CooldownsHud());
+        register(new ArmorWarningModule());
+        register(new DamageNumbersModule());
+        // Визуал
+        register(new CrosshairModule());
+        register(new LightLevelModule());
+        register(new FullbrightModule());
+        // Игрок / движение
+        register(new ToolDurabilityModule());
+        register(new AlertsModule());
+        register(new SpeedHud());
+        register(new PickupLogHud());
+        // Утилиты
+        register(new ContainerPreviewModule());
+        register(new ChestSearchModule());
+        register(new MacrosModule());
+        register(new ChatToolsModule());
+        register(new StreamerModeModule());
+        register(new ClipboardScreenshotModule());
+        register(new NotesModule());
+        register(new QuickSettingsModule());
+        register(new BinderModule());
     }
 
     public static void register(Module m) { MODULES.add(m); }

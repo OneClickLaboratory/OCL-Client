@@ -1,5 +1,6 @@
 package dev.ocl.client.mixin;
 
+import dev.ocl.client.module.render.CrosshairModule;
 import dev.ocl.client.module.render.NoRenderModule;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
@@ -33,5 +34,11 @@ public class InGameHudMixin {
         String path = texture.getPath();
         if (path.contains("pumpkinblur") && NoRenderModule.noPumpkin()) ci.cancel();
         else if (path.contains("powder_snow") && NoRenderModule.noSnow()) ci.cancel();
+    }
+
+    /** Свой прицел заменяет ванильный. */
+    @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true, require = 0)
+    private void ocl$crosshair(CallbackInfo ci) {
+        if (CrosshairModule.hidesVanilla()) ci.cancel();
     }
 }
