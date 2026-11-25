@@ -9,10 +9,14 @@ import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.ChatUtil;
+import dev.ocl.client.util.CoordsMenu;
 import dev.ocl.client.util.DataStore;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.HoverEvent;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
+import net.minecraft.text.TextColor;
 import net.minecraft.util.Formatting;
 
 import java.time.LocalTime;
@@ -21,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -46,6 +51,7 @@ public class ChatToolsModule extends Module {
     private final BoolSetting spamOn = add(new BoolSetting("Фильтр спама", true));
     private final BoolSetting blockLinks = add(new BoolSetting("Скрывать ссылки/рекламу", false));
     private final BoolSetting blockCaps = add(new BoolSetting("Скрывать КРИК (CAPS)", false));
+    private final BoolSetting coords = add(new BoolSetting("Расширенные действия над координатами в чате", true));
 
     private Data data;
     private String lastPlain;
@@ -64,6 +70,9 @@ public class ChatToolsModule extends Module {
         add(new ButtonSetting("Спам-фразы…", () -> mc.setScreen(new RowsEditorScreen(mc.currentScreen, "Спам-фразы",
                 "Сообщения с этими фразами скрываются (без учёта регистра)", new String[]{"Фраза"}, data.spam, this::save))));
     }
+
+    /** Включены ли расширенные действия над координатами (ПКМ-меню, ЛКМ — копирование). */
+    public boolean coordActions() { return coords.get(); }
 
     private void save() { DataStore.save("chat.json", data); }
 
@@ -144,8 +153,67 @@ public class ChatToolsModule extends Module {
             DateTimeFormatter f = tsMode.is("ЧЧ:мм") ? SHORT : FULL;
             out.append(Text.literal("[" + f.format(LocalTime.now()) + "] ").formatted(Formatting.GRAY));
         }
-        out.append(t);
+        out.append(coords.get() ? markCoords(t) : t);
         if (count > 1) out.append(Text.literal(" (x" + count + ")").formatted(Formatting.GRAY));
+        return out;
+    }
+
+    // ---------- координаты в чате ----------
+    private static final class Span {
+        final int start, end; final String value;
+        Span(int start, int end, String value) { this.start = start; this.end = end; this.value = value; }
+    }
+
+    private static int mix(int base, int gray, double k) {
+        int r = (int) (((base >> 16) & 255) * (1 - k) + ((gray >> 16) & 255) * k);
+        int g = (int) (((base >> 8) & 255) * (1 - k) + ((gray >> 8) & 255) * k);
+        int b = (int) ((base & 255) * (1 - k) + (gray & 255) * k);
+        return (r << 16) | (g << 8) | b;
+    }
+
+    private List<Span> findCoords(String plain) {
+        List<Span> spans = new ArrayList<>();
+        for (Pattern p : new Pattern[]{CoordsMenu.LABELED, CoordsMenu.TRIPLE}) {
+            Matcher m = p.matcher(plain);
+            while (m.find()) {
+                String v = CoordsMenu.normalize(m);
+                if (v == null) continue;
+                boolean overlap = false;
+                for (Span o : spans) if (m.start() < o.end && m.end() > o.start) { overlap = true; break; }
+                if (!overlap) spans.add(new Span(m.start(), m.end(), v));
+            }
+        }
+        spans.sort((a, b) -> a.start - b.start);
+        return spans;
+    }
+
+    /** Координаты становятся чуть сероватыми, ЛКМ копирует их, ПКМ открывает меню (см. ChatScreenMixin). */
+    private Text markCoords(Text text) {
+        String plain = text.getString();
+        List<Span> spans = findCoords(plain);
+        if (spans.isEmpty()) return text;
+        MutableText out = Text.empty();
+        AtomicInteger off = new AtomicInteger();
+        text.visit((style, s) -> {
+            int segStart = off.get(), segEnd = segStart + s.length();
+            int pos = segStart;
+            for (Span sp : spans) {
+                if (sp.end <= pos || sp.start >= segEnd) continue;
+                int a = Math.max(sp.start, pos), b = Math.min(sp.end, segEnd);
+                if (a > pos) out.append(Text.literal(plain.substring(pos, a)).setStyle(style));
+                TextColor c = style.getColor();
+                int gray = mix(c == null ? 0xFFFFFF : c.getRgb(), 0x7F858F, 0.5);
+                Style st = style.withColor(gray)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, sp.value))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Text.literal(sp.value + "\nЛКМ — копировать\nПКМ — меню действий").formatted(Formatting.GRAY)));
+                out.append(Text.literal(plain.substring(a, b)).setStyle(st));
+                pos = b;
+            }
+            if (pos < segEnd) out.append(Text.literal(plain.substring(pos, segEnd)).setStyle(style));
+            off.set(segEnd);
+            return Optional.empty();
+        }, Style.EMPTY);
         return out;
     }
 }

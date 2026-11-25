@@ -6,6 +6,7 @@ import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
+import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
@@ -38,6 +39,7 @@ public class ClickGuiScreen extends Screen {
     private double scroll;
     private Module expanded;
     private NumberSetting dragging;
+    private ColorSetting draggingColor;
     private KeybindSetting listeningBind;
 
     private record CfgHit(int x, int y, int w, int h, boolean clip, Runnable action) {
@@ -242,7 +244,16 @@ public class ClickGuiScreen extends Screen {
 
     private void drawSetting(DrawContext ctx, Setting s, int x, int y, int w) {
         if (s instanceof BoolSetting b) {
-            ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            int maxW = w - 40;
+            if (textRenderer.getWidth(s.name) <= maxW) {
+                ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            } else {
+                // длинное название — в две строки
+                List<net.minecraft.text.OrderedText> lines = textRenderer.wrapLines(Text.literal(s.name), maxW);
+                for (int i = 0; i < Math.min(2, lines.size()); i++) {
+                    ctx.drawText(textRenderer, lines.get(i), x + 7, y + 3 + i * 9, Theme.TEXT_DIM, false);
+                }
+            }
             drawToggle(ctx, x + w - 25, y + 6, b.get());
         } else if (s instanceof NumberSetting n) {
             ctx.drawText(textRenderer, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
@@ -263,6 +274,14 @@ public class ClickGuiScreen extends Screen {
         } else if (s instanceof ModeSetting md) {
             ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
             ctx.drawText(textRenderer, md.get(), x + w - 7 - textRenderer.getWidth(md.get()), y + 7, Theme.ACCENT, false);
+        } else if (s instanceof ColorSetting cs) {
+            ctx.drawText(textRenderer, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
+            ctx.fill(x + w - 7 - 18, y + 2, x + w - 7, y + 11, 0xFF000000);
+            ctx.fill(x + w - 7 - 17, y + 3, x + w - 8, y + 10, 0xFF000000 | cs.get());
+            int bx = x + 7, bw = w - 14, by = y + 14;
+            for (int i = 0; i < bw; i++) {
+                ctx.fill(bx + i, by, bx + i + 1, by + 5, 0xFF000000 | ColorSetting.barColor(i / (float) Math.max(1, bw - 1)));
+            }
         }
     }
 
@@ -337,6 +356,11 @@ public class ClickGuiScreen extends Screen {
                     bt.action.run();
                 } else if (h.setting instanceof ModeSetting md) {
                     md.cycle();
+                } else if (h.setting instanceof ColorSetting cs) {
+                    draggingColor = cs;
+                    dragX = h.x + 7;
+                    dragW = h.w - 14;
+                    updateSlider(mx);
                 } else if (h.setting instanceof NumberSetting n) {
                     dragging = n;
                     dragX = h.x + 7;
@@ -350,6 +374,10 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void updateSlider(double mx) {
+        if (draggingColor != null) {
+            draggingColor.setFromBar((float) Math.max(0, Math.min(1, (mx - dragX) / dragW)));
+            return;
+        }
         if (dragging == null) return;
         double t = Math.max(0, Math.min(1, (mx - dragX) / dragW));
         dragging.set(dragging.min + t * (dragging.max - dragging.min));
@@ -357,13 +385,14 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging != null) { updateSlider(mx); return true; }
+        if (dragging != null || draggingColor != null) { updateSlider(mx); return true; }
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         dragging = null;
+        draggingColor = null;
         return super.mouseReleased(mx, my, button);
     }
 

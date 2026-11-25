@@ -3,6 +3,7 @@ package dev.ocl.client;
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.ZoomModule;
 import dev.ocl.client.util.Alerts;
@@ -55,6 +56,7 @@ public class OCLClient implements ClientModInitializer {
 
         WorldRenderEvents.START.register(c -> ModuleManager.frame());
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
+        WorldRenderEvents.END.register(c -> { if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply(); });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();

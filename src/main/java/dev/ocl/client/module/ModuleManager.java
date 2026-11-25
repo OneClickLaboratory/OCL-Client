@@ -16,7 +16,16 @@ import dev.ocl.client.module.misc.MacrosModule;
 import dev.ocl.client.module.misc.NotesModule;
 import dev.ocl.client.module.misc.QuickSettingsModule;
 import dev.ocl.client.module.misc.StreamerModeModule;
+import dev.ocl.client.module.movement.AutoSprintModule;
 import dev.ocl.client.module.player.AlertsModule;
+import dev.ocl.client.module.player.AutoClickerModule;
+import dev.ocl.client.module.player.SwapperModule;
+import dev.ocl.client.module.pvp.KillEffectModule;
+import dev.ocl.client.module.pvp.PearlHelperModule;
+import dev.ocl.client.module.render.ColorFilterModule;
+import dev.ocl.client.module.render.HitBoxModule;
+import dev.ocl.client.module.render.HitColorModule;
+import dev.ocl.client.module.render.StretchModule;
 import dev.ocl.client.module.player.PickupLogHud;
 import dev.ocl.client.module.player.SpeedHud;
 import dev.ocl.client.module.player.ToolDurabilityModule;
@@ -72,14 +81,23 @@ public final class ModuleManager {
         register(new CooldownsHud());
         register(new ArmorWarningModule());
         register(new DamageNumbersModule());
+        register(new KillEffectModule());
+        register(new PearlHelperModule());
         // Визуал
         register(new CrosshairModule());
         register(new LightLevelModule());
         register(new FullbrightModule());
+        register(new HitBoxModule());
+        register(new HitColorModule());
+        register(new ColorFilterModule());
+        register(new StretchModule());
         // Игрок / движение
         register(new ToolDurabilityModule());
         register(new AlertsModule());
         register(new SpeedHud());
+        register(new AutoSprintModule());
+        register(new SwapperModule());
+        register(new AutoClickerModule());
         register(new PickupLogHud());
         // Утилиты
         register(new ContainerPreviewModule());

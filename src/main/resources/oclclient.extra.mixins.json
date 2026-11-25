@@ -7,7 +7,10 @@
     "HandledScreenMixin",
     "TextVisitFactoryMixin",
     "ChatHudMixin",
-    "SplashOverlayMixin"
+    "SplashOverlayMixin",
+    "ChatScreenMixin",
+    "OverlayTextureMixin",
+    "MinecraftClientAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

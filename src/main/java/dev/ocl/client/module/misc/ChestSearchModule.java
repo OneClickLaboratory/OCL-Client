@@ -174,6 +174,7 @@ public class ChestSearchModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if ((highlight.isBlank() && pinned.isEmpty()) || mc.world == null) return;
+        if (mc.world.isTheEndVanilla()) return;
         MatrixStack m = c.matrixStack();
         VertexConsumerProvider vcp = c.consumers();
         if (m == null || vcp == null) return;
