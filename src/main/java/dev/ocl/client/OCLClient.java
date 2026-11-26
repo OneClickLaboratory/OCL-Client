@@ -4,6 +4,8 @@ import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.gui.KeybindProfilesScreen;
+import dev.ocl.client.module.misc.ItemScrollerModule;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.MotionBlurModule;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -50,6 +52,12 @@ public class OCLClient implements ClientModInitializer {
 
         // Кнопка «Профили биндов» в Настройки → Управление → Клавиши
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof HandledScreen<?> hs && ItemScrollerModule.INSTANCE != null) {
+                ItemScrollerModule.INSTANCE.reset();
+                ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
+                    if (ItemScrollerModule.INSTANCE != null) ItemScrollerModule.INSTANCE.process(hs);
+                });
+            }
             if (screen instanceof KeybindsScreen) {
                 Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Профили биндов"),
                         b -> client.setScreen(new KeybindProfilesScreen(screen))).dimensions(w - 126, 6, 120, 20).build());
@@ -83,6 +91,7 @@ public class OCLClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
             if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();
+            if (dev.ocl.client.module.render.FullbrightModule.INSTANCE != null) dev.ocl.client.module.render.FullbrightModule.INSTANCE.shutdown();
             ConfigManager.save();
         });
     }
