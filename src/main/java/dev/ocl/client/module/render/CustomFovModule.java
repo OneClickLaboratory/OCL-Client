@@ -52,7 +52,7 @@ public class CustomFovModule extends Module {
         if (p.hasStatusEffect(StatusEffects.SLOWNESS)) t += slowEff.get();
         if (p.isSubmergedInWater()) t += water.get();
         if (p.isInLava()) t += lava.get();
-        if (p.isFallFlying()) t += elytra.get();
+        if (p.isGliding()) t += elytra.get();
         else if (p.getAbilities().flying) t += flying.get();
         if (p.isUsingItem() && (p.getActiveItem().isOf(Items.BOW) || p.getActiveItem().isOf(Items.CROSSBOW))) t += bow.get();
 
