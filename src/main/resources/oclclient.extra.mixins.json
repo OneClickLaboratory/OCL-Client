@@ -14,7 +14,10 @@
     "HandledScreenAccessor",
     "ItemStackMixin",
     "AbstractClientPlayerEntityMixin",
-    "EquipmentRendererMixin"
+    "EquipmentRendererMixin",
+    "SimpleOptionAccessor",
+    "GameRendererNightVisionMixin",
+    "ModelMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -16,46 +16,55 @@ import org.lwjgl.glfw.GLFW;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Item Scroller: при зажатом Shift предметы под курсором быстро перекидываются между инвентарём и контейнером. */
+/**
+ * Item Scroller: зажми Shift + ЛКМ (или ПКМ) и води мышью по слотам — каждый предмет под курсором
+ * сразу переносится между инвентарём и контейнером, кликать по каждому не нужно.
+ */
 public class ItemScrollerModule extends Module {
-    private final ModeSetting mode = add(new ModeSetting("Режим", "Shift + ЛКМ", "Shift + ЛКМ", "Shift (наведение)"));
-    private final NumberSetting delay = add(new NumberSetting("Задержка между кликами (мс)", 30, 0, 250, 5));
+    public static ItemScrollerModule INSTANCE;
+
+    private final ModeSetting mode = add(new ModeSetting("Режим", "Shift + ЛКМ/ПКМ", "Shift + ЛКМ/ПКМ", "Shift (наведение)"));
+    private final NumberSetting delay = add(new NumberSetting("Задержка между кликами (мс)", 20, 0, 250, 5));
 
     private final Set<Integer> done = new HashSet<>();
     private boolean wasHeld;
     private long lastMove;
 
     public ItemScrollerModule() {
-        super("ItemScroller", "Shift + проведение мыши быстро переносит предметы между инвентарём и контейнером", Category.UTIL);
+        super("ItemScroller", "Shift + зажатая ЛКМ/ПКМ и проведение по слотам быстро переносит предметы", Category.UTIL);
+        INSTANCE = this;
+        setEnabled(true);
     }
 
-    @Override public void onDisable() { done.clear(); wasHeld = false; }
+    @Override public void onDisable() { reset(); }
 
-    @Override
-    public void onFrame() {
-        if (!(mc.currentScreen instanceof HandledScreen<?> hs) || mc.currentScreen instanceof CreativeInventoryScreen
-                || mc.player == null || mc.interactionManager == null) {
-            done.clear();
-            wasHeld = false;
+    public void reset() { done.clear(); wasHeld = false; }
+
+    /** Вызывается каждый кадр, пока открыт экран с инвентарём (см. OCLClient). */
+    public void process(HandledScreen<?> hs) {
+        if (!isEnabled() || mc.player == null || mc.interactionManager == null
+                || hs instanceof CreativeInventoryScreen) {
+            reset();
             return;
         }
         long w = mc.getWindow().getHandle();
         boolean shift = InputUtil.isKeyPressed(w, GLFW.GLFW_KEY_LEFT_SHIFT) || InputUtil.isKeyPressed(w, GLFW.GLFW_KEY_RIGHT_SHIFT);
-        boolean lmb = GLFW.glfwGetMouseButton(w, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        boolean button = GLFW.glfwGetMouseButton(w, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS
+                || GLFW.glfwGetMouseButton(w, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
         boolean hover = mode.is("Shift (наведение)");
-        boolean held = shift && (hover || lmb);
-        if (!held) { done.clear(); wasHeld = false; return; }
+        if (!(shift && (hover || button))) { reset(); return; }
 
         Slot slot;
         try {
             slot = ((HandledScreenAccessor) hs).ocl$getFocusedSlot();
         } catch (ClassCastException e) {
-            return; // миксин-аксессор не применился
+            return; // аксессор не применился
         }
         boolean first = !wasHeld;
         wasHeld = true;
         if (slot == null) return;
-        if (first && !hover) { done.add(slot.id); return; } // первый клик уже обработал сам Minecraft
+        // первый слот при нажатии кнопки уже перенёс сам Minecraft (Shift + клик)
+        if (first && !hover) { done.add(slot.id); return; }
         if (done.contains(slot.id)) return;
         if (!slot.hasStack() || !hs.getScreenHandler().getCursorStack().isEmpty()) return;
         if (slot.inventory instanceof CraftingResultInventory) { done.add(slot.id); return; }

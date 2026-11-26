@@ -11,6 +11,7 @@ import dev.ocl.client.module.misc.BinderModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
 import dev.ocl.client.module.movement.SnapTapModule;
+import dev.ocl.client.module.pvp.AppleAlertModule;
 import dev.ocl.client.module.pvp.ShieldStatusHud;
 import dev.ocl.client.module.pvp.TntTimerModule;
 import dev.ocl.client.module.render.ArmorDamageModule;
@@ -124,6 +125,7 @@ public final class ModuleManager {
         register(new ArmorDamageModule());
         register(new ShieldStatusHud());
         register(new TntTimerModule());
+        register(new AppleAlertModule());
         register(new SnapTapModule());
         register(new QuickTurnModule());
     }

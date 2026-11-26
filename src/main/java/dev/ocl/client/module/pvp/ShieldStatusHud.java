@@ -4,6 +4,8 @@ import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
 import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ColorSetting;
+import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.Alerts;
 import dev.ocl.client.util.Gradient;
 import dev.ocl.client.util.Hud;
@@ -22,9 +24,35 @@ public class ShieldStatusHud extends HudModule {
     private final BoolSetting alert = add(new BoolSetting("Оповещение при отключении щита", true));
     private final BoolSetting sound = add(new BoolSetting("Звук оповещения", true));
 
+    private final BoolSetting tint = add(new BoolSetting("Красить щит в руке", true));
+    private final ColorSetting okColor = add(new ColorSetting("Цвет: щит готов", 0x3DDC3D));
+    private final ColorSetting brokenColor = add(new ColorSetting("Цвет: щит сбит", 0xE02020));
+    private final NumberSetting tintPower = add(new NumberSetting("Сила окраски (%)", 80, 10, 100, 5));
+
+    public static ShieldStatusHud INSTANCE;
+    /** true, пока рисуется щит в руке от первого лица (выставляет HeldItemRendererMixin). */
+    public static boolean heldShield;
+
     private boolean wasDisabled;
 
-    public ShieldStatusHud() { super("Щит", "Состояние щита: блок, откат после топора, прочность", Category.PVP); }
+    public ShieldStatusHud() {
+        super("Щит", "Состояние щита: блок, откат после топора, прочность; щит в руке красится зелёным/красным", Category.PVP);
+        INSTANCE = this;
+    }
+
+    public static void heldBegin(ItemStack item) { heldShield = item.isOf(Items.SHIELD); }
+    public static void heldEnd() { heldShield = false; }
+
+    /** ARGB-цвет окраски щита в руке или -1, если красить не нужно. */
+    public static int heldTint() {
+        ShieldStatusHud m = INSTANCE;
+        var mc = net.minecraft.client.MinecraftClient.getInstance();
+        if (m == null || !m.isEnabled() || !m.tint.get() || mc.player == null) return -1;
+        boolean broken = mc.player.getItemCooldownManager().getCooldownProgress(new ItemStack(Items.SHIELD), 0f) > 0.001f;
+        int c = broken ? m.brokenColor.get() : m.okColor.get();
+        int t = Gradient.lerp(0xFFFFFF, c, (float) (m.tintPower.get() / 100.0));
+        return 0xFF000000 | t;
+    }
 
     @Override
     public int[] hudBounds() { return new int[]{Hud.sw() / 2 - 55, Hud.sh() / 2 + 70, 110, 26}; }
