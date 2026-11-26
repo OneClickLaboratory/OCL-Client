@@ -1,5 +1,6 @@
 package dev.ocl.client.mixin;
 
+import dev.ocl.client.module.render.CustomFovModule;
 import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.StretchModule;
 import dev.ocl.client.module.render.ZoomModule;
@@ -19,8 +20,12 @@ public class GameRendererMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void ocl$zoom(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
         if (!changingFov) return; // руку не трогаем, только мир
+        float f = cir.getReturnValueF();
+        CustomFovModule c = CustomFovModule.INSTANCE;
+        if (c != null && c.isEnabled()) f = c.modify(f);
         ZoomModule z = ZoomModule.INSTANCE;
-        if (z != null) cir.setReturnValue((float) z.modifyFov(cir.getReturnValueF()));
+        if (z != null) f = (float) z.modifyFov(f);
+        cir.setReturnValue(f);
     }
 
     @Inject(method = "tiltViewWhenHurt", at = @At("HEAD"), cancellable = true, require = 0)

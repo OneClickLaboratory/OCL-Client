@@ -88,7 +88,7 @@ public class ContainerPreviewModule extends Module {
         if (isShulker(stack)) {
             ContainerComponent comp = stack.get(DataComponentTypes.CONTAINER);
             if (comp == null) return;
-            DyeColor dc = ShulkerBoxBlock.getColor(stack.getItem());
+            DyeColor dc = stack.get(DataComponentTypes.BASE_COLOR);
             drawGrid(ctx, stack.getName().getString(), dc == null ? 0x8A5CC8 : dc.getFireworkColor(),
                     comp.stream().toList(), x, y, clamp);
         } else if (stack.isOf(Items.FILLED_MAP)) {

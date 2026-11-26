@@ -2,6 +2,7 @@ package dev.ocl.client.module.hud;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.render.ArmorDamageModule;
 import dev.ocl.client.setting.BoolSetting;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.EquipmentSlot;
@@ -26,12 +27,15 @@ public class ArmorHud extends HudModule {
         for (EquipmentSlot slot : slots) {
             ItemStack s = mc.player.getEquippedStack(slot);
             if (s.isEmpty()) continue;
+            ArmorDamageModule.drawHudPlate(ctx, s, x, y);
             ctx.drawItem(s, x, y);
             ctx.drawStackOverlay(mc.textRenderer, s, x, y);
             if (percent.get() && s.isDamageable()) {
                 int p = (s.getMaxDamage() - s.getDamage()) * 100 / s.getMaxDamage();
                 String t = p + "%";
-                int col = p > 50 ? Theme.TEXT : (p > 20 ? 0xFFFFC04C : 0xFFFF5555);
+                int col = ArmorDamageModule.INSTANCE != null && ArmorDamageModule.INSTANCE.isEnabled()
+                        ? ArmorDamageModule.colorOf(s)
+                        : (p > 50 ? Theme.TEXT : (p > 20 ? 0xFFFFC04C : 0xFFFF5555));
                 ctx.drawText(mc.textRenderer, t, x - 4 - mc.textRenderer.getWidth(t), y + 5, col, true);
             }
             y += 18;

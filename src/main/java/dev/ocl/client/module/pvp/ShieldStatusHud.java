@@ -1,0 +1,92 @@
+package dev.ocl.client.module.pvp;
+
+import dev.ocl.client.gui.Theme;
+import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudModule;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.util.Alerts;
+import dev.ocl.client.util.Gradient;
+import dev.ocl.client.util.Hud;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+
+import java.util.Locale;
+
+/** Состояние щита: готов / поднят / блок / отключён топором (с таймером) и прочность. */
+public class ShieldStatusHud extends HudModule {
+    private final BoolSetting durability = add(new BoolSetting("Прочность щита", true));
+    private final BoolSetting alwaysShow = add(new BoolSetting("Показывать без щита в руках", false));
+    private final BoolSetting target = add(new BoolSetting("Показывать блок у цели", true));
+    private final BoolSetting alert = add(new BoolSetting("Оповещение при отключении щита", true));
+    private final BoolSetting sound = add(new BoolSetting("Звук оповещения", true));
+
+    private boolean wasDisabled;
+
+    public ShieldStatusHud() { super("Щит", "Состояние щита: блок, откат после топора, прочность", Category.PVP); }
+
+    @Override
+    public int[] hudBounds() { return new int[]{Hud.sw() / 2 - 55, Hud.sh() / 2 + 70, 110, 26}; }
+
+    private ItemStack findShield() {
+        if (mc.player.getOffHandStack().isOf(Items.SHIELD)) return mc.player.getOffHandStack();
+        if (mc.player.getMainHandStack().isOf(Items.SHIELD)) return mc.player.getMainHandStack();
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public void render(DrawContext ctx) {
+        if (mc.player == null) return;
+        ItemStack shield = findShield();
+        boolean has = !shield.isEmpty();
+        ItemStack icon = has ? shield : new ItemStack(Items.SHIELD);
+
+        float cd = mc.player.getItemCooldownManager().getCooldownProgress(icon, 0f);
+        boolean disabled = cd > 0.001f;
+        if (disabled && !wasDisabled && alert.get() && has) {
+            Alerts.raise("shield_off", "Щит отключён!", 0xFFFF5555, sound.get(), 5000);
+        }
+        wasDisabled = disabled;
+
+        int[] b = hudBounds();
+        String text;
+        int col;
+        if (!has) {
+            if (!alwaysShow.get()) { renderTarget(ctx, b); return; }
+            text = "Нет щита";
+            col = 0xFF8A8A94;
+        } else if (disabled) {
+            text = String.format(Locale.ROOT, "Отключён %.1fс", cd * 5f);
+            col = 0xFFFF5555;
+        } else if (mc.player.isBlocking()) {
+            text = "Блок";
+            col = 0xFF55FF55;
+        } else if (mc.player.isUsingItem() && mc.player.getActiveItem().isOf(Items.SHIELD)) {
+            text = "Поднимается";
+            col = 0xFFFFC04C;
+        } else {
+            text = "Готов";
+            col = Theme.TEXT;
+        }
+
+        Hud.panel(ctx, b[0], b[1], b[2], b[3]);
+        ctx.drawItem(icon, b[0] + 6, b[1] + 5);
+        ctx.drawText(mc.textRenderer, text, b[0] + 28, b[1] + 4, col, true);
+        if (has && durability.get() && shield.isDamageable() && shield.getMaxDamage() > 0) {
+            float f = (shield.getMaxDamage() - shield.getDamage()) / (float) shield.getMaxDamage();
+            int bx = b[0] + 28, by = b[1] + 16, bw = b[2] - 36;
+            ctx.fill(bx, by, bx + bw, by + 3, 0xFF2A2A30);
+            ctx.fill(bx, by, bx + Math.max(1, (int) (bw * f)), by + 3, 0xFF000000 | Gradient.durability(f));
+        }
+        renderTarget(ctx, b);
+    }
+
+    private void renderTarget(DrawContext ctx, int[] b) {
+        if (!target.get()) return;
+        if (mc.targetedEntity instanceof LivingEntity le && le != mc.player && le.isBlocking()) {
+            String t = "Цель блокирует щитом";
+            ctx.drawText(mc.textRenderer, t, b[0] + (b[2] - mc.textRenderer.getWidth(t)) / 2, b[1] + b[3] + 3, 0xFFFFAA33, true);
+        }
+    }
+}

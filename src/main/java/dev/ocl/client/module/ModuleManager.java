@@ -8,6 +8,14 @@ import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.misc.BinderModule;
+import dev.ocl.client.module.misc.ItemScrollerModule;
+import dev.ocl.client.module.movement.QuickTurnModule;
+import dev.ocl.client.module.movement.SnapTapModule;
+import dev.ocl.client.module.pvp.ShieldStatusHud;
+import dev.ocl.client.module.pvp.TntTimerModule;
+import dev.ocl.client.module.render.ArmorDamageModule;
+import dev.ocl.client.module.render.CustomFovModule;
+import dev.ocl.client.module.render.MotionBlurModule;
 import dev.ocl.client.module.misc.ChatToolsModule;
 import dev.ocl.client.module.misc.ChestSearchModule;
 import dev.ocl.client.module.misc.ClipboardScreenshotModule;
@@ -109,6 +117,15 @@ public final class ModuleManager {
         register(new NotesModule());
         register(new QuickSettingsModule());
         register(new BinderModule());
+        register(new ItemScrollerModule());
+        // Новые
+        register(new MotionBlurModule());
+        register(new CustomFovModule());
+        register(new ArmorDamageModule());
+        register(new ShieldStatusHud());
+        register(new TntTimerModule());
+        register(new SnapTapModule());
+        register(new QuickTurnModule());
     }
 
     public static void register(Module m) { MODULES.add(m); }
@@ -116,6 +133,10 @@ public final class ModuleManager {
 
     public static List<Module> byCategory(Category c) {
         return MODULES.stream().filter(m -> m.category == c).collect(Collectors.toList());
+    }
+
+    public static void preTick() {
+        for (Module m : MODULES) if (m.isEnabled()) m.onPreTick();
     }
 
     public static void tick() {

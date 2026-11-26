@@ -10,7 +10,11 @@
     "SplashOverlayMixin",
     "ChatScreenMixin",
     "OverlayTextureMixin",
-    "MinecraftClientAccessor"
+    "MinecraftClientAccessor",
+    "HandledScreenAccessor",
+    "ItemStackMixin",
+    "AbstractClientPlayerEntityMixin",
+    "EquipmentRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 0

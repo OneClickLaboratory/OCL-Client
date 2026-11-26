@@ -85,8 +85,9 @@ public final class CoordsMenu {
 
     private static void insert(ChatScreen cs, String text) {
         try {
-            // ChatScreen.insertText(String, boolean) — публичный в 1.21.4
-            cs.insertText(text, false);
+            java.lang.reflect.Method m = ChatScreen.class.getDeclaredMethod("insertText", String.class, boolean.class);
+            m.setAccessible(true);
+            m.invoke(cs, text, false);
         } catch (Throwable t) {
             copy(text, "Скопировано: " + text);
         }

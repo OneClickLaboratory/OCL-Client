@@ -69,6 +69,8 @@ public abstract class Module {
 
     public void onEnable() {}
     public void onDisable() {}
+    /** В начале тика, до обработки ввода игрока. */
+    public void onPreTick() {}
     public void onTick() {}
     /** Каждый кадр перед отрисовкой мира. */
     public void onFrame() {}

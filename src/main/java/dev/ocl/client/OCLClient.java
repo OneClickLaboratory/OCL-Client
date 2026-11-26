@@ -3,7 +3,14 @@ package dev.ocl.client;
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.gui.KeybindProfilesScreen;
 import dev.ocl.client.module.render.ColorFilterModule;
+import dev.ocl.client.module.render.MotionBlurModule;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screen.option.KeybindsScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.text.Text;
 import dev.ocl.client.module.render.NoRenderModule;
 import dev.ocl.client.module.render.ZoomModule;
 import dev.ocl.client.util.Alerts;
@@ -37,6 +44,18 @@ public class OCLClient implements ClientModInitializer {
         openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.oclclient.gui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.oclclient"));
 
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            if (client.player != null) ModuleManager.preTick();
+        });
+
+        // Кнопка «Профили биндов» в Настройки → Управление → Клавиши
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof KeybindsScreen) {
+                Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Профили биндов"),
+                        b -> client.setScreen(new KeybindProfilesScreen(screen))).dimensions(w - 126, 6, 120, 20).build());
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openGui.wasPressed()) client.setScreen(new ClickGuiScreen());
             if (client.player != null) {
@@ -56,7 +75,10 @@ public class OCLClient implements ClientModInitializer {
 
         WorldRenderEvents.START.register(c -> ModuleManager.frame());
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
-        WorldRenderEvents.END.register(c -> { if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply(); });
+        WorldRenderEvents.END.register(c -> {
+            if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();
+            if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply();
+        });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
