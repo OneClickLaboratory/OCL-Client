@@ -1,0 +1,13 @@
+-proc:none
+-Xmaxerrs
+5000
+-sourcepath
+.
+-d
+/tmp/claude-0/-home-claude/124e81ba-58aa-52c0-8f87-fbe8192ecb03/scratchpad/out
+dev/ocl/client/gui/AssetEditorScreen.java
+dev/ocl/client/util/AssetLib.java
+dev/ocl/client/module/render/HitRadiusModule.java
+dev/ocl/client/module/misc/AssetEditorModule.java
+dev/ocl/client/util/PackFolderHook.java
+dev/ocl/client/module/ModuleManager.java

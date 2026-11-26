@@ -7,6 +7,7 @@ import dev.ocl.client.module.hud.FpsPingHud;
 import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
+import dev.ocl.client.module.misc.AssetEditorModule;
 import dev.ocl.client.module.misc.BinderModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
@@ -34,6 +35,7 @@ import dev.ocl.client.module.pvp.PearlHelperModule;
 import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.HitBoxModule;
 import dev.ocl.client.module.render.HitColorModule;
+import dev.ocl.client.module.render.HitRadiusModule;
 import dev.ocl.client.module.render.StretchModule;
 import dev.ocl.client.module.player.PickupLogHud;
 import dev.ocl.client.module.player.SpeedHud;
@@ -97,6 +99,7 @@ public final class ModuleManager {
         register(new LightLevelModule());
         register(new FullbrightModule());
         register(new HitBoxModule());
+        register(new HitRadiusModule());
         register(new HitColorModule());
         register(new ColorFilterModule());
         register(new StretchModule());
@@ -119,6 +122,7 @@ public final class ModuleManager {
         register(new QuickSettingsModule());
         register(new BinderModule());
         register(new ItemScrollerModule());
+        register(new AssetEditorModule());
         // Новые
         register(new MotionBlurModule());
         register(new CustomFovModule());
