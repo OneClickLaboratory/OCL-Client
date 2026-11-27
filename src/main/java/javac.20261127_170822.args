@@ -1,0 +1,16 @@
+-proc:none
+-d
+/tmp/jout
+-sourcepath
+.
+dev/ocl/client/gui/ClickGuiScreen.java
+dev/ocl/client/gui/menu/Icons.java
+dev/ocl/client/gui/menu/MenuBackground.java
+dev/ocl/client/gui/menu/MenuLayout.java
+dev/ocl/client/gui/menu/MenuModel.java
+dev/ocl/client/gui/menu/ModuleListView.java
+dev/ocl/client/gui/menu/PageContext.java
+dev/ocl/client/gui/menu/pages/AccountPage.java
+dev/ocl/client/gui/menu/pages/ConfigsPage.java
+dev/ocl/client/gui/menu/pages/SettingsPage.java
+dev/ocl/client/gui/menu/pages/StubPage.java

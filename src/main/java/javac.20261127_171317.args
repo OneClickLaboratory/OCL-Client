@@ -1,0 +1,8 @@
+-proc:none
+-Xmaxerrs
+2000
+-d
+/tmp/jout
+-sourcepath
+.
+dev/ocl/client/gui/ClickGuiScreen.java

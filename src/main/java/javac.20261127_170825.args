@@ -1,0 +1,7 @@
+-proc:none
+-d
+/tmp/jout
+-sourcepath
+.
+dev/ocl/client/gui/menu/MenuBackground.java
+dev/ocl/client/gui/ClickGuiScreen.java

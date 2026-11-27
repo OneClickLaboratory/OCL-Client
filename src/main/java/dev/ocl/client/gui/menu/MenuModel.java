@@ -108,6 +108,9 @@ public final class MenuModel {
         public boolean keyPressed(int key, int scan, int mods) { return false; }
         public boolean charTyped(char chr, int mods) { return false; }
         public boolean scrolled(double amount) { return false; }
+        public boolean mouseDragged(double mx) { return false; }
+        public void mouseReleased() {}
+        public void filesDropped(java.util.List<java.nio.file.Path> paths) {}
         /** Страница потеряла фокус (переключили категорию или кликнули в другое место). */
         public void blur() {}
     }

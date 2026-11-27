@@ -7,12 +7,10 @@ import dev.ocl.client.gui.menu.MenuModel.Menu;
 import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
-import dev.ocl.client.gui.menu.pages.StubPage;
+import dev.ocl.client.gui.menu.pages.SettingsPage;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
-import dev.ocl.client.module.redstone.RedstoneInspectorModule;
-import dev.ocl.client.module.util.WaypointsModule;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -40,6 +38,17 @@ public final class MenuLayout {
         return r;
     }
 
+    /** Функция по названию; помечается как размещённая. Нет такой — null (вкладка просто пропустит). */
+    private static Module m(String name, Set<Module> placed) {
+        for (Module x : ModuleManager.all()) {
+            if (x.name.equals(name)) {
+                placed.add(x);
+                return x;
+            }
+        }
+        return null;
+    }
+
     private static List<Menu> build() {
         Set<Module> placed = new HashSet<>();
         List<Menu> all = new ArrayList<>();
@@ -47,34 +56,73 @@ public final class MenuLayout {
         // ---------------- Меню «Обычное» ----------------
         Menu main = new Menu("main", "Обычное");
 
-        // 1. Основное (домик): группа Main → вкладки → подвкладки → функции
+        // 1. Основное (домик): группы → вкладки → подвкладки → функции
         Cat home = main.cat("home", "Основное", "home");
-        Group g = home.group("Main");
 
-        Module waypoints = ModuleManager.get(WaypointsModule.class);
-        Module redstone = ModuleManager.get(RedstoneInspectorModule.class);
-        if (waypoints != null) placed.add(waypoints);
-        if (redstone != null) placed.add(redstone);
+        Group combat = home.group("Бой");
+        Tab targets = combat.tab("Цели и урон");
+        targets.sub("Цель").add(m("Target HUD", placed), m("HealthBar", placed), m("Server Ghost", placed), m("Hit Radius", placed));
+        targets.sub("Попадания").add(m("Цифры урона", placed), m("KillEffect", placed), m("HitColor", placed), m("HitBox", placed));
+        Tab defence = combat.tab("Защита");
+        defence.sub("Броня").add(m("Armor Forecast", placed), m("Броня: предупреждение", placed), m("ArmorDamage", placed));
+        defence.sub("Щит и еда").add(m("Щит", placed), m("Счётчик тотемов", placed), m("AppleAlert", placed));
+        Tab booms = combat.tab("Взрывы и жемчуг");
+        booms.add(m("Pearl Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed));
+        Tab stats = combat.tab("Статистика");
+        stats.sub("Бои").add(m("Combat Analytics", placed), m("Death Recap", placed));
+        stats.sub("Удары").add(m("Комбо / Reach", placed), m("Кулдауны", placed));
+        combat.tab("Автоматика").add(m("AutoClicker", placed));
 
-        g.tab("PvP").addAll(take(Category.PVP, placed));
-        g.tab("Движение").addAll(take(Category.MOVEMENT, placed));
-        g.tab("Визуал").addAll(take(Category.RENDER, placed));
-        g.tab("Игрок").addAll(take(Category.PLAYER, placed));
+        Group move = home.group("Движение");
+        move.tab("Передвижение").add(m("AutoSprint", placed), m("QuickTurn", placed), m("SnapTap", placed));
+        Tab cam = move.tab("Камера");
+        cam.sub("Обзор").add(m("FreeLook", placed), m("Zoom", placed));
+        cam.sub("Поле зрения").add(m("CustomFOV", placed), m("Растяг", placed));
 
-        Tab survival = g.tab("Выживание");
-        survival.sub("Карта").add(waypoints);
+        Group visual = home.group("Визуал");
+        Tab picture = visual.tab("Картинка");
+        picture.sub("Свет и цвет").add(m("Fullbright", placed), m("Цветокоррекция", placed), m("Уровень света", placed));
+        picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed));
+        Tab hands = visual.tab("Прицел и руки");
+        hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed));
+        visual.tab("Ресурспаки").add(m("Asset Editor", placed));
 
-        Tab red = g.tab("Редстоун");
-        red.add(redstone);
+        Group player = home.group("Игрок");
+        Tab items = player.tab("Предметы");
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed));
+        items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
+        player.tab("Предупреждения").add(m("Алерты", placed));
+        Tab input = player.tab("Управление");
+        input.add(m("Биндер", placed), m("Макросы и автоответы", placed), m("Быстрые настройки", placed));
+
+        Group world = home.group("Мир");
+        Tab survival = world.tab("Выживание");
+        survival.sub("Карта").add(m("Метки", placed));
+        survival.sub("Ресурсы").add(m("Поиск по сундукам", placed));
+        Tab red = world.tab("Редстоун");
+        red.sub("Инспектор").add(m("Redstone Inspector", placed));
         red.addAll(take(Category.REDSTONE, placed));
 
-        g.tab("Утилиты").addAll(take(Category.UTIL, placed));
-        g.tab("HUD").addAll(take(Category.HUD, placed));
+        Group chat = home.group("Чат и записи");
+        Tab chatTab = chat.tab("Чат");
+        chatTab.sub("Сообщения").add(m("Чат+", placed));
+        chatTab.sub("Приватность").add(m("Streamer mode", placed));
+        chat.tab("Заметки").add(m("Заметки и калькулятор", placed));
+        Tab media = chat.tab("Медиа");
+        media.add(m("Музыка", placed), m("Скриншот в буфер", placed));
+
+        Group hud = home.group("HUD");
+        Tab info = hud.tab("Информация");
+        info.sub("Производительность").add(m("FPS / Ping", placed), m("CPS", placed));
+        info.sub("Позиция").add(m("Координаты", placed), m("Скорость", placed));
+        Tab gear = hud.tab("Экипировка");
+        gear.add(m("Броня", placed), m("Эффекты", placed), m("Счётчик предметов", placed));
+        hud.tab("Оформление").add(m("Watermark", placed));
 
         // всё, что не поставили вручную
         List<Module> rest = new ArrayList<>();
         for (Module m : ModuleManager.all()) if (placed.add(m)) rest.add(m);
-        if (!rest.isEmpty()) g.tab("Прочее").addAll(rest);
+        if (!rest.isEmpty()) home.group("Прочее").tab("Остальное").addAll(rest);
 
         // 2. Аккаунт (заглушка)
         main.cat("account", "Аккаунт", "account").page(AccountPage::new);
@@ -86,7 +134,7 @@ public final class MenuLayout {
         main.cat("configs", "Конфиги", "cloud").page(ConfigsPage::new);
 
         // 5. Настройки (заглушка)
-        main.cat("settings", "Настройки", "settings").page(() -> new StubPage("Настройки появятся позже."));
+        main.cat("settings", "Настройки", "settings").page(SettingsPage::new);
 
         all.add(main);
         return all;

@@ -2,6 +2,7 @@ package dev.ocl.client.gui;
 
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.menu.Icons;
+import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuLayout;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.MenuModel.Cat;
@@ -20,6 +21,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 /**
  * Главное меню OCL-Client. Движок: слева полоса иконок-категорий, затем колонка навигации
@@ -38,7 +41,7 @@ public class ClickGuiScreen extends Screen {
     private static final int GROUP_H = 18, TAB_H = 18, SUB_H = 16, ICON = 20, ICON_STEP = 24;
     private static final int PAGE_BG = 0xFF0A0A0D;
 
-    private record NavHit(int x, int y, int w, int h, Runnable action) {
+    private record NavHit(int x, int y, int w, int h, IntConsumer action) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
@@ -126,23 +129,50 @@ public class ClickGuiScreen extends Screen {
         view.reset();
     }
 
+    /** Сворачивает раскрытые вкладки, кроме keep и его родителя. */
+    private void collapseOthers(Tab keep) {
+        if (cat == null) return;
+        for (Group g : cat.groups) {
+            for (Tab x : g.tabs) {
+                if (x != keep && !x.subs.contains(keep)) OPEN.remove(x);
+            }
+        }
+    }
+
     private void selectTab(Tab t) {
+        collapseOthers(t);
         tab = t;
         if (cat != null) LAST_TAB.put(cat, t);
         view.reset();
     }
 
-    private void clickTab(Tab t) {
+    /** ЛКМ по вкладке выбирает её (раскрывая подвкладки), ПКМ раскрывает/закрывает подвкладки. */
+    private void tabClick(Tab t, int button) {
+        if (button == 1) {
+            if (!t.subs.isEmpty() && !OPEN.remove(t)) {
+                collapseOthers(t);
+                OPEN.add(t);
+            }
+            return;
+        }
         if (!t.subs.isEmpty()) {
-            boolean open = OPEN.contains(t);
-            if (open && tab == t) OPEN.remove(t);
-            else OPEN.add(t);
-            if (t.modules.isEmpty() && OPEN.contains(t)) {
-                selectTab(t.subs.get(0));
+            collapseOthers(t);
+            OPEN.add(t);
+            if (t.modules.isEmpty()) {
+                if (!t.subs.contains(tab)) selectTab(t.subs.get(0));
                 return;
             }
         }
         selectTab(t);
+    }
+
+    /** ПКМ по группе раскрывает/закрывает её, ЛКМ только раскрывает. */
+    private void groupClick(Group g, int button) {
+        if (button == 1) {
+            if (!OPEN.remove(g)) OPEN.add(g);
+        } else {
+            OPEN.add(g);
+        }
     }
 
     private void blurPage() {
@@ -180,12 +210,12 @@ public class ClickGuiScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         x0 = (width - W) / 2;
-        y0 = (height - H) / 2;
+        y0 = Math.max(34, (height - H) / 2);
         cx = x0 + STRIP + COL + 10;
         cy = y0 + 30;
         cw = W - STRIP - COL - 20;
         ch = H - 40;
-        navTop = y0 + 48;
+        navTop = y0 + 30;
         navBottom = y0 + H - 56;
         navHits.clear();
         stripHits.clear();
@@ -196,9 +226,11 @@ public class ClickGuiScreen extends Screen {
 
         ctx.fill(0, 0, width, height, 0x80000000);
         Render2D.round(ctx, x0, y0, W, H, Theme.BG);
-        ctx.fill(x0 + 1, y0 + 1, x0 + STRIP, y0 + H - 1, PAGE_BG);
-        ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, Theme.SIDEBAR);
+        boolean bg = MenuBackground.draw(ctx, x0, y0, W, H);
+        ctx.fill(x0 + 1, y0 + 1, x0 + STRIP, y0 + H - 1, bg ? 0xB00A0A0D : PAGE_BG);
+        ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, bg ? 0x990E0E11 : Theme.SIDEBAR);
 
+        drawTopBar(ctx, mx, my);
         drawStrip(ctx, mx, my);
         drawNav(ctx, mx, my);
         drawBottomLeft(ctx, mx, my);
@@ -216,6 +248,19 @@ public class ClickGuiScreen extends Screen {
         if (dropdown) drawDropdown(ctx, mouseX, mouseY);
     }
 
+    /** Панель выбора меню в самом верху экрана. */
+    private void drawTopBar(DrawContext ctx, int mx, int my) {
+        int pw = 190, ph = 20, px = (width - pw) / 2, py = 6;
+        boolean hov = mx >= px && mx < px + pw && my >= py && my < py + ph;
+        Render2D.round(ctx, px, py, pw, ph, hov || dropdown ? 0xF0262630 : 0xF0141418);
+        ctx.fill(px + 2, py + ph - 1, px + pw - 2, py + ph, 0x40FFFFFF);
+        ctx.drawText(textRenderer, "Меню", px + 8, py + 6, Theme.TEXT_DIM, false);
+        String cur = menu.title;
+        ctx.drawText(textRenderer, cur, px + pw - 18 - textRenderer.getWidth(cur), py + 6, Theme.TEXT, false);
+        ctx.drawText(textRenderer, dropdown ? "▴" : "▾", px + pw - 12, py + 6, Theme.TEXT_DIM, false);
+        navHits.add(new NavHit(px, py, pw, ph, b -> { if (b == 0) dropdown = !dropdown; }));
+    }
+
     private void drawStrip(DrawContext ctx, int mx, int my) {
         for (int i = 0; i < menu.cats.size(); i++) {
             Cat c = menu.cats.get(i);
@@ -224,23 +269,13 @@ public class ClickGuiScreen extends Screen {
             boolean hov = mx >= x && mx < x + ICON && my >= y && my < y + ICON;
             Icons.draw(ctx, c.icon, x, y, ICON, sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
             if (sel) ctx.fill(x0 + 1, y + 2, x0 + 3, y + ICON - 2, Theme.ACCENT);
-            stripHits.add(new NavHit(x, y, ICON, ICON, () -> selectCat(c)));
+            stripHits.add(new NavHit(x, y, ICON, ICON, b -> { if (b == 0) selectCat(c); }));
         }
     }
 
     private void drawNav(DrawContext ctx, int mx, int my) {
         int x = x0 + STRIP;
-        ctx.drawText(textRenderer, Text.literal("OCL-CLIENT").formatted(Formatting.BOLD), x + 10, y0 + 9, Theme.TEXT, false);
-
-        // панель «Меню»
-        int px = x + 6, pw = COL - 12, py = y0 + 22;
-        boolean hov = mx >= px && mx < px + pw && my >= py && my < py + 18;
-        Render2D.round(ctx, px, py, pw, 18, hov || dropdown ? Theme.CARD_HI : Theme.CARD);
-        ctx.drawText(textRenderer, "Меню", px + 6, py + 5, Theme.TEXT_DIM, false);
-        String cur = menu.title;
-        ctx.drawText(textRenderer, cur, px + pw - 16 - textRenderer.getWidth(cur), py + 5, Theme.TEXT, false);
-        ctx.drawText(textRenderer, dropdown ? "▴" : "▾", px + pw - 11, py + 5, Theme.TEXT_DIM, false);
-        navHits.add(new NavHit(px, py, pw, 18, () -> dropdown = !dropdown));
+        ctx.drawText(textRenderer, Text.literal("OCL-CLIENT").formatted(Formatting.BOLD), x + 10, y0 + 7, Theme.TEXT, false);
 
         if (cat == null || cat.kind != Kind.TREE || !search.isEmpty()) return;
 
@@ -262,21 +297,21 @@ public class ClickGuiScreen extends Screen {
         int y = navTop - (int) navScroll;
         for (Group g : cat.groups) {
             boolean open = OPEN.contains(g);
-            drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", Theme.CARD, Theme.TEXT, false, mx, my,
-                    () -> { if (!OPEN.remove(g)) OPEN.add(g); });
+            drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", MenuBackground.panel(Theme.CARD), Theme.TEXT, false, mx, my,
+                    b -> groupClick(g, b));
             y += GROUP_H + 2;
             if (!open) continue;
             for (Tab t : g.tabs) {
                 boolean tOpen = !t.subs.isEmpty() && OPEN.contains(t);
                 boolean sel = tab == t;
                 drawRow(ctx, x + 12, y, COL - 18, TAB_H, t.title, t.subs.isEmpty() ? null : (tOpen ? "▴" : "▾"),
-                        sel ? Theme.CARD_HI : 0x00000000, sel ? Theme.TEXT : 0xFFB4B4BE, sel, mx, my, () -> clickTab(t));
+                        sel ? Theme.CARD_HI : 0x00000000, sel ? Theme.TEXT : 0xFFB4B4BE, sel, mx, my, b -> tabClick(t, b));
                 y += TAB_H + 1;
                 if (!tOpen) continue;
                 for (Tab s : t.subs) {
                     boolean ss = tab == s;
                     drawRow(ctx, x + 20, y, COL - 26, SUB_H, s.title, null,
-                            ss ? 0x40FFFFFF : 0x1CFFFFFF, ss ? Theme.TEXT : Theme.TEXT_DIM, ss, mx, my, () -> selectTab(s));
+                            ss ? 0x40FFFFFF : 0x1CFFFFFF, ss ? Theme.TEXT : Theme.TEXT_DIM, ss, mx, my, b -> { if (b == 0) selectTab(s); });
                     y += SUB_H + 1;
                 }
             }
@@ -285,7 +320,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void drawRow(DrawContext ctx, int x, int y, int w, int h, String label, String arrow, int bg, int fg,
-                         boolean selected, int mx, int my, Runnable action) {
+                         boolean selected, int mx, int my, IntConsumer action) {
         boolean visible = y + h > navTop && y < navBottom;
         if (!visible) return;
         boolean hov = mx >= x && mx < x + w && my >= Math.max(y, navTop) && my < Math.min(y + h, navBottom);
@@ -313,7 +348,7 @@ public class ClickGuiScreen extends Screen {
         Render2D.round(ctx, hx, hy, hw, 16, hov ? Theme.ACCENT : Theme.CARD_HI);
         String hl = "Редактор HUD";
         ctx.drawText(textRenderer, hl, hx + (hw - textRenderer.getWidth(hl)) / 2, hy + 4, Theme.TEXT, false);
-        navHits.add(new NavHit(hx, hy, hw, 16, () -> { if (client != null) client.setScreen(new HudEditorScreen()); }));
+        navHits.add(new NavHit(hx, hy, hw, 16, b -> { if (b == 0 && client != null) client.setScreen(new HudEditorScreen()); }));
 
         // поиск
         int sy = y0 + H - 28;
@@ -321,11 +356,11 @@ public class ClickGuiScreen extends Screen {
         String st = search.isEmpty() && !searching ? "Поиск"
                 : search + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
         ctx.drawText(textRenderer, st, hx + 6, sy + 4, search.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
-        navHits.add(new NavHit(hx, sy, hw, 16, () -> searching = true));
+        navHits.add(new NavHit(hx, sy, hw, 16, b -> searching = true));
     }
 
     private void drawDropdown(DrawContext ctx, int mx, int my) {
-        int px = x0 + STRIP + 6, pw = COL - 12, py = y0 + 22 + 20;
+        int pw = 190, px = (width - pw) / 2, py = 28;
         List<Menu> menus = MenuLayout.menus();
         int h = menus.size() * 18 + 4;
         Render2D.round(ctx, px, py, pw, h, 0xFF1A1A20);
@@ -336,7 +371,7 @@ public class ClickGuiScreen extends Screen {
             if (hov) Render2D.round(ctx, px + 2, ry, pw - 4, 18, Theme.CARD_HI);
             if (m == menu) ctx.fill(px + 2, ry + 3, px + 4, ry + 15, Theme.ACCENT);
             ctx.drawText(textRenderer, m.title, px + 10, ry + 5, m == menu ? Theme.TEXT : 0xFFB4B4BE, false);
-            dropHits.add(new NavHit(px, ry, pw, 18, () -> selectMenu(m)));
+            dropHits.add(new NavHit(px, ry, pw, 18, b -> selectMenu(m)));
         }
     }
 
@@ -348,18 +383,18 @@ public class ClickGuiScreen extends Screen {
 
         if (dropdown) {
             dropdown = false;
-            for (NavHit h : dropHits) if (h.in(mx, my)) { h.action().run(); break; }
+            for (NavHit h : dropHits) if (h.in(mx, my)) { h.action().accept(button); break; }
             return true;
         }
 
         boolean inContent = mx >= cx && mx < cx + cw && my >= cy && my < cy + ch;
         if (!inContent) blurPage();
 
-        for (NavHit h : stripHits) if (h.in(mx, my)) { h.action().run(); return true; }
-        if (button == 0) {
+        if (button == 0) for (NavHit h : stripHits) if (h.in(mx, my)) { h.action().accept(button); return true; }
+        if (button <= 1) {
             for (NavHit h : navHits) {
                 if (!h.in(mx, my)) continue;
-                h.action().run();
+                h.action().accept(button);
                 return true;
             }
         }
@@ -376,13 +411,15 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (view.mouseDragged(mx)) return true;
+        if (view.mouseDragged(mx, my)) return true;
+        if (pageActive() && cat.pageInstance().mouseDragged(mx)) return true;
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         view.mouseReleased();
+        if (pageActive()) cat.pageInstance().mouseReleased();
         return super.mouseReleased(mx, my, button);
     }
 
@@ -399,9 +436,19 @@ public class ClickGuiScreen extends Screen {
         return true;
     }
 
+    private boolean pageActive() {
+        return search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null;
+    }
+
+    @Override
+    public void onFilesDropped(List<Path> paths) {
+        if (pageActive()) cat.pageInstance().filesDropped(paths);
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (dropdown && keyCode == GLFW.GLFW_KEY_ESCAPE) { dropdown = false; return true; }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !searching && view.inDetail()) { view.closeDetail(); return true; }
         if (view.keyPressed(keyCode)) return true;
         if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
                 && cat.pageInstance().keyPressed(keyCode, scanCode, modifiers)) return true;

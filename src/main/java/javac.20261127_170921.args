@@ -1,0 +1,6 @@
+-proc:none
+-d
+/tmp/jout
+-sourcepath
+.
+dev/ocl/client/gui/ClickGuiScreen.java
