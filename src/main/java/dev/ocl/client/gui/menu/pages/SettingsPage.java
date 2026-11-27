@@ -3,6 +3,7 @@ package dev.ocl.client.gui.menu.pages;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
+import dev.ocl.client.gui.menu.MenuOptions;
 import dev.ocl.client.gui.menu.PageContext;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.gui.DrawContext;
@@ -42,6 +43,19 @@ public final class SettingsPage extends MenuModel.Page {
         }
 
         int x = c.x(), y = c.y();
+
+        // переключатель старого меню
+        boolean classic = MenuOptions.classic();
+        Render2D.round(ctx, x, y, c.w(), 30, MenuBackground.panel(Theme.CARD));
+        ctx.drawText(tr, "Использовать старое меню", x + 8, y + 6, Theme.TEXT, false);
+        ctx.drawText(tr, "Только категории и вкладки: без групп, подвкладок и выбора меню", x + 8, y + 18, 0xFF6E6E78, false);
+        int tx = x + c.w() - 28, ty = y + 10;
+        Render2D.round(ctx, tx, ty, 18, 9, classic ? Theme.ACCENT : Theme.OFF);
+        int kx = classic ? tx + 10 : tx + 1;
+        ctx.fill(kx, ty + 1, kx + 7, ty + 8, Theme.TEXT);
+        hits.add(new Hit(x, y, c.w(), 30, () -> MenuOptions.setClassic(!MenuOptions.classic())));
+        y += 40;
+
         ctx.drawText(tr, "Фон меню", x + 2, y, Theme.TEXT, false);
         y += 14;
 

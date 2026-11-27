@@ -38,6 +38,29 @@ public final class MenuLayout {
         return r;
     }
 
+    private static Menu classic;
+
+    /** Меню, которое сейчас показывается: обычное или старое (по настройке). */
+    public static List<Menu> available() {
+        if (!MenuOptions.classic()) return menus();
+        if (classic == null) classic = buildClassic();
+        return List.of(classic);
+    }
+
+    /** Старое меню: категории слева, вкладки по старым категориям функций, без групп и подвкладок. */
+    private static Menu buildClassic() {
+        Menu m = new Menu("classic", "Классическое");
+        Cat home = m.cat("home", "Основное", "home");
+        Group g = home.group("");
+        for (Category c : Category.values()) {
+            if (c == Category.CONFIGS) continue;
+            List<Module> list = ModuleManager.byCategory(c);
+            if (!list.isEmpty()) g.tab(c.title).addAll(list);
+        }
+        for (Cat c : menus().get(0).cats) if (!c.id.equals("home")) m.cats.add(c);
+        return m;
+    }
+
     /** Функция по названию; помечается как размещённая. Нет такой — null (вкладка просто пропустит). */
     private static Module m(String name, Set<Module> placed) {
         for (Module x : ModuleManager.all()) {

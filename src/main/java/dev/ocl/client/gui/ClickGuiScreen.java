@@ -5,6 +5,7 @@ import dev.ocl.client.gui.menu.Icons;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuLayout;
 import dev.ocl.client.gui.menu.MenuModel;
+import dev.ocl.client.gui.menu.MenuOptions;
 import dev.ocl.client.gui.menu.MenuModel.Cat;
 import dev.ocl.client.gui.menu.MenuModel.Group;
 import dev.ocl.client.gui.menu.MenuModel.Kind;
@@ -60,6 +61,7 @@ public class ClickGuiScreen extends Screen {
     private Cat cat;
     private Tab tab;
     private boolean dropdown;
+    private boolean classicMode = MenuOptions.classic();
     private String search = "";
     private boolean searching;
     private double navScroll;
@@ -68,7 +70,7 @@ public class ClickGuiScreen extends Screen {
 
     public ClickGuiScreen() {
         super(Text.literal("OCL-Client"));
-        List<Menu> menus = MenuLayout.menus();
+        List<Menu> menus = MenuLayout.available();
         menu = lastMenu != null && menus.contains(lastMenu) ? lastMenu : menus.get(0);
         cat = lastCat != null && menu.cats.contains(lastCat) ? lastCat : firstSelectable(menu);
         tab = cat == null ? null : tabFor(cat);
@@ -102,6 +104,23 @@ public class ClickGuiScreen extends Screen {
             return first;
         }
         return null;
+    }
+
+    /** Переключили «старое меню» в настройках: пересобрать меню, оставшись в той же категории. */
+    private void switchMode() {
+        classicMode = MenuOptions.classic();
+        dropdown = false;
+        Menu m = MenuLayout.available().get(0);
+        String id = cat == null ? "" : cat.id;
+        Cat next = null;
+        for (Cat c : m.cats) if (c.id.equals(id)) next = c;
+        menu = m;
+        lastMenu = m;
+        cat = next != null ? next : firstSelectable(m);
+        lastCat = cat;
+        tab = cat == null || cat.kind != Kind.TREE ? null : tabFor(cat);
+        navScroll = 0;
+        view.reset();
     }
 
     private void selectMenu(Menu m) {
@@ -209,6 +228,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        if (classicMode != MenuOptions.classic()) switchMode();
         x0 = (width - W) / 2;
         y0 = Math.max(34, (height - H) / 2);
         cx = x0 + STRIP + COL + 10;
@@ -230,7 +250,7 @@ public class ClickGuiScreen extends Screen {
         ctx.fill(x0 + 1, y0 + 1, x0 + STRIP, y0 + H - 1, bg ? 0xB00A0A0D : PAGE_BG);
         ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, bg ? 0x990E0E11 : Theme.SIDEBAR);
 
-        drawTopBar(ctx, mx, my);
+        if (!classicMode) drawTopBar(ctx, mx, my);
         drawStrip(ctx, mx, my);
         drawNav(ctx, mx, my);
         drawBottomLeft(ctx, mx, my);
@@ -282,8 +302,9 @@ public class ClickGuiScreen extends Screen {
         // группы / вкладки / подвкладки
         int total = 0;
         for (Group g : cat.groups) {
-            total += GROUP_H + 2;
-            if (!OPEN.contains(g)) continue;
+            boolean flat = g.title.isEmpty();
+            if (!flat) total += GROUP_H + 2;
+            if (!flat && !OPEN.contains(g)) continue;
             for (Tab t : g.tabs) {
                 total += TAB_H + 1;
                 if (t.subs.isEmpty() || !OPEN.contains(t)) continue;
@@ -296,15 +317,16 @@ public class ClickGuiScreen extends Screen {
         ctx.enableScissor(x0 + STRIP, navTop, x0 + STRIP + COL, navBottom);
         int y = navTop - (int) navScroll;
         for (Group g : cat.groups) {
-            boolean open = OPEN.contains(g);
-            drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", MenuBackground.panel(Theme.CARD), Theme.TEXT, false, mx, my,
+            boolean flat = g.title.isEmpty();
+            boolean open = flat || OPEN.contains(g);
+            if (!flat) drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", MenuBackground.panel(Theme.CARD), Theme.TEXT, false, mx, my,
                     b -> groupClick(g, b));
-            y += GROUP_H + 2;
+            if (!flat) y += GROUP_H + 2;
             if (!open) continue;
             for (Tab t : g.tabs) {
                 boolean tOpen = !t.subs.isEmpty() && OPEN.contains(t);
                 boolean sel = tab == t;
-                drawRow(ctx, x + 12, y, COL - 18, TAB_H, t.title, t.subs.isEmpty() ? null : (tOpen ? "▴" : "▾"),
+                drawRow(ctx, x + (flat ? 6 : 12), y, COL - (flat ? 12 : 18), TAB_H, t.title, t.subs.isEmpty() ? null : (tOpen ? "▴" : "▾"),
                         sel ? Theme.CARD_HI : 0x00000000, sel ? Theme.TEXT : 0xFFB4B4BE, sel, mx, my, b -> tabClick(t, b));
                 y += TAB_H + 1;
                 if (!tOpen) continue;
@@ -361,7 +383,7 @@ public class ClickGuiScreen extends Screen {
 
     private void drawDropdown(DrawContext ctx, int mx, int my) {
         int pw = 190, px = (width - pw) / 2, py = 28;
-        List<Menu> menus = MenuLayout.menus();
+        List<Menu> menus = MenuLayout.available();
         int h = menus.size() * 18 + 4;
         Render2D.round(ctx, px, py, pw, h, 0xFF1A1A20);
         for (int i = 0; i < menus.size(); i++) {
