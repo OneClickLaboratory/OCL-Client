@@ -126,6 +126,12 @@ public final class AssetLib {
         return null;
     }
 
+    /** Ключ выбора для отдельного предмета: ITEM_PREFIX + путь текстуры (например item:item/diamond_sword.png). */
+    public static final String ITEM_PREFIX = "item:";
+
+    /** Id коллекции, к которой относится текстура, или null. */
+    public static String collectionOf(String rel) { return classify(rel); }
+
     private static String classify(String rel) {
         for (Collection c : COLLECTIONS) if (c.match().test(rel)) return c.id();
         return null;
@@ -157,6 +163,18 @@ public final class AssetLib {
         }
 
         public List<String> files(String collectionId) { return files.getOrDefault(collectionId, List.of()); }
+
+        private final Map<String, Set<String>> fileSets = new HashMap<>();
+
+        /** Есть ли у стиля эта текстура. Default и Vanilla могут отдать любую текстуру игры. */
+        public boolean hasFile(String collectionId, String rel) {
+            if (kind == Kind.DEFAULT || kind == Kind.VANILLA) return true;
+            Set<String> set;
+            synchronized (fileSets) {
+                set = fileSets.computeIfAbsent(collectionId, k -> new HashSet<>(files(k)));
+            }
+            return set.contains(rel);
+        }
         public boolean has(String collectionId) { return !files(collectionId).isEmpty(); }
 
         public int collections() {
@@ -200,8 +218,11 @@ public final class AssetLib {
     }
 
     /** Результат сканирования: Default и Vanilla показываются в каждой коллекции, где есть хотя бы один пак. */
-    public record Snapshot(Source dflt, Source vanilla, List<Source> packs) {
-        public static final Snapshot EMPTY = new Snapshot(null, null, List.of());
+    public record Snapshot(Source dflt, Source vanilla, List<Source> packs, Map<String, List<String>> items) {
+        public static final Snapshot EMPTY = new Snapshot(null, null, List.of(), Map.of());
+
+        /** Все предметы (текстуры) коллекции: ванильные и из паков. */
+        public List<String> items(String collectionId) { return items.getOrDefault(collectionId, List.of()); }
 
         public List<Source> styles(String collectionId) {
             List<Source> withPacks = new ArrayList<>();
@@ -242,9 +263,17 @@ public final class AssetLib {
             t.printStackTrace();
         }
         final ResourcePack vp = vanillaPack;
+        final Set<String> baseRels = new HashSet<>();
+        try {
+            var found = MinecraftClient.getInstance().getResourceManager().findResources("textures",
+                    id -> id.getNamespace().equals("minecraft") && id.getPath().endsWith(".png"));
+            for (Identifier id : found.keySet()) baseRels.add(id.getPath().substring("textures/".length()));
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
         Thread th = new Thread(() -> {
             try {
-                snapshot = doScan(vp);
+                snapshot = doScan(vp, baseRels);
             } catch (Throwable t) {
                 t.printStackTrace();
             } finally {
@@ -256,7 +285,7 @@ public final class AssetLib {
         th.start();
     }
 
-    private static Snapshot doScan(ResourcePack vanillaPack) throws IOException {
+    private static Snapshot doScan(ResourcePack vanillaPack, Set<String> baseRels) throws IOException {
         Path root = PackFolders.root();
         Files.createDirectories(root);
         List<Path> found = new ArrayList<>();
@@ -289,7 +318,18 @@ public final class AssetLib {
         }
         Source dflt = new Source(Source.KEY_DEFAULT, "Default", Kind.DEFAULT, null, null, all);
         Source van = vanillaPack == null ? null : new Source(Source.KEY_VANILLA, "Vanilla", Kind.VANILLA, null, vanillaPack, all);
-        return new Snapshot(dflt, van, List.copyOf(packs));
+        Map<String, TreeSet<String>> itemSets = new HashMap<>();
+        for (String rel : baseRels) {
+            String cid = classify(rel);
+            if (cid != null) itemSets.computeIfAbsent(cid, k -> new TreeSet<>()).add(rel);
+        }
+        union.forEach((cid, set) -> itemSets.computeIfAbsent(cid, k -> new TreeSet<>()).addAll(set));
+        Map<String, List<String>> items = new LinkedHashMap<>();
+        for (Collection c : COLLECTIONS) {
+            TreeSet<String> t = itemSets.get(c.id());
+            if (t != null) items.put(c.id(), new ArrayList<>(t));
+        }
+        return new Snapshot(dflt, van, List.copyOf(packs), items);
     }
 
     private static boolean isPack(Path p) {
@@ -401,6 +441,30 @@ public final class AssetLib {
 
     // ---------------------------------------------------------------- сборка пака
 
+    /**
+     * Что и откуда писать в пак: путь текстуры -> источник. Сначала идут стили коллекций,
+     * потом замены отдельных предметов (ключи ITEM_PREFIX + путь); предмет со стилем Default просто не пишется.
+     */
+    private static Map<String, Source> plan(Map<String, String> selection, Snapshot snap) {
+        Map<String, Source> plan = new LinkedHashMap<>();
+        for (Map.Entry<String, String> en : selection.entrySet()) {
+            if (en.getKey().startsWith(ITEM_PREFIX)) continue;
+            Collection c = byId(en.getKey());
+            Source s = snap.find(en.getValue());
+            if (c == null || s == null || s.kind == Kind.DEFAULT) continue;
+            for (String rel : s.files(c.id())) plan.put(rel, s);
+        }
+        for (Map.Entry<String, String> en : selection.entrySet()) {
+            if (!en.getKey().startsWith(ITEM_PREFIX)) continue;
+            String rel = en.getKey().substring(ITEM_PREFIX.length());
+            Source s = snap.find(en.getValue());
+            if (s == null) continue;
+            if (s.kind == Kind.DEFAULT) plan.remove(rel);
+            else plan.put(rel, s);
+        }
+        return plan;
+    }
+
     private static String sanitize(String name) {
         String s = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
         if (s.length() > 48) s = s.substring(0, 48).trim();
@@ -432,18 +496,15 @@ public final class AssetLib {
         try (ZipOutputStream zo = new ZipOutputStream(Files.newOutputStream(out), StandardCharsets.UTF_8)) {
             String meta = "{\"pack\":{\"pack_format\":" + PACK_FORMAT + ",\"description\":\"OCL Asset Editor mix\"}}";
             put(zo, written, "pack.mcmeta", meta.getBytes(StandardCharsets.UTF_8));
-            for (Map.Entry<String, String> en : selection.entrySet()) {
-                Collection c = byId(en.getKey());
-                Source s = snap.find(en.getValue());
-                if (c == null || s == null || s.kind == Kind.DEFAULT) continue;
-                for (String rel : s.files(c.id())) {
-                    byte[] data = s.read(rel);
-                    if (data == null) continue;
-                    put(zo, written, TEX + rel, data);
-                    copied++;
-                    byte[] anim = s.read(rel + ".mcmeta");
-                    if (anim != null) put(zo, written, TEX + rel + ".mcmeta", anim);
-                }
+            for (Map.Entry<String, Source> en : plan(selection, snap).entrySet()) {
+                String rel = en.getKey();
+                Source s = en.getValue();
+                byte[] data = s.read(rel);
+                if (data == null) continue;
+                put(zo, written, TEX + rel, data);
+                copied++;
+                byte[] anim = s.read(rel + ".mcmeta");
+                if (anim != null) put(zo, written, TEX + rel + ".mcmeta", anim);
             }
         }
         if (copied == 0) {
@@ -477,18 +538,15 @@ public final class AssetLib {
         Files.createDirectories(dir);
         String meta = "{\"pack\":{\"pack_format\":" + PACK_FORMAT + ",\"description\":\"OCL Asset Editor\"}}";
         writeFile(dir.resolve("pack.mcmeta"), meta.getBytes(StandardCharsets.UTF_8));
-        for (Map.Entry<String, String> en : selection.entrySet()) {
-            Collection c = byId(en.getKey());
-            Source s = snap.find(en.getValue());
-            if (c == null || s == null || s.kind == Kind.DEFAULT) continue;
-            for (String rel : s.files(c.id())) {
-                byte[] data = s.read(rel);
-                if (data == null) continue;
-                writeFile(dir.resolve(TEX + rel), data);
-                copied++;
-                byte[] anim = s.read(rel + ".mcmeta");
-                if (anim != null) writeFile(dir.resolve(TEX + rel + ".mcmeta"), anim);
-            }
+        for (Map.Entry<String, Source> en : plan(selection, snap).entrySet()) {
+            String rel = en.getKey();
+            Source s = en.getValue();
+            byte[] data = s.read(rel);
+            if (data == null) continue;
+            writeFile(dir.resolve(TEX + rel), data);
+            copied++;
+            byte[] anim = s.read(rel + ".mcmeta");
+            if (anim != null) writeFile(dir.resolve(TEX + rel + ".mcmeta"), anim);
         }
         if (copied == 0) {
             deleteTree(dir);
