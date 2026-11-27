@@ -5,6 +5,7 @@ public enum Category {
     MOVEMENT("Движение"),
     RENDER("Визуал"),
     PLAYER("Игрок"),
+    REDSTONE("Редстоун"),
     UTIL("Утилиты"),
     HUD("HUD"),
     CONFIGS("Конфиги");

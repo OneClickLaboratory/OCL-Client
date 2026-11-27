@@ -1,16 +1,18 @@
 package dev.ocl.client.gui;
 
 import dev.ocl.client.config.ConfigManager;
-import dev.ocl.client.module.Category;
+import dev.ocl.client.gui.menu.Icons;
+import dev.ocl.client.gui.menu.MenuLayout;
+import dev.ocl.client.gui.menu.MenuModel;
+import dev.ocl.client.gui.menu.MenuModel.Cat;
+import dev.ocl.client.gui.menu.MenuModel.Group;
+import dev.ocl.client.gui.menu.MenuModel.Kind;
+import dev.ocl.client.gui.menu.MenuModel.Menu;
+import dev.ocl.client.gui.menu.MenuModel.Tab;
+import dev.ocl.client.gui.menu.ModuleListView;
+import dev.ocl.client.gui.menu.PageContext;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
-import dev.ocl.client.setting.BoolSetting;
-import dev.ocl.client.setting.ButtonSetting;
-import dev.ocl.client.setting.ColorSetting;
-import dev.ocl.client.setting.KeybindSetting;
-import dev.ocl.client.setting.ModeSetting;
-import dev.ocl.client.setting.NumberSetting;
-import dev.ocl.client.setting.Setting;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -19,408 +21,394 @@ import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
-/** Главное меню OCL-Client: сайдбар с категориями слева, карточки модулей справа. */
+/**
+ * Главное меню OCL-Client. Движок: слева полоса иконок-категорий, затем колонка навигации
+ * (панель «Меню», группы со стрелкой, вкладки, подвкладки), справа функции или страница категории.
+ * Структура меню описана в {@link MenuLayout}.
+ */
 public class ClickGuiScreen extends Screen {
-    private static final int W = 520, H = 300, SIDE = 112;
-    private static final int HEADER = 20, ROW = 22, GAP = 6;
+    private static final int W = 540, H = 316, STRIP = 26, COL = 124;
+    private static final int GROUP_H = 18, TAB_H = 18, SUB_H = 16, ICON = 20, ICON_STEP = 24;
+    private static final int PAGE_BG = 0xFF0A0A0D;
 
-    private record Hit(int x, int y, int w, int h, Module module, Setting setting) {
+    private record NavHit(int x, int y, int w, int h, Runnable action) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    private static Category lastCategory = Category.HUD;
+    // выбор переживает закрытие меню
+    private static Menu lastMenu;
+    private static Cat lastCat;
+    private static final Map<Cat, Tab> LAST_TAB = new HashMap<>();
+    private static final Set<Object> OPEN = new HashSet<>();
 
-    private Category current = lastCategory;
+    private final ModuleListView view = new ModuleListView();
+    private final List<NavHit> navHits = new ArrayList<>();
+    private final List<NavHit> stripHits = new ArrayList<>();
+    private final List<NavHit> dropHits = new ArrayList<>();
+
+    private Menu menu;
+    private Cat cat;
+    private Tab tab;
+    private boolean dropdown;
     private String search = "";
     private boolean searching;
-    private double scroll;
-    private Module expanded;
-    private NumberSetting dragging;
-    private ColorSetting draggingColor;
-    private KeybindSetting listeningBind;
+    private double navScroll;
 
-    private record CfgHit(int x, int y, int w, int h, boolean clip, Runnable action) {
-        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    private int x0, y0, cx, cy, cw, ch, navTop, navBottom;
+
+    public ClickGuiScreen() {
+        super(Text.literal("OCL-Client"));
+        List<Menu> menus = MenuLayout.menus();
+        menu = lastMenu != null && menus.contains(lastMenu) ? lastMenu : menus.get(0);
+        cat = lastCat != null && menu.cats.contains(lastCat) ? lastCat : firstSelectable(menu);
+        tab = cat == null ? null : tabFor(cat);
     }
-    private final List<CfgHit> cfgHits = new ArrayList<>();
-    private String cfgName = "", cfgMsg = "";
-    private boolean naming;
-    private int listTop;
-    private int dragX, dragW;
-    private final List<Hit> hits = new ArrayList<>();
-
-    private int x0, y0, cx, cy, cw, ch;
-
-    public ClickGuiScreen() { super(Text.literal("OCL-Client")); }
 
     @Override public boolean shouldPause() { return false; }
 
     @Override
     public void removed() { ConfigManager.save(); }
 
-    private List<Module> visibleModules() {
+    // ================================================================ выбор
+
+    private static Cat firstSelectable(Menu m) {
+        for (Cat c : m.cats) if (c.kind != Kind.ACTION) return c;
+        return null;
+    }
+
+    /** Вкладка категории: запомненная или первая (раскрывает её группу). */
+    private Tab tabFor(Cat c) {
+        if (c.kind != Kind.TREE) return null;
+        Tab t = LAST_TAB.get(c);
+        if (t != null) return t;
+        for (Group g : c.groups) {
+            if (g.tabs.isEmpty()) continue;
+            OPEN.add(g);
+            Tab first = g.tabs.get(0);
+            if (first.modules.isEmpty() && !first.subs.isEmpty()) {
+                OPEN.add(first);
+                first = first.subs.get(0);
+            }
+            return first;
+        }
+        return null;
+    }
+
+    private void selectMenu(Menu m) {
+        menu = m;
+        lastMenu = m;
+        cat = firstSelectable(m);
+        lastCat = cat;
+        tab = cat == null ? null : tabFor(cat);
+        search = "";
+        navScroll = 0;
+        view.reset();
+    }
+
+    private void selectCat(Cat c) {
+        if (c.kind == Kind.ACTION) {
+            if (client != null) client.setScreen(c.opener.apply(this));
+            return;
+        }
+        blurPage();
+        cat = c;
+        lastCat = c;
+        tab = tabFor(c);
+        search = "";
+        navScroll = 0;
+        view.reset();
+    }
+
+    private void selectTab(Tab t) {
+        tab = t;
+        if (cat != null) LAST_TAB.put(cat, t);
+        view.reset();
+    }
+
+    private void clickTab(Tab t) {
+        if (!t.subs.isEmpty()) {
+            boolean open = OPEN.contains(t);
+            if (open && tab == t) OPEN.remove(t);
+            else OPEN.add(t);
+            if (t.modules.isEmpty() && OPEN.contains(t)) {
+                selectTab(t.subs.get(0));
+                return;
+            }
+        }
+        selectTab(t);
+    }
+
+    private void blurPage() {
+        if (cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) cat.pageInstance().blur();
+    }
+
+    // ================================================================ содержимое
+
+    private List<Module> contentModules() {
         if (!search.isEmpty()) {
             String q = search.toLowerCase(Locale.ROOT);
             List<Module> r = new ArrayList<>();
             for (Module m : ModuleManager.all()) if (m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
             return r;
         }
-        return ModuleManager.byCategory(current);
+        if (cat == null) return menu.direct;
+        if (cat.kind != Kind.TREE) return List.of();
+        if (tab != null) return tab.modules;
+        return cat.direct;
     }
 
-    private int cardHeight(Module m) {
-        return HEADER + (m == expanded ? m.getVisibleSettings().size() * ROW + 2 : 0);
+    private String title() {
+        if (!search.isEmpty()) return "Поиск: " + search;
+        if (cat == null) return menu.title;
+        if (cat.kind != Kind.TREE) return cat.title;
+        if (tab == null) return cat.title;
+        for (Group g : cat.groups) {
+            for (Tab t : g.tabs) if (t.subs.contains(tab)) return t.title + " › " + tab.title;
+        }
+        return tab.title;
     }
+
+    // ================================================================ отрисовка
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         x0 = (width - W) / 2;
         y0 = (height - H) / 2;
-        cx = x0 + SIDE + 10;
+        cx = x0 + STRIP + COL + 10;
         cy = y0 + 30;
-        cw = W - SIDE - 20;
+        cw = W - STRIP - COL - 20;
         ch = H - 40;
+        navTop = y0 + 48;
+        navBottom = y0 + H - 56;
+        navHits.clear();
+        stripHits.clear();
+        dropHits.clear();
+
+        boolean overDrop = dropdown;
+        int mx = overDrop ? -9999 : mouseX, my = overDrop ? -9999 : mouseY;
 
         ctx.fill(0, 0, width, height, 0x80000000);
         Render2D.round(ctx, x0, y0, W, H, Theme.BG);
-        ctx.fill(x0 + 1, y0 + 1, x0 + SIDE, y0 + H - 1, Theme.SIDEBAR);
+        ctx.fill(x0 + 1, y0 + 1, x0 + STRIP, y0 + H - 1, PAGE_BG);
+        ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, Theme.SIDEBAR);
 
-        // Логотип
-        ctx.drawText(textRenderer, Text.literal("OCL-CLIENT").formatted(Formatting.BOLD), x0 + 12, y0 + 12, Theme.TEXT, false);
-        ctx.drawText(textRenderer, "main", x0 + 12, y0 + 30, Theme.TEXT_DIM, false);
+        drawStrip(ctx, mx, my);
+        drawNav(ctx, mx, my);
+        drawBottomLeft(ctx, mx, my);
 
-        // Категории
-        Category[] cats = Category.values();
-        for (int i = 0; i < cats.length; i++) {
-            int ry = catY(i);
-            boolean sel = cats[i] == current && search.isEmpty();
-            boolean hov = mouseX >= x0 && mouseX < x0 + SIDE && mouseY >= ry && mouseY < ry + 18;
-            if (sel) {
-                Render2D.round(ctx, x0 + 6, ry, SIDE - 12, 18, Theme.CARD_HI);
-                ctx.fill(x0 + 6, ry + 3, x0 + 8, ry + 15, Theme.ACCENT);
-            }
-            ctx.drawText(textRenderer, cats[i].title, x0 + 16, ry + 5, sel || hov ? Theme.TEXT : Theme.TEXT_DIM, false);
+        // заголовок и содержимое
+        ctx.drawText(textRenderer, Text.literal(title()).formatted(Formatting.BOLD), cx, y0 + 12, Theme.TEXT, false);
+        if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
+            cat.pageInstance().render(new PageContext(ctx, textRenderer, cx, cy, cw, ch), mx, my);
+        } else {
+            String empty = cat != null && cat.kind == Kind.TREE && tab == null && cat.direct.isEmpty()
+                    ? "Выбери вкладку слева" : "Здесь пока нет функций";
+            view.render(ctx, textRenderer, contentModules(), cx, cy, cw, ch, mx, my, empty);
         }
 
-        // Поиск
-        int sy = y0 + H - 28;
-        Render2D.round(ctx, x0 + 8, sy, SIDE - 16, 16, searching ? Theme.CARD_HI : Theme.CARD);
-        String st = search.isEmpty() && !searching ? "Поиск" : search + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-        ctx.drawText(textRenderer, st, x0 + 14, sy + 4, search.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
-
-        // Кнопка редактора HUD
-        int hy = y0 + H - 50;
-        boolean hovHud = mouseX >= x0 + 8 && mouseX < x0 + SIDE - 8 && mouseY >= hy && mouseY < hy + 16;
-        Render2D.round(ctx, x0 + 8, hy, SIDE - 16, 16, hovHud ? Theme.ACCENT : Theme.CARD_HI);
-        String hl = "Редактор HUD";
-        ctx.drawText(textRenderer, hl, x0 + 8 + (SIDE - 16 - textRenderer.getWidth(hl)) / 2, hy + 4, Theme.TEXT, false);
-
-        // Заголовок
-        String title = search.isEmpty() ? current.title : "Поиск: " + search;
-        ctx.drawText(textRenderer, Text.literal(title).formatted(Formatting.BOLD), cx, y0 + 12, Theme.TEXT, false);
-
-        // Модули
-        hits.clear();
-        cfgHits.clear();
-        if (current == Category.CONFIGS && search.isEmpty()) {
-            renderConfigs(ctx, mouseX, mouseY);
-            return;
-        }
-        List<Module> list = visibleModules();
-        int colW = (cw - 8) / 2;
-        int[] heights = {0, 0};
-
-        ctx.enableScissor(cx, cy, cx + cw, cy + ch);
-        for (Module m : list) {
-            int col = heights[0] <= heights[1] ? 0 : 1;
-            int x = cx + col * (colW + 8);
-            int y = cy + heights[col] - (int) scroll;
-            int h = cardHeight(m);
-            drawCard(ctx, m, x, y, colW, h, mouseX, mouseY);
-            heights[col] += h + GAP;
-        }
-        if (list.isEmpty()) {
-            ctx.drawText(textRenderer, "Модули появятся на следующих этапах", cx + 4, cy + 8, Theme.TEXT_DIM, false);
-        }
-        ctx.disableScissor();
-
-        double maxScroll = Math.max(0, Math.max(heights[0], heights[1]) - ch);
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
+        if (dropdown) drawDropdown(ctx, mouseX, mouseY);
     }
 
-    private void drawBtn(DrawContext ctx, int x, int y, int w, int h, String t, int mx, int my) {
-        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
-        Render2D.round(ctx, x, y, w, h, hov ? Theme.ACCENT : Theme.CARD_HI);
-        ctx.drawText(textRenderer, t, x + (w - textRenderer.getWidth(t)) / 2, y + (h - 8) / 2, Theme.TEXT, false);
-    }
-
-    private void saveNewConfig() {
-        String n = ConfigManager.sanitize(cfgName);
-        if (n.isEmpty()) { cfgMsg = "Введи название конфига"; return; }
-        ConfigManager.saveProfile(n);
-        cfgMsg = "Сохранено: " + n;
-        cfgName = "";
-        naming = false;
-    }
-
-    private void renderConfigs(DrawContext ctx, int mx, int my) {
-        int x = cx, y = cy;
-        int iw = cw - 100;
-        Render2D.round(ctx, x, y, iw, 18, naming ? Theme.CARD_HI : Theme.CARD);
-        boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
-        String t = cfgName.isEmpty() && !naming ? "Название нового конфига" : cfgName + (naming && blink ? "_" : "");
-        ctx.drawText(textRenderer, t, x + 6, y + 5, cfgName.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
-        cfgHits.add(new CfgHit(x, y, iw, 18, false, () -> naming = true));
-        drawBtn(ctx, x + iw + 6, y, cw - iw - 6, 18, "Сохранить", mx, my);
-        cfgHits.add(new CfgHit(x + iw + 6, y, cw - iw - 6, 18, false, this::saveNewConfig));
-
-        y += 24;
-        if (!cfgMsg.isEmpty()) ctx.drawText(textRenderer, cfgMsg, x, y, Theme.ACCENT, false);
-        y += 14;
-        listTop = y;
-
-        List<String> names = ConfigManager.listProfiles();
-        double maxScroll = Math.max(0, names.size() * 26 - (cy + ch - y));
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
-
-        ctx.enableScissor(cx, y, cx + cw, cy + ch);
-        if (names.isEmpty()) {
-            ctx.drawText(textRenderer, "Конфигов пока нет. Введи название и нажми «Сохранить».", x + 2, y + 4, Theme.TEXT_DIM, false);
+    private void drawStrip(DrawContext ctx, int mx, int my) {
+        for (int i = 0; i < menu.cats.size(); i++) {
+            Cat c = menu.cats.get(i);
+            int x = x0 + 3, y = y0 + 6 + i * ICON_STEP;
+            boolean sel = c == cat && search.isEmpty();
+            boolean hov = mx >= x && mx < x + ICON && my >= y && my < y + ICON;
+            Icons.draw(ctx, c.icon, x, y, ICON, sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
+            if (sel) ctx.fill(x0 + 1, y + 2, x0 + 3, y + ICON - 2, Theme.ACCENT);
+            stripHits.add(new NavHit(x, y, ICON, ICON, () -> selectCat(c)));
         }
-        int ry = y - (int) scroll;
-        for (String n : names) {
-            final String name = n;
-            Render2D.round(ctx, x, ry, cw, 22, Theme.CARD);
-            ctx.drawText(textRenderer, name, x + 8, ry + 7, Theme.TEXT, false);
-            int bx = x + cw - 6 - 22;
-            drawBtn(ctx, bx, ry + 3, 22, 16, "X", mx, my);
-            cfgHits.add(new CfgHit(bx, ry + 3, 22, 16, true, () -> {
-                ConfigManager.deleteProfile(name);
-                cfgMsg = "Удалено: " + name;
-            }));
-            bx -= 4 + 62;
-            drawBtn(ctx, bx, ry + 3, 62, 16, "Перезапись", mx, my);
-            cfgHits.add(new CfgHit(bx, ry + 3, 62, 16, true, () -> {
-                ConfigManager.saveProfile(name);
-                cfgMsg = "Перезаписано: " + name;
-            }));
-            bx -= 4 + 62;
-            drawBtn(ctx, bx, ry + 3, 62, 16, "Загрузить", mx, my);
-            cfgHits.add(new CfgHit(bx, ry + 3, 62, 16, true, () -> {
-                cfgMsg = ConfigManager.loadProfile(name) ? "Загружен: " + name : "Не удалось загрузить: " + name;
-            }));
-            ry += 26;
-        }
-        ctx.disableScissor();
     }
 
-    private int catY(int i) { return y0 + 46 + i * 20; }
+    private void drawNav(DrawContext ctx, int mx, int my) {
+        int x = x0 + STRIP;
+        ctx.drawText(textRenderer, Text.literal("OCL-CLIENT").formatted(Formatting.BOLD), x + 10, y0 + 9, Theme.TEXT, false);
 
-    private void drawCard(DrawContext ctx, Module m, int x, int y, int w, int h, int mx, int my) {
-        boolean hov = mx >= x && mx < x + w && my >= y && my < y + HEADER && my >= cy && my < cy + ch;
-        Render2D.round(ctx, x, y, w, h, hov ? Theme.CARD_HI : Theme.CARD);
-        ctx.drawText(textRenderer, m.name, x + 7, y + 6, m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
-        drawToggle(ctx, x + w - 25, y + 6, m.isEnabled());
-        hits.add(new Hit(x, y, w, HEADER, m, null));
+        // панель «Меню»
+        int px = x + 6, pw = COL - 12, py = y0 + 22;
+        boolean hov = mx >= px && mx < px + pw && my >= py && my < py + 18;
+        Render2D.round(ctx, px, py, pw, 18, hov || dropdown ? Theme.CARD_HI : Theme.CARD);
+        ctx.drawText(textRenderer, "Меню", px + 6, py + 5, Theme.TEXT_DIM, false);
+        String cur = menu.title;
+        ctx.drawText(textRenderer, cur, px + pw - 16 - textRenderer.getWidth(cur), py + 5, Theme.TEXT, false);
+        ctx.drawText(textRenderer, dropdown ? "▴" : "▾", px + pw - 11, py + 5, Theme.TEXT_DIM, false);
+        navHits.add(new NavHit(px, py, pw, 18, () -> dropdown = !dropdown));
 
-        if (m == expanded) {
-            int sy = y + HEADER;
-            for (Setting s : m.getVisibleSettings()) {
-                drawSetting(ctx, s, x, sy, w);
-                hits.add(new Hit(x, sy, w, ROW, m, s));
-                sy += ROW;
+        if (cat == null || cat.kind != Kind.TREE || !search.isEmpty()) return;
+
+        // группы / вкладки / подвкладки
+        int total = 0;
+        for (Group g : cat.groups) {
+            total += GROUP_H + 2;
+            if (!OPEN.contains(g)) continue;
+            for (Tab t : g.tabs) {
+                total += TAB_H + 1;
+                if (t.subs.isEmpty() || !OPEN.contains(t)) continue;
+                total += t.subs.size() * (SUB_H + 1);
             }
         }
-    }
+        double max = Math.max(0, total - (navBottom - navTop));
+        navScroll = Math.max(0, Math.min(max, navScroll));
 
-    private void drawToggle(DrawContext ctx, int x, int y, boolean on) {
-        Render2D.round(ctx, x, y, 18, 9, on ? Theme.ACCENT : Theme.OFF);
-        int kx = on ? x + 10 : x + 1;
-        ctx.fill(kx, y + 1, kx + 7, y + 8, Theme.TEXT);
-    }
-
-    private void drawSetting(DrawContext ctx, Setting s, int x, int y, int w) {
-        if (s instanceof BoolSetting b) {
-            int maxW = w - 40;
-            if (textRenderer.getWidth(s.name) <= maxW) {
-                ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
-            } else {
-                // длинное название — в две строки
-                List<net.minecraft.text.OrderedText> lines = textRenderer.wrapLines(Text.literal(s.name), maxW);
-                for (int i = 0; i < Math.min(2, lines.size()); i++) {
-                    ctx.drawText(textRenderer, lines.get(i), x + 7, y + 3 + i * 9, Theme.TEXT_DIM, false);
+        ctx.enableScissor(x0 + STRIP, navTop, x0 + STRIP + COL, navBottom);
+        int y = navTop - (int) navScroll;
+        for (Group g : cat.groups) {
+            boolean open = OPEN.contains(g);
+            drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", Theme.CARD, Theme.TEXT, false, mx, my,
+                    () -> { if (!OPEN.remove(g)) OPEN.add(g); });
+            y += GROUP_H + 2;
+            if (!open) continue;
+            for (Tab t : g.tabs) {
+                boolean tOpen = !t.subs.isEmpty() && OPEN.contains(t);
+                boolean sel = tab == t;
+                drawRow(ctx, x + 12, y, COL - 18, TAB_H, t.title, t.subs.isEmpty() ? null : (tOpen ? "▴" : "▾"),
+                        sel ? Theme.CARD_HI : 0x00000000, sel ? Theme.TEXT : 0xFFB4B4BE, sel, mx, my, () -> clickTab(t));
+                y += TAB_H + 1;
+                if (!tOpen) continue;
+                for (Tab s : t.subs) {
+                    boolean ss = tab == s;
+                    drawRow(ctx, x + 20, y, COL - 26, SUB_H, s.title, null,
+                            ss ? 0x40FFFFFF : 0x1CFFFFFF, ss ? Theme.TEXT : Theme.TEXT_DIM, ss, mx, my, () -> selectTab(s));
+                    y += SUB_H + 1;
                 }
             }
-            drawToggle(ctx, x + w - 25, y + 6, b.get());
-        } else if (s instanceof NumberSetting n) {
-            ctx.drawText(textRenderer, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
-            String v = n.step >= 1 ? String.valueOf(n.getInt()) : String.format(Locale.ROOT, n.step >= 0.1 ? "%.1f" : "%.2f", n.get());
-            ctx.drawText(textRenderer, v, x + w - 7 - textRenderer.getWidth(v), y + 3, Theme.TEXT, false);
-            int bx = x + 7, bw = w - 14, by = y + 15;
-            ctx.fill(bx, by, bx + bw, by + 3, Theme.OFF);
-            int fill = (int) (bw * (n.get() - n.min) / (n.max - n.min));
-            ctx.fill(bx, by, bx + fill, by + 3, Theme.ACCENT);
-            ctx.fill(bx + fill - 1, by - 1, bx + fill + 1, by + 4, Theme.TEXT);
-        } else if (s instanceof ButtonSetting) {
-            Render2D.round(ctx, x + 7, y + 3, w - 14, 16, Theme.CARD_HI);
-            ctx.drawText(textRenderer, s.name, x + (w - textRenderer.getWidth(s.name)) / 2, y + 7, Theme.TEXT, false);
-        } else if (s instanceof KeybindSetting kb) {
-            ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
-            String v = "[" + kb.displayName() + "]";
-            ctx.drawText(textRenderer, v, x + w - 7 - textRenderer.getWidth(v), y + 7, kb.listening ? Theme.TEXT : Theme.ACCENT, false);
-        } else if (s instanceof ModeSetting md) {
-            ctx.drawText(textRenderer, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
-            ctx.drawText(textRenderer, md.get(), x + w - 7 - textRenderer.getWidth(md.get()), y + 7, Theme.ACCENT, false);
-        } else if (s instanceof ColorSetting cs) {
-            ctx.drawText(textRenderer, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
-            ctx.fill(x + w - 7 - 18, y + 2, x + w - 7, y + 11, 0xFF000000);
-            ctx.fill(x + w - 7 - 17, y + 3, x + w - 8, y + 10, 0xFF000000 | cs.get());
-            int bx = x + 7, bw = w - 14, by = y + 14;
-            for (int i = 0; i < bw; i++) {
-                ctx.fill(bx + i, by, bx + i + 1, by + 5, 0xFF000000 | ColorSetting.barColor(i / (float) Math.max(1, bw - 1)));
-            }
+        }
+        ctx.disableScissor();
+    }
+
+    private void drawRow(DrawContext ctx, int x, int y, int w, int h, String label, String arrow, int bg, int fg,
+                         boolean selected, int mx, int my, Runnable action) {
+        boolean visible = y + h > navTop && y < navBottom;
+        if (!visible) return;
+        boolean hov = mx >= x && mx < x + w && my >= Math.max(y, navTop) && my < Math.min(y + h, navBottom);
+        int fill = bg;
+        if (hov && (bg >>> 24) == 0) fill = 0x14FFFFFF;
+        else if (hov) fill = brighten(bg);
+        if ((fill >>> 24) != 0) Render2D.round(ctx, x, y, w, h, fill);
+        if (selected) ctx.fill(x, y + 3, x + 2, y + h - 3, Theme.ACCENT);
+        ctx.drawText(textRenderer, label, x + 8, y + (h - 8) / 2 + 1, fg, false);
+        if (arrow != null) ctx.drawText(textRenderer, arrow, x + w - 12, y + (h - 8) / 2 + 1, Theme.TEXT_DIM, false);
+        int top = Math.max(y, navTop), bot = Math.min(y + h, navBottom);
+        navHits.add(new NavHit(x, top, w, bot - top, action));
+    }
+
+    private static int brighten(int argb) {
+        int a = argb >>> 24, r = (argb >> 16) & 255, g = (argb >> 8) & 255, b = argb & 255;
+        return (Math.min(255, a + 0x18) << 24) | (Math.min(255, r + 10) << 16) | (Math.min(255, g + 10) << 8) | Math.min(255, b + 10);
+    }
+
+    private void drawBottomLeft(DrawContext ctx, int mx, int my) {
+        int x = x0 + STRIP;
+        // редактор HUD
+        int hy = y0 + H - 50, hx = x + 8, hw = COL - 16;
+        boolean hov = mx >= hx && mx < hx + hw && my >= hy && my < hy + 16;
+        Render2D.round(ctx, hx, hy, hw, 16, hov ? Theme.ACCENT : Theme.CARD_HI);
+        String hl = "Редактор HUD";
+        ctx.drawText(textRenderer, hl, hx + (hw - textRenderer.getWidth(hl)) / 2, hy + 4, Theme.TEXT, false);
+        navHits.add(new NavHit(hx, hy, hw, 16, () -> { if (client != null) client.setScreen(new HudEditorScreen()); }));
+
+        // поиск
+        int sy = y0 + H - 28;
+        Render2D.round(ctx, hx, sy, hw, 16, searching ? Theme.CARD_HI : Theme.CARD);
+        String st = search.isEmpty() && !searching ? "Поиск"
+                : search + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+        ctx.drawText(textRenderer, st, hx + 6, sy + 4, search.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
+        navHits.add(new NavHit(hx, sy, hw, 16, () -> searching = true));
+    }
+
+    private void drawDropdown(DrawContext ctx, int mx, int my) {
+        int px = x0 + STRIP + 6, pw = COL - 12, py = y0 + 22 + 20;
+        List<Menu> menus = MenuLayout.menus();
+        int h = menus.size() * 18 + 4;
+        Render2D.round(ctx, px, py, pw, h, 0xFF1A1A20);
+        for (int i = 0; i < menus.size(); i++) {
+            Menu m = menus.get(i);
+            int ry = py + 2 + i * 18;
+            boolean hov = mx >= px && mx < px + pw && my >= ry && my < ry + 18;
+            if (hov) Render2D.round(ctx, px + 2, ry, pw - 4, 18, Theme.CARD_HI);
+            if (m == menu) ctx.fill(px + 2, ry + 3, px + 4, ry + 15, Theme.ACCENT);
+            ctx.drawText(textRenderer, m.title, px + 10, ry + 5, m == menu ? Theme.TEXT : 0xFFB4B4BE, false);
+            dropHits.add(new NavHit(px, ry, pw, 18, () -> selectMenu(m)));
         }
     }
+
+    // ================================================================ ввод
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         searching = false;
-        naming = false;
-        if (listeningBind != null) {
-            if (button >= 2) {
-                listeningBind.set(KeybindSetting.MOUSE_BASE + button);
-                listeningBind.listening = false;
-                listeningBind = null;
-                return true;
-            }
-            listeningBind.listening = false;
-            listeningBind = null;
-        }
 
-        // Категории
-        Category[] cats = Category.values();
-        for (int i = 0; i < cats.length; i++) {
-            int ry = catY(i);
-            if (mx >= x0 && mx < x0 + SIDE && my >= ry && my < ry + 18) {
-                current = cats[i];
-                lastCategory = current;
-                search = "";
-                scroll = 0;
-                expanded = null;
-                return true;
-            }
-        }
-
-        // Редактор HUD
-        int hy = y0 + H - 50;
-        if (mx >= x0 + 8 && mx < x0 + SIDE - 8 && my >= hy && my < hy + 16) {
-            client.setScreen(new HudEditorScreen());
+        if (dropdown) {
+            dropdown = false;
+            for (NavHit h : dropHits) if (h.in(mx, my)) { h.action().run(); break; }
             return true;
         }
 
-        // Поиск
-        int sy = y0 + H - 28;
-        if (mx >= x0 + 8 && mx < x0 + SIDE - 8 && my >= sy && my < sy + 16) {
-            searching = true;
-            return true;
-        }
+        boolean inContent = mx >= cx && mx < cx + cw && my >= cy && my < cy + ch;
+        if (!inContent) blurPage();
 
-        // Конфиги
-        if (current == Category.CONFIGS && search.isEmpty()) {
-            for (CfgHit h : cfgHits) {
+        for (NavHit h : stripHits) if (h.in(mx, my)) { h.action().run(); return true; }
+        if (button == 0) {
+            for (NavHit h : navHits) {
                 if (!h.in(mx, my)) continue;
-                if (h.clip() && (my < listTop || my >= cy + ch)) continue;
                 h.action().run();
                 return true;
             }
         }
 
-        // Модули и настройки
-        if (mx >= cx && mx < cx + cw && my >= cy && my < cy + ch) {
-            for (Hit h : hits) {
-                if (!h.in(mx, my)) continue;
-                if (h.setting == null) {
-                    if (button == 0) h.module.toggle();
-                    else if (button == 1 && !h.module.getVisibleSettings().isEmpty()) {
-                        expanded = expanded == h.module ? null : h.module;
-                    }
-                } else if (h.setting instanceof BoolSetting b) {
-                    b.toggle();
-                } else if (h.setting instanceof KeybindSetting kb) {
-                    kb.listening = true;
-                    listeningBind = kb;
-                } else if (h.setting instanceof ButtonSetting bt) {
-                    bt.action.run();
-                } else if (h.setting instanceof ModeSetting md) {
-                    md.cycle();
-                } else if (h.setting instanceof ColorSetting cs) {
-                    draggingColor = cs;
-                    dragX = h.x + 7;
-                    dragW = h.w - 14;
-                    updateSlider(mx);
-                } else if (h.setting instanceof NumberSetting n) {
-                    dragging = n;
-                    dragX = h.x + 7;
-                    dragW = h.w - 14;
-                    updateSlider(mx);
-                }
+        if (inContent) {
+            if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
+                if (cat.pageInstance().mouseClicked(new PageContext(null, textRenderer, cx, cy, cw, ch), mx, my, button)) return true;
+            } else if (view.mouseClicked(mx, my, button)) {
                 return true;
             }
         }
         return super.mouseClicked(mx, my, button);
     }
 
-    private void updateSlider(double mx) {
-        if (draggingColor != null) {
-            draggingColor.setFromBar((float) Math.max(0, Math.min(1, (mx - dragX) / dragW)));
-            return;
-        }
-        if (dragging == null) return;
-        double t = Math.max(0, Math.min(1, (mx - dragX) / dragW));
-        dragging.set(dragging.min + t * (dragging.max - dragging.min));
-    }
-
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging != null || draggingColor != null) { updateSlider(mx); return true; }
+        if (view.mouseDragged(mx)) return true;
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        dragging = null;
-        draggingColor = null;
+        view.mouseReleased();
         return super.mouseReleased(mx, my, button);
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
-        scroll -= vertical * 20;
+        if (mx >= x0 + STRIP && mx < x0 + STRIP + COL) {
+            navScroll -= vertical * 20;
+            return true;
+        }
+        if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
+            return cat.pageInstance().scrolled(vertical);
+        }
+        view.scroll(vertical);
         return true;
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (listeningBind != null) {
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) listeningBind.set(KeybindSetting.NONE);
-            else if (keyCode != GLFW.GLFW_KEY_ESCAPE) listeningBind.set(keyCode);
-            listeningBind.listening = false;
-            listeningBind = null;
-            return true;
-        }
-        if (naming) {
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !cfgName.isEmpty()) cfgName = cfgName.substring(0, cfgName.length() - 1);
-            else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) saveNewConfig();
-            else if (keyCode == GLFW.GLFW_KEY_ESCAPE) naming = false;
-            return true;
-        }
+        if (dropdown && keyCode == GLFW.GLFW_KEY_ESCAPE) { dropdown = false; return true; }
+        if (view.keyPressed(keyCode)) return true;
+        if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
+                && cat.pageInstance().keyPressed(keyCode, scanCode, modifiers)) return true;
         if (searching) {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
                 search = search.substring(0, search.length() - 1);
-                scroll = 0;
+                view.reset();
                 return true;
             }
             if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
@@ -434,13 +422,11 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        if (naming && chr >= 32 && cfgName.length() < 24) {
-            cfgName += chr;
-            return true;
-        }
+        if (search.isEmpty() && !searching && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
+                && cat.pageInstance().charTyped(chr, modifiers)) return true;
         if (searching && chr >= 32 && search.length() < 20) {
             search += chr;
-            scroll = 0;
+            view.reset();
             return true;
         }
         return super.charTyped(chr, modifiers);

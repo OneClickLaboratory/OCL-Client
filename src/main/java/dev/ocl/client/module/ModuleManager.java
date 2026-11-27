@@ -20,6 +20,7 @@ import dev.ocl.client.module.pvp.ExplosionPredictorModule;
 import dev.ocl.client.module.pvp.ServerGhostModule;
 import dev.ocl.client.module.pvp.ShieldStatusHud;
 import dev.ocl.client.module.pvp.TntTimerModule;
+import dev.ocl.client.module.redstone.RedstoneInspectorModule;
 import dev.ocl.client.module.render.ArmorDamageModule;
 import dev.ocl.client.module.render.CustomFovModule;
 import dev.ocl.client.module.render.MotionBlurModule;
@@ -128,6 +129,8 @@ public final class ModuleManager {
         register(new BinderModule());
         register(new ItemScrollerModule());
         register(new AssetEditorModule());
+        // Редстоун
+        register(new RedstoneInspectorModule());
         // Новые
         register(new MotionBlurModule());
         register(new CustomFovModule());
@@ -145,6 +148,12 @@ public final class ModuleManager {
     }
 
     public static void register(Module m) { MODULES.add(m); }
+
+    /** Модуль по классу или null. */
+    public static <T extends Module> T get(Class<T> type) {
+        for (Module m : MODULES) if (type.isInstance(m)) return type.cast(m);
+        return null;
+    }
     public static List<Module> all() { return MODULES; }
 
     public static List<Module> byCategory(Category c) {
