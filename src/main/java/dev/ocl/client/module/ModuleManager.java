@@ -13,6 +13,11 @@ import dev.ocl.client.module.misc.ItemScrollerModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
 import dev.ocl.client.module.movement.SnapTapModule;
 import dev.ocl.client.module.pvp.AppleAlertModule;
+import dev.ocl.client.module.pvp.ArmorForecastHud;
+import dev.ocl.client.module.pvp.CombatAnalyticsModule;
+import dev.ocl.client.module.pvp.DeathRecapModule;
+import dev.ocl.client.module.pvp.ExplosionPredictorModule;
+import dev.ocl.client.module.pvp.ServerGhostModule;
 import dev.ocl.client.module.pvp.ShieldStatusHud;
 import dev.ocl.client.module.pvp.TntTimerModule;
 import dev.ocl.client.module.render.ArmorDamageModule;
@@ -132,6 +137,11 @@ public final class ModuleManager {
         register(new AppleAlertModule());
         register(new SnapTapModule());
         register(new QuickTurnModule());
+        register(new ExplosionPredictorModule());
+        register(new ArmorForecastHud());
+        register(new CombatAnalyticsModule());
+        register(new ServerGhostModule());
+        register(new DeathRecapModule());
     }
 
     public static void register(Module m) { MODULES.add(m); }

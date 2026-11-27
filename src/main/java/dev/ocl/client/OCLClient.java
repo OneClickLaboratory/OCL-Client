@@ -10,7 +10,9 @@ import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.MotionBlurModule;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screen.DeathScreen;
 import net.minecraft.client.gui.screen.option.KeybindsScreen;
+import dev.ocl.client.module.pvp.DeathRecapModule;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import dev.ocl.client.module.render.NoRenderModule;
@@ -56,6 +58,11 @@ public class OCLClient implements ClientModInitializer {
                 ItemScrollerModule.INSTANCE.reset();
                 ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
                     if (ItemScrollerModule.INSTANCE != null) ItemScrollerModule.INSTANCE.process(hs);
+                });
+            }
+            if (screen instanceof DeathScreen) {
+                ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
+                    if (DeathRecapModule.INSTANCE != null) DeathRecapModule.INSTANCE.drawOnDeathScreen(ctx);
                 });
             }
             if (screen instanceof KeybindsScreen) {
