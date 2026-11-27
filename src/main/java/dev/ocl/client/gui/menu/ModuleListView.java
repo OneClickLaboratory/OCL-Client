@@ -1,6 +1,7 @@
 package dev.ocl.client.gui.menu;
 
 import dev.ocl.client.gui.Theme;
+import dev.ocl.client.module.misc.MenuSoundsModule;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
@@ -261,7 +262,7 @@ public final class ModuleListView {
         if (detail != null) {
             if (my < ry + DETAIL_HEAD) {
                 if (button == 0 && mx < rx + 58 && my < ry + 16) closeDetail();
-                else if (button == 0 && mx >= rx + rw - 24 && my < ry + 16) detail.toggle();
+                else if (button == 0 && mx >= rx + rw - 24 && my < ry + 16) toggle(detail);
                 else if (button == 1) closeDetail();
                 return true;
             }
@@ -273,19 +274,23 @@ public final class ModuleListView {
         for (Hit h : hits) {
             if (!h.in(mx, my)) continue;
             if (h.setting == null) {
-                if (button == 0) h.module.toggle();
+                if (button == 0) toggle(h.module);
                 else if (button == 1) {
+                    MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                     detail = h.module;
                     scroll = 0;
                 }
             } else if (h.setting instanceof BoolSetting b) {
+                MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                 b.toggle();
             } else if (h.setting instanceof KeybindSetting kb) {
                 kb.listening = true;
                 listeningBind = kb;
             } else if (h.setting instanceof ButtonSetting bt) {
+                MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                 bt.action.run();
             } else if (h.setting instanceof ModeSetting md) {
+                MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                 md.cycle();
             } else if (h.setting instanceof ColorSetting cs) {
                 if (cs == openColor && my >= h.y + ROW) {
@@ -310,6 +315,11 @@ public final class ModuleListView {
             return true;
         }
         return false;
+    }
+
+    private static void toggle(Module m) {
+        m.toggle();
+        MenuSoundsModule.fire(m.isEnabled() ? MenuSounds.Action.ENABLE : MenuSounds.Action.DISABLE);
     }
 
     private void updateSlider(double mx) {

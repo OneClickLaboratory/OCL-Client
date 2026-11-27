@@ -6,6 +6,9 @@ import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuLayout;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.MenuOptions;
+import dev.ocl.client.gui.menu.MenuSounds;
+import dev.ocl.client.gui.menu.MenuVisibility;
+import dev.ocl.client.module.misc.MenuSoundsModule;
 import dev.ocl.client.gui.menu.MenuModel.Cat;
 import dev.ocl.client.gui.menu.MenuModel.Group;
 import dev.ocl.client.gui.menu.MenuModel.Kind;
@@ -22,7 +25,9 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -72,36 +77,72 @@ public class ClickGuiScreen extends Screen {
         super(Text.literal("OCL-Client"));
         List<Menu> menus = MenuLayout.available();
         menu = lastMenu != null && menus.contains(lastMenu) ? lastMenu : menus.get(0);
-        cat = lastCat != null && menu.cats.contains(lastCat) ? lastCat : firstSelectable(menu);
+        cat = lastCat != null && menu.cats.contains(lastCat) && MenuVisibility.catVisible(lastCat) ? lastCat : firstSelectable(menu);
         tab = cat == null ? null : tabFor(cat);
+        MenuSoundsModule.fire(MenuSounds.Action.OPEN);
     }
 
     @Override public boolean shouldPause() { return false; }
 
     @Override
-    public void removed() { ConfigManager.save(); }
+    public void removed() {
+        ConfigManager.save();
+        MenuSoundsModule.fire(MenuSounds.Action.CLOSE);
+    }
 
     // ================================================================ выбор
 
     private static Cat firstSelectable(Menu m) {
-        for (Cat c : m.cats) if (c.kind != Kind.ACTION) return c;
+        for (Cat c : m.cats) if (c.kind != Kind.ACTION && MenuVisibility.catVisible(c)) return c;
         return null;
     }
 
-    /** Вкладка категории: запомненная или первая (раскрывает её группу). */
+    private static Group groupOf(Cat c, Tab t) {
+        for (Group g : c.groups) {
+            for (Tab x : g.tabs) if (x == t || x.subs.contains(t)) return g;
+        }
+        return null;
+    }
+
+    /** Вкладка или подвкладка ещё показана в меню (не вырезана вместе с родителями). */
+    private static boolean tabOk(Cat c, Tab t) {
+        for (Group g : c.groups) {
+            if (!MenuVisibility.groupVisible(c, g)) continue;
+            for (Tab x : g.tabs) {
+                if (!MenuVisibility.tabVisible(c, g, x)) continue;
+                if (x == t) return true;
+                for (Tab sub : x.subs) if (sub == t && MenuVisibility.subVisible(c, g, x, sub)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Tab firstVisibleSub(Cat c, Tab t) {
+        Group g = groupOf(c, t);
+        if (g == null) return null;
+        for (Tab s : t.subs) if (MenuVisibility.subVisible(c, g, t, s)) return s;
+        return null;
+    }
+
+    /** Вкладка категории: запомненная или первая (раскрывает её группу). Вырезанные пункты пропускаются. */
     private Tab tabFor(Cat c) {
         if (c.kind != Kind.TREE) return null;
         Tab t = LAST_TAB.get(c);
-        if (t != null) return t;
+        if (t != null && tabOk(c, t)) return t;
         for (Group g : c.groups) {
-            if (g.tabs.isEmpty()) continue;
-            OPEN.add(g);
-            Tab first = g.tabs.get(0);
-            if (first.modules.isEmpty() && !first.subs.isEmpty()) {
-                OPEN.add(first);
-                first = first.subs.get(0);
+            if (!MenuVisibility.groupVisible(c, g)) continue;
+            for (Tab first : g.tabs) {
+                if (!MenuVisibility.tabVisible(c, g, first)) continue;
+                OPEN.add(g);
+                if (MenuVisibility.modules(first.modules).isEmpty() && !first.subs.isEmpty()) {
+                    Tab sub = firstVisibleSub(c, first);
+                    if (sub != null) {
+                        OPEN.add(first);
+                        return sub;
+                    }
+                }
+                return first;
             }
-            return first;
         }
         return null;
     }
@@ -124,6 +165,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void selectMenu(Menu m) {
+        if (m != menu) MenuSoundsModule.fire(MenuSounds.Action.SWITCH_MENU);
         menu = m;
         lastMenu = m;
         cat = firstSelectable(m);
@@ -139,6 +181,7 @@ public class ClickGuiScreen extends Screen {
             if (client != null) client.setScreen(c.opener.apply(this));
             return;
         }
+        if (c != cat) MenuSoundsModule.fire(MenuSounds.Action.SELECT);
         blurPage();
         cat = c;
         lastCat = c;
@@ -159,6 +202,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void selectTab(Tab t) {
+        if (t != tab) MenuSoundsModule.fire(MenuSounds.Action.SELECT);
         collapseOthers(t);
         tab = t;
         if (cat != null) LAST_TAB.put(cat, t);
@@ -177,8 +221,9 @@ public class ClickGuiScreen extends Screen {
         if (!t.subs.isEmpty()) {
             collapseOthers(t);
             OPEN.add(t);
-            if (t.modules.isEmpty()) {
-                if (!t.subs.contains(tab)) selectTab(t.subs.get(0));
+            if (MenuVisibility.modules(t.modules).isEmpty()) {
+                Tab fs = cat == null ? null : firstVisibleSub(cat, t);
+                if (fs != null && !t.subs.contains(tab)) selectTab(fs);
                 return;
             }
         }
@@ -204,13 +249,13 @@ public class ClickGuiScreen extends Screen {
         if (!search.isEmpty()) {
             String q = search.toLowerCase(Locale.ROOT);
             List<Module> r = new ArrayList<>();
-            for (Module m : ModuleManager.all()) if (m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
+            for (Module m : MenuVisibility.modules(ModuleManager.all())) if (m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
             return r;
         }
-        if (cat == null) return menu.direct;
+        if (cat == null) return MenuVisibility.modules(menu.direct);
         if (cat.kind != Kind.TREE) return List.of();
-        if (tab != null) return tab.modules;
-        return cat.direct;
+        if (tab != null) return MenuVisibility.modules(tab.modules);
+        return MenuVisibility.modules(cat.direct);
     }
 
     private String title() {
@@ -282,8 +327,10 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void drawStrip(DrawContext ctx, int mx, int my) {
-        for (int i = 0; i < menu.cats.size(); i++) {
-            Cat c = menu.cats.get(i);
+        int n = 0;
+        for (Cat c : menu.cats) {
+            if (!MenuVisibility.catVisible(c)) continue;
+            int i = n++;
             int x = x0 + 3, y = y0 + 6 + i * ICON_STEP;
             boolean sel = c == cat && search.isEmpty();
             boolean hov = mx >= x && mx < x + ICON && my >= y && my < y + ICON;
@@ -302,13 +349,15 @@ public class ClickGuiScreen extends Screen {
         // группы / вкладки / подвкладки
         int total = 0;
         for (Group g : cat.groups) {
+            if (!MenuVisibility.groupVisible(cat, g)) continue;
             boolean flat = g.title.isEmpty();
             if (!flat) total += GROUP_H + 2;
             if (!flat && !OPEN.contains(g)) continue;
             for (Tab t : g.tabs) {
+                if (!MenuVisibility.tabVisible(cat, g, t)) continue;
                 total += TAB_H + 1;
                 if (t.subs.isEmpty() || !OPEN.contains(t)) continue;
-                total += t.subs.size() * (SUB_H + 1);
+                for (Tab s : t.subs) if (MenuVisibility.subVisible(cat, g, t, s)) total += SUB_H + 1;
             }
         }
         double max = Math.max(0, total - (navBottom - navTop));
@@ -317,6 +366,7 @@ public class ClickGuiScreen extends Screen {
         ctx.enableScissor(x0 + STRIP, navTop, x0 + STRIP + COL, navBottom);
         int y = navTop - (int) navScroll;
         for (Group g : cat.groups) {
+            if (!MenuVisibility.groupVisible(cat, g)) continue;
             boolean flat = g.title.isEmpty();
             boolean open = flat || OPEN.contains(g);
             if (!flat) drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", MenuBackground.panel(Theme.CARD), Theme.TEXT, false, mx, my,
@@ -324,6 +374,7 @@ public class ClickGuiScreen extends Screen {
             if (!flat) y += GROUP_H + 2;
             if (!open) continue;
             for (Tab t : g.tabs) {
+                if (!MenuVisibility.tabVisible(cat, g, t)) continue;
                 boolean tOpen = !t.subs.isEmpty() && OPEN.contains(t);
                 boolean sel = tab == t;
                 drawRow(ctx, x + (flat ? 6 : 12), y, COL - (flat ? 12 : 18), TAB_H, t.title, t.subs.isEmpty() ? null : (tOpen ? "▴" : "▾"),
@@ -331,6 +382,7 @@ public class ClickGuiScreen extends Screen {
                 y += TAB_H + 1;
                 if (!tOpen) continue;
                 for (Tab s : t.subs) {
+                    if (!MenuVisibility.subVisible(cat, g, t, s)) continue;
                     boolean ss = tab == s;
                     drawRow(ctx, x + 20, y, COL - 26, SUB_H, s.title, null,
                             ss ? 0x40FFFFFF : 0x1CFFFFFF, ss ? Theme.TEXT : Theme.TEXT_DIM, ss, mx, my, b -> { if (b == 0) selectTab(s); });
@@ -465,6 +517,20 @@ public class ClickGuiScreen extends Screen {
     @Override
     public void onFilesDropped(List<Path> paths) {
         if (pageActive()) cat.pageInstance().filesDropped(paths);
+        // .wav, брошенный на меню, попадает в папку звуков
+        boolean added = false;
+        for (Path p : paths) {
+            String name = p.getFileName().toString();
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".wav") || !Files.isRegularFile(p)) continue;
+            try {
+                Files.copy(p, MenuSounds.dir().toPath().resolve(name), StandardCopyOption.REPLACE_EXISTING);
+                added = true;
+            } catch (Exception ignored) {}
+        }
+        if (added) {
+            MenuSoundsModule.refreshIfOpened();
+            dev.ocl.client.util.Toasts.push("Звук добавлен — выбери его в «Звуки меню»");
+        }
     }
 
     @Override

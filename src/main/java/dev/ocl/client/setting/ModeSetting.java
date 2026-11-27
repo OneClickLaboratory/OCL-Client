@@ -4,7 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 
 public class ModeSetting extends Setting {
-    public final String[] modes;
+    public String[] modes;
     private int index;
 
     public ModeSetting(String name, String def, String... modes) {
@@ -16,6 +16,14 @@ public class ModeSetting extends Setting {
     public String get() { return modes[index]; }
     public boolean is(String mode) { return get().equals(mode); }
     public void cycle() { index = (index + 1) % modes.length; }
+
+    /** Меняет список вариантов (например, список файлов); выбранное значение сохраняется, если оно ещё есть. */
+    public void setModes(String... newModes) {
+        String cur = get();
+        this.modes = newModes;
+        index = 0;
+        for (int i = 0; i < modes.length; i++) if (modes[i].equals(cur)) index = i;
+    }
 
     @Override public JsonElement save() { return new JsonPrimitive(get()); }
     @Override public void load(JsonElement e) {

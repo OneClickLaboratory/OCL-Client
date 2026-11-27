@@ -9,7 +9,11 @@ import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.misc.AssetEditorModule;
 import dev.ocl.client.module.misc.BinderModule;
+import dev.ocl.client.module.misc.FastQuitModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
+import dev.ocl.client.module.misc.MenuSoundsModule;
+import dev.ocl.client.module.misc.ReplayModModule;
+import dev.ocl.client.module.player.AdvancedMinecraftModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
 import dev.ocl.client.module.movement.SnapTapModule;
 import dev.ocl.client.module.pvp.AppleAlertModule;
@@ -145,6 +149,10 @@ public final class ModuleManager {
         register(new CombatAnalyticsModule());
         register(new ServerGhostModule());
         register(new DeathRecapModule());
+        register(new FastQuitModule());
+        register(new ReplayModModule());
+        register(new AdvancedMinecraftModule());
+        register(new MenuSoundsModule());
     }
 
     public static void register(Module m) { MODULES.add(m); }

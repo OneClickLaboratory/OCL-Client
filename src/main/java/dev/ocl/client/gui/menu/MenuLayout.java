@@ -7,6 +7,7 @@ import dev.ocl.client.gui.menu.MenuModel.Menu;
 import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
+import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
 import dev.ocl.client.gui.menu.pages.SettingsPage;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -116,7 +117,8 @@ public final class MenuLayout {
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
         player.tab("Предупреждения").add(m("Алерты", placed));
         Tab input = player.tab("Управление");
-        input.add(m("Биндер", placed), m("Макросы и автоответы", placed), m("Быстрые настройки", placed));
+        input.add(m("Биндер", placed), m("Макросы и автоответы", placed), m("Быстрые настройки", placed), m("FastQuit", placed));
+        player.tab("Механики").add(m("AdvancedMinecraft", placed));
 
         Group world = home.group("Мир");
         Tab survival = world.tab("Выживание");
@@ -132,7 +134,7 @@ public final class MenuLayout {
         chatTab.sub("Приватность").add(m("Streamer mode", placed));
         chat.tab("Заметки").add(m("Заметки и калькулятор", placed));
         Tab media = chat.tab("Медиа");
-        media.add(m("Музыка", placed), m("Скриншот в буфер", placed));
+        media.add(m("Музыка", placed), m("Скриншот в буфер", placed), m("ReplayMod", placed));
 
         Group hud = home.group("HUD");
         Tab info = hud.tab("Информация");
@@ -140,7 +142,7 @@ public final class MenuLayout {
         info.sub("Позиция").add(m("Координаты", placed), m("Скорость", placed));
         Tab gear = hud.tab("Экипировка");
         gear.add(m("Броня", placed), m("Эффекты", placed), m("Счётчик предметов", placed));
-        hud.tab("Оформление").add(m("Watermark", placed));
+        hud.tab("Оформление").add(m("Watermark", placed), m("Звуки меню", placed));
 
         // всё, что не поставили вручную
         List<Module> rest = new ArrayList<>();
@@ -155,6 +157,9 @@ public final class MenuLayout {
 
         // 4. Конфиги
         main.cat("configs", "Конфиги", "cloud").page(ConfigsPage::new);
+
+        // 4a. Структура меню: вырезание категорий, групп, вкладок и функций
+        main.cat("layout", "Структура меню", "gamepad").page(LayoutEditorPage::new);
 
         // 5. Настройки (заглушка)
         main.cat("settings", "Настройки", "settings").page(SettingsPage::new);

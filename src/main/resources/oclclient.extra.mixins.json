@@ -17,7 +17,8 @@
     "EquipmentRendererMixin",
     "SimpleOptionAccessor",
     "GameRendererNightVisionMixin",
-    "ModelMixin"
+    "ModelMixin",
+    "GameRendererFrameMixin"
   ],
   "injectors": {
     "defaultRequire": 0

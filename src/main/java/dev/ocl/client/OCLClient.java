@@ -5,6 +5,7 @@ import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.gui.KeybindProfilesScreen;
 import dev.ocl.client.module.misc.ItemScrollerModule;
+import dev.ocl.client.module.misc.ReplayModModule;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.MotionBlurModule;
@@ -81,11 +82,16 @@ public class OCLClient implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc.options.hudHidden || mc.currentScreen instanceof ClickGuiScreen) return;
-            if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.renderOverlay(ctx);
-            ModuleManager.renderHud(ctx);
+            boolean hidden = mc.options.hudHidden || mc.currentScreen instanceof ClickGuiScreen;
+            if (!hidden) {
+                if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.renderOverlay(ctx);
+                ModuleManager.renderHud(ctx);
+            }
+            if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.captureHud(ctx);
+            if (hidden) return;
             Alerts.render(ctx);
             Toasts.render(ctx);
+            if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.renderIndicator(ctx);
         });
 
         WorldRenderEvents.START.register(c -> ModuleManager.frame());
@@ -93,12 +99,14 @@ public class OCLClient implements ClientModInitializer {
         WorldRenderEvents.END.register(c -> {
             if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();
             if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply();
+            if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.captureWorld();
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
             if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();
             if (dev.ocl.client.module.render.FullbrightModule.INSTANCE != null) dev.ocl.client.module.render.FullbrightModule.INSTANCE.shutdown();
+            if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.shutdown();
             ConfigManager.save();
         });
     }
