@@ -39,6 +39,7 @@ import dev.ocl.client.module.misc.StreamerModeModule;
 import dev.ocl.client.module.movement.AutoSprintModule;
 import dev.ocl.client.module.player.AlertsModule;
 import dev.ocl.client.module.player.AutoClickerModule;
+import dev.ocl.client.module.player.DropGuardModule;
 import dev.ocl.client.module.player.SwapperModule;
 import dev.ocl.client.module.pvp.KillEffectModule;
 import dev.ocl.client.module.pvp.PearlHelperModule;
@@ -120,6 +121,7 @@ public final class ModuleManager {
         register(new AutoSprintModule());
         register(new SwapperModule());
         register(new AutoClickerModule());
+        register(new DropGuardModule());
         register(new PickupLogHud());
         // Утилиты
         register(new ContainerPreviewModule());

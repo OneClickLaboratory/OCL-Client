@@ -113,7 +113,7 @@ public final class MenuLayout {
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
-        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed));
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed), m("Защита от дропа", placed));
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
         player.tab("Предупреждения").add(m("Алерты", placed));
         Tab input = player.tab("Управление");

@@ -9,7 +9,8 @@
     "EntityMixin",
     "CameraMixin",
     "InGameOverlayRendererMixin",
-    "InGameHudMixin"
+    "InGameHudMixin",
+    "DropGuardMixin"
   ],
   "injectors": {
     "defaultRequire": 1
