@@ -43,7 +43,7 @@ public class AssetEditorScreen extends Screen {
 
     // ---- размеры ----
     private static final int TOP = 26, BOT = 26, SIDE = 112, ROW = 13;
-    private static final int TILE_W = 52, TILE_H = 56, GAP = 6, ICON = 32, HEAD = 15;
+    private static final int TILE_W = 52, TILE_H = 56, GAP = 6, ICON = 32, HEAD = 15, IROW = 22;
 
     // ---- цвета ----
     private static final int LINE = 0xFF26262E;
@@ -51,7 +51,7 @@ public class AssetEditorScreen extends Screen {
     private static final int GOLD = 0xFFFFC840;
     private static final int RED = 0xFFFF6060;
 
-    private enum Modal { NONE, SAVE, PRESETS, ZOOM }
+    private enum Modal { NONE, SAVE, PRESETS, ZOOM, ITEM }
     private enum RightTab { INSPECTOR, THEMES }
 
     private record Hit(int x, int y, int w, int h, Runnable left, Runnable right) {
@@ -60,7 +60,11 @@ public class AssetEditorScreen extends Screen {
 
     private record Tile(Collection c, Source s) {}
 
-    private record Row(String label, String right, boolean selected, boolean changed, Runnable action) {}
+    private record Row(String label, String right, boolean selected, boolean changed, Runnable action, Collection coll) {
+        Row(String label, String right, boolean selected, boolean changed, Runnable action) {
+            this(label, right, selected, changed, action, null);
+        }
+    }
 
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
@@ -72,6 +76,9 @@ public class AssetEditorScreen extends Screen {
     private Modal modal = Modal.NONE;
     private Tile hovered;
     private Tile zoomed;
+    private Collection itemColl;
+    private String itemRel;
+    private double itemScroll;
 
     private double gridScroll, sideScroll, rightScroll, presetScroll;
     private TextFieldWidget search, nameField;
@@ -136,6 +143,94 @@ public class AssetEditorScreen extends Screen {
     // ================================================================ данные
 
     private String chosenKey(Collection c) { return SELECTION.getOrDefault(c.id(), Source.KEY_DEFAULT); }
+
+    // ---- отдельные предметы ----
+
+    private static final String IP = AssetLib.ITEM_PREFIX;
+
+    /** diamond_sword.png -> «Diamond Sword». */
+    private static String itemName(String rel) {
+        String n = rel.substring(rel.lastIndexOf('/') + 1);
+        if (n.endsWith(".png")) n = n.substring(0, n.length() - 4);
+        StringBuilder sb = new StringBuilder();
+        for (String part : n.split("_")) {
+            if (part.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+        }
+        return sb.toString();
+    }
+
+    /** Папка текстуры, если она не item/ и не block/ (чтобы различать, например, броню на теле и иконку). */
+    private static String itemFolder(String rel) {
+        int i = rel.lastIndexOf('/');
+        if (i < 0) return "";
+        String dir = rel.substring(0, i);
+        if (dir.equals("item") || dir.equals("block")) return "";
+        return dir.substring(dir.lastIndexOf('/') + 1);
+    }
+
+    private String effectiveKey(Collection c, String rel) {
+        String k = SELECTION.get(IP + rel);
+        return k != null ? k : chosenKey(c);
+    }
+
+    /** Откуда сейчас берётся предмет; если выбранный пак его не содержит — остаётся Default. */
+    private Source effectiveSource(AssetLib.Snapshot snap, Collection c, String rel) {
+        Source s = snap.find(effectiveKey(c, rel));
+        if (s == null || !s.hasFile(c.id(), rel)) s = snap.dflt();
+        return s;
+    }
+
+    private void selectItem(Collection c, String rel, Source s) {
+        if (s.key.equals(chosenKey(c))) SELECTION.remove(IP + rel);
+        else SELECTION.put(IP + rel, s.key);
+    }
+
+    private void resetCollection(Collection c) {
+        SELECTION.remove(c.id());
+        SELECTION.keySet().removeIf(k -> k.startsWith(IP) && c.id().equals(AssetLib.collectionOf(k.substring(IP.length()))));
+    }
+
+    private List<String> itemsFor(AssetLib.Snapshot snap) {
+        if (filterCid == null || favTab) return List.of();
+        Collection c = AssetLib.byId(filterCid);
+        if (c == null) return List.of();
+        List<String> all = snap.items(c.id());
+        String q = search == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
+        if (q.isEmpty() || c.title().toLowerCase(Locale.ROOT).contains(q)) return all;
+        List<String> r = new ArrayList<>();
+        for (String rel : all) if (itemName(rel).toLowerCase(Locale.ROOT).contains(q) || rel.contains(q)) r.add(rel);
+        return r;
+    }
+
+    private void openItem(Collection c, String rel) {
+        itemColl = c;
+        itemRel = rel;
+        itemScroll = 0;
+        setFocused(null);
+        modal = Modal.ITEM;
+    }
+
+    private static String word(int n, String one, String few, String many) {
+        int m10 = n % 10, m100 = n % 100;
+        if (m10 == 1 && m100 != 11) return one;
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+        return many;
+    }
+
+    /** «3 коллекции + 5 предметов» для выбранного. */
+    private String countText(Map<String, String> sel) {
+        int n = 0, m = 0;
+        for (String k : sel.keySet()) {
+            if (k.startsWith(IP)) m++;
+            else if (AssetLib.byId(k) != null) n++;
+        }
+        List<String> parts = new ArrayList<>();
+        if (n > 0) parts.add(n + " " + collWord(n));
+        if (m > 0) parts.add(m + " " + word(m, "предмет", "предмета", "предметов"));
+        return String.join(" + ", parts);
+    }
 
     private String favKey(Collection c, Source s) { return c.id() + "|" + s.key; }
 
@@ -241,7 +336,7 @@ public class AssetEditorScreen extends Screen {
                     saving = false;
                     DataStore.save("asset_applied.json", sel);
                     enableLive(out != null);
-                    say(out != null ? "Применено: " + sel.size() + " " + collWord(sel.size()) : "Все стили сброшены на Default");
+                    say(out != null ? "Применено: " + countText(sel) : "Все стили сброшены на Default");
                 });
             } catch (Exception e) {
                 e.printStackTrace();
@@ -286,7 +381,8 @@ public class AssetEditorScreen extends Screen {
         AssetLib.Snapshot snap = AssetLib.snapshot();
         SELECTION.clear();
         for (Map.Entry<String, String> e : m.entrySet()) {
-            if (AssetLib.byId(e.getKey()) != null && snap.find(e.getValue()) != null) SELECTION.put(e.getKey(), e.getValue());
+            boolean known = e.getKey().startsWith(IP) || AssetLib.byId(e.getKey()) != null;
+            if (known && snap.find(e.getValue()) != null) SELECTION.put(e.getKey(), e.getValue());
         }
         modal = Modal.NONE;
         say("Пресет загружен: " + n);
@@ -394,6 +490,7 @@ public class AssetEditorScreen extends Screen {
                 case SAVE -> drawSaveModal(ctx, rawMx, rawMy, delta);
                 case PRESETS -> drawPresetsModal(ctx, rawMx, rawMy, delta);
                 case ZOOM -> drawZoom(ctx);
+                case ITEM -> drawItemModal(ctx, rawMx, rawMy);
                 default -> {}
             }
         }
@@ -445,9 +542,10 @@ public class AssetEditorScreen extends Screen {
             total += n;
             nonEmpty++;
             final String id = c.id();
-            collRows.add(new Row(c.title(), String.valueOf(n), id.equals(filterCid), SELECTION.containsKey(id), () -> filterCid = id));
+            boolean touched = SELECTION.containsKey(id) || SELECTION.keySet().stream().anyMatch(k -> k.startsWith(IP) && id.equals(AssetLib.collectionOf(k.substring(IP.length()))));
+            collRows.add(new Row(c.title(), String.valueOf(n), id.equals(filterCid), touched, () -> { filterCid = id; gridScroll = 0; }, c));
         }
-        rows.add(new Row("Все", String.valueOf(total), filterCid == null, false, () -> filterCid = null));
+        rows.add(new Row("Все", String.valueOf(total), filterCid == null, false, () -> { filterCid = null; gridScroll = 0; }));
         rows.addAll(collRows);
         rows.add(null);
         rows.add(new Row("Мои паки", String.valueOf(snap.packs().size()), false, false, () -> rtab = RightTab.THEMES));
@@ -474,7 +572,12 @@ public class AssetEditorScreen extends Screen {
                 ctx.fill(x0, y, x1, y + ROW, Theme.CARD);
             }
             int tc = r.selected() ? Theme.TEXT : hov ? Theme.TEXT : 0xFFB4B4BE;
-            ctx.drawText(textRenderer, fit(r.label(), SIDE - 40), x0 + 9, y + 3, tc, false);
+            int tx0 = x0 + 9;
+            if (r.coll() != null && snap.dflt() != null) {
+                drawPreview(ctx, r.coll(), snap.dflt(), x0 + 6, y + 1, 11);
+                tx0 = x0 + 21;
+            }
+            ctx.drawText(textRenderer, fit(r.label(), SIDE - 40 - (tx0 - x0 - 9)), tx0, y + 3, tc, false);
             if (r.right() != null) {
                 ctx.drawText(textRenderer, r.right(), x1 - 8 - textRenderer.getWidth(r.right()), y + 3, Theme.TEXT_DIM, false);
             }
@@ -534,11 +637,13 @@ public class AssetEditorScreen extends Screen {
             shown.add(c);
             total += HEAD + ((n + cols - 1) / cols) * (TILE_H + GAP) + 6;
         }
+        List<String> items = itemsFor(snap);
+        if (!items.isEmpty()) total += HEAD + items.size() * (IROW + 2) + 6;
         gridContentH = total;
         double max = Math.max(0, total - (gy1 - gy0));
         gridScroll = Math.max(0, Math.min(max, gridScroll));
 
-        if (shown.isEmpty()) {
+        if (shown.isEmpty() && items.isEmpty()) {
             String msg = favTab ? "В избранном пусто — наведи на стиль и нажми F" : "Ничего не найдено";
             ctx.drawText(textRenderer, msg, gx0 + 4, gy0 + 10, Theme.TEXT_DIM, false);
             return;
@@ -564,7 +669,7 @@ public class AssetEditorScreen extends Screen {
                 boolean hov = mouseIn && mx >= gx1 - rw - 4 && mx < gx1 && my >= y && my < y + HEAD;
                 ctx.drawText(textRenderer, rs, gx1 - rw - 2, y + 3, hov ? Theme.TEXT : Theme.TEXT_DIM, false);
                 final String cid = c.id();
-                hitClip(gx1 - rw - 4, y, rw + 4, HEAD, gy0, gy1, () -> SELECTION.remove(cid), null);
+                hitClip(gx1 - rw - 4, y, rw + 4, HEAD, gy0, gy1, () -> resetCollection(c), null);
             }
             y += HEAD;
 
@@ -581,6 +686,36 @@ public class AssetEditorScreen extends Screen {
             }
             if (col != 0) y += TILE_H + GAP;
             y += 6;
+        }
+
+        // все предметы выбранной коллекции: иконка + название, клик — выбрать стиль для одного предмета
+        if (!items.isEmpty()) {
+            Collection c = AssetLib.byId(filterCid);
+            ctx.drawText(textRenderer, "Предметы", gx0 + 1, y + 3, Theme.TEXT, false);
+            String hint = items.size() + " · клик — свой стиль для предмета, ПКМ — сброс";
+            int hx = gx0 + 1 + textRenderer.getWidth("Предметы") + 8;
+            ctx.drawText(textRenderer, fit(hint, Math.max(30, gx1 - hx - 4)), hx, y + 3, Theme.TEXT_DIM, false);
+            y += HEAD;
+            for (String rel : items) {
+                if (y + IROW > gy0 && y < gy1) {
+                    Source src = effectiveSource(snap, c, rel);
+                    boolean own = SELECTION.containsKey(IP + rel);
+                    boolean hov = mouseIn && mx >= gx0 && mx < gx1 && my >= y && my < y + IROW;
+                    ctx.fill(gx0, y, gx1, y + IROW, hov ? 0xFF1E1E25 : TILE_BG);
+                    if (own) ctx.fill(gx0, y, gx0 + 2, y + IROW, Theme.ACCENT);
+                    AssetLib.Tex t = AssetLib.tex(src, rel);
+                    if (t != null) drawTex(ctx, t, gx0 + 5, y + 2, 18);
+                    else ctx.drawText(textRenderer, "·", gx0 + 13, y + 7, Theme.TEXT_DIM, false);
+                    String right = fit(src.name, 70);
+                    int rwid = textRenderer.getWidth(right);
+                    ctx.drawText(textRenderer, right, gx1 - rwid - 6, y + 7, own ? Theme.ACCENT : Theme.TEXT_DIM, false);
+                    String folder = itemFolder(rel);
+                    String label = itemName(rel) + (folder.isEmpty() ? "" : "  " + folder);
+                    ctx.drawText(textRenderer, fit(label, gx1 - gx0 - 36 - rwid - 8), gx0 + 29, y + 7, hov ? Theme.TEXT : 0xFFB4B4BE, false);
+                    hitClip(gx0, y, gx1 - gx0, IROW, gy0, gy1, () -> openItem(c, rel), () -> SELECTION.remove(IP + rel));
+                }
+                y += IROW + 2;
+            }
         }
         ctx.disableScissor();
 
@@ -653,10 +788,12 @@ public class AssetEditorScreen extends Screen {
             y += 12;
             ctx.enableScissor(x0, y, x1, y1);
             for (Map.Entry<String, String> e : SELECTION.entrySet()) {
-                Collection c = AssetLib.byId(e.getKey());
+                boolean isItem = e.getKey().startsWith(IP);
+                Collection c = isItem ? null : AssetLib.byId(e.getKey());
                 Source s = snap.find(e.getValue());
-                if (c == null || s == null) continue;
-                ctx.drawText(textRenderer, fit(c.title(), 62), x0 + 8, y, 0xFFB4B4BE, false);
+                if (s == null || (c == null && !isItem)) continue;
+                String lbl = isItem ? itemName(e.getKey().substring(IP.length())) : c.title();
+                ctx.drawText(textRenderer, fit(lbl, 62), x0 + 8, y, isItem ? Theme.TEXT_DIM : 0xFFB4B4BE, false);
                 ctx.drawText(textRenderer, fit(s.name, w - 66), x0 + 8 + 66, y, Theme.ACCENT, false);
                 y += 11;
                 if (y > y1) break;
@@ -764,9 +901,9 @@ public class AssetEditorScreen extends Screen {
         button(ctx, x, by, w, bh, "Сбросить", mx, my, !SELECTION.isEmpty(), false, () -> { SELECTION.clear(); say("Выбор сброшен"); });
         x += w + 10;
 
-        int n = 0;
-        for (String id : SELECTION.keySet()) if (AssetLib.byId(id) != null) n++;
-        String right = n == 0 ? "ничего не изменено" : n + " " + collWord(n) + " изменено";
+        String cnt = countText(SELECTION);
+        int n = cnt.isEmpty() ? 0 : 1;
+        String right = n == 0 ? "ничего не изменено" : cnt + " изменено";
         int rx = px + pw - 8 - textRenderer.getWidth(right);
         ctx.drawText(textRenderer, right, rx, by + 3, n == 0 ? Theme.TEXT_DIM : Theme.ACCENT, false);
 
@@ -859,6 +996,71 @@ public class AssetEditorScreen extends Screen {
         button(ctx, x + w - 12 - 60, y + h - 22, 60, 14, "Закрыть", mx, my, true, false, () -> modal = Modal.NONE);
     }
 
+    private void drawItemModal(DrawContext ctx, int mx, int my) {
+        AssetLib.Snapshot snap = AssetLib.snapshot();
+        Collection c = itemColl;
+        String rel = itemRel;
+        if (c == null || rel == null) { modal = Modal.NONE; return; }
+
+        List<Source> styles = new ArrayList<>();
+        if (snap.dflt() != null) styles.add(snap.dflt());
+        if (snap.vanilla() != null) styles.add(snap.vanilla());
+        for (Source p : snap.packs()) if (p.hasFile(c.id(), rel)) styles.add(p);
+
+        int cols = Math.max(1, Math.min(7, Math.min(styles.size(), (width - 60) / (TILE_W + GAP))));
+        int w = Math.max(230, cols * (TILE_W + GAP) - GAP + 24);
+        int rows = (styles.size() + cols - 1) / cols;
+        int fullH = rows * (TILE_H + GAP);
+        int gridH = Math.min(fullH, Math.max(TILE_H, Math.min(height - 120, 4 * (TILE_H + GAP))));
+        int h = 52 + gridH + 34;
+        int x = (width - w) / 2, y = (height - h) / 2;
+
+        hits.clear();
+        hit(0, 0, width, height, () -> modal = Modal.NONE);
+        hit(x, y, w, h, () -> {});
+        Render2D.round(ctx, x, y, w, h, Theme.BG);
+
+        Source cur = effectiveSource(snap, c, rel);
+        boolean own = SELECTION.containsKey(IP + rel);
+        box(ctx, x + 12, y + 10, 34, 34, TILE_BG, LINE);
+        AssetLib.Tex big = AssetLib.tex(cur, rel);
+        if (big != null) drawTex(ctx, big, x + 14, y + 12, 30);
+        ctx.drawText(textRenderer, fit(itemName(rel), w - 70), x + 54, y + 12, Theme.TEXT, true);
+        ctx.drawText(textRenderer, fit(rel, w - 70), x + 54, y + 24, 0xFF5A5A66, false);
+        ctx.drawText(textRenderer, fit("Сейчас: " + cur.name + (own ? "" : " (как у коллекции)"), w - 70), x + 54, y + 35, own ? Theme.ACCENT : Theme.TEXT_DIM, false);
+
+        int gy0 = y + 52, gy1 = gy0 + gridH;
+        double max = Math.max(0, fullH - gridH);
+        itemScroll = Math.max(0, Math.min(max, itemScroll));
+        ctx.enableScissor(x + 8, gy0, x + w - 8, gy1);
+        String curKey = effectiveKey(c, rel);
+        for (int i = 0; i < styles.size(); i++) {
+            Source st = styles.get(i);
+            int tx = x + 12 + (i % cols) * (TILE_W + GAP);
+            int ty = gy0 - (int) itemScroll + (i / cols) * (TILE_H + GAP);
+            if (ty + TILE_H < gy0 || ty > gy1) continue;
+            boolean sel = st.key.equals(curKey);
+            boolean hov = mx >= tx && mx < tx + TILE_W && my >= Math.max(ty, gy0) && my < Math.min(ty + TILE_H, gy1);
+            box(ctx, tx, ty, TILE_W, TILE_H, hov ? 0xFF1E1E25 : TILE_BG, sel ? Theme.ACCENT : LINE);
+            AssetLib.Tex t = AssetLib.tex(st, rel);
+            if (t != null) drawTex(ctx, t, tx + (TILE_W - ICON) / 2, ty + 5, ICON);
+            else ctx.drawCenteredTextWithShadow(textRenderer, "·", tx + TILE_W / 2, ty + 5 + ICON / 2 - 4, Theme.TEXT_DIM);
+            String nm = fit(st.name, TILE_W - 6);
+            ctx.drawText(textRenderer, nm, tx + (TILE_W - textRenderer.getWidth(nm)) / 2, ty + TILE_H - 14, sel ? Theme.TEXT : 0xFFB4B4BE, false);
+            hitClip(tx, ty, TILE_W, TILE_H, gy0, gy1, () -> selectItem(c, rel, st), null);
+        }
+        ctx.disableScissor();
+        if (max > 0) {
+            int barH = Math.max(14, (int) (gridH * (gridH / (double) fullH)));
+            int barY = gy0 + (int) ((gridH - barH) * (itemScroll / max));
+            ctx.fill(x + w - 7, barY, x + w - 5, barY + barH, 0xFF3A3A44);
+        }
+
+        int by = y + h - 24;
+        button(ctx, x + w - 12 - 60, by, 60, 14, "Готово", mx, my, true, true, () -> modal = Modal.NONE);
+        button(ctx, x + w - 12 - 60 - 4 - 96, by, 96, 14, "Как у коллекции", mx, my, own, false, () -> SELECTION.remove(IP + rel));
+    }
+
     private void drawZoom(DrawContext ctx) {
         if (zoomed == null) { modal = Modal.NONE; return; }
         Source s = zoomed.s();
@@ -883,7 +1085,7 @@ public class AssetEditorScreen extends Screen {
 
         TextFieldWidget f = null;
         if (modal == Modal.NONE) f = search;
-        else if (modal != Modal.ZOOM) f = nameField;
+        else if (modal == Modal.SAVE || modal == Modal.PRESETS) f = nameField;
         if (f != null && f.isMouseOver(mx, my)) {
             setFocused(f);
             f.mouseClicked(mx, my, button);
@@ -905,6 +1107,7 @@ public class AssetEditorScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
         if (modal == Modal.PRESETS) { presetScroll -= vertical * 16; return true; }
+        if (modal == Modal.ITEM) { itemScroll -= vertical * 24; return true; }
         if (modal != Modal.NONE) return true;
         if (in(sideRect, mx, my)) sideScroll -= vertical * 26;
         else if (in(gridRect, mx, my)) gridScroll -= vertical * 30;
