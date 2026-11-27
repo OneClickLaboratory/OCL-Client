@@ -23,6 +23,7 @@ import java.util.Locale;
 /**
  * AdvancedMinecraft — улучшения механик ванильной игры (аналог AppleSkin):
  * <ul>
+ *   <li>панель у прицела с цифрами для еды в руке (работает в любом режиме игры, даже там, где нет полосок);</li>
  *   <li>в подсказке еды — сколько голода, насыщения и здоровья она даст;</li>
  *   <li>над полоской голода — полупрозрачные «призраки» восстановленных drumstick-ов;</li>
  *   <li>золотая подсветка насыщения (текущего и будущего);</li>
@@ -30,6 +31,7 @@ import java.util.Locale;
  * </ul>
  */
 public class AdvancedMinecraftModule extends Module {
+    private final BoolSetting panel = add(new BoolSetting("Панель у прицела (видна и в творчестве)", true));
     private final BoolSetting tooltip = add(new BoolSetting("Подсказка еды (голод, насыщение, лечение)", true));
     private final BoolSetting hungerPreview = add(new BoolSetting("Превью голода над полоской", true));
     private final BoolSetting satPreview = add(new BoolSetting("Подсветка насыщения", true));
@@ -66,7 +68,8 @@ public class AdvancedMinecraftModule extends Module {
         float curSat = p.getHungerManager().getSaturationLevel();
         int newFood = FoodMath.foodAfter(curFood, food.nutrition());
         float newSat = FoodMath.satAfter(curSat, food.saturation(), newFood);
-        FoodMath.Regen regen = FoodMath.regen(newFood, newSat, p.getHungerManager().getExhaustion(),
+        float exhaustion = getExhaustion(p);
+        FoodMath.Regen regen = FoodMath.regen(newFood, newSat, exhaustion,
                 p.getHealth(), p.getMaxHealth(), 20 * 120);
         return new Preview(food.nutrition(), food.saturation(), newFood, newSat, regen);
     }
@@ -100,9 +103,12 @@ public class AdvancedMinecraftModule extends Module {
 
     @Override
     public void renderHud(DrawContext ctx) {
-        if (mc.player == null || mc.interactionManager == null || !mc.interactionManager.hasStatusBars()) return;
+        if (mc.player == null) return;
         Preview pv = held();
         if (pv == null) return;
+        if (panel.get() && mc.currentScreen == null) drawPanel(ctx, pv);
+        // призраки на полосках есть только там, где есть сами полоски (выживание / приключение)
+        if (mc.interactionManager == null || !mc.interactionManager.hasStatusBars()) return;
 
         float pulse = flash.get() ? 0.35f + 0.3f * (0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 220.0)) : 0.55f;
         int ghost = ((int) (pulse * 255) << 24) | 0xFFFFFF;
@@ -111,6 +117,30 @@ public class AdvancedMinecraftModule extends Module {
         boolean mounted = mc.player.getVehicle() instanceof LivingEntity;
         if (!mounted) drawFood(ctx, pv, w, h, ghost, pulse);
         if (healPreview.get()) drawHearts(ctx, pv, w, h, ghost);
+    }
+
+    /** Плашка под прицелом: сколько голода, насыщения и сердец даст еда в руке. */
+    private void drawPanel(DrawContext ctx, Preview pv) {
+        String a = "+" + pv.nutrition;
+        String b = "+" + fmt(pv.saturation);
+        float hearts = pv.regen.health() / 2f;
+        String c = hearts > 0.01f ? "+" + fmt(hearts) : null;
+        int icon = 9, gap = 3, sep = 9;
+        int w = 12 + (icon + gap + mc.textRenderer.getWidth(a)) + sep + (icon + gap + mc.textRenderer.getWidth(b));
+        if (c != null) w += sep + icon + gap + mc.textRenderer.getWidth(c);
+        int x = Hud.sw() / 2 - w / 2, y = Hud.sh() / 2 + 14;
+        ctx.fill(x, y, x + w, y + 15, 0xA0101014);
+        int cx = x + 6;
+        sprite(ctx, FOOD_FULL, cx, y + 3, 0xFFFFFFFF);
+        ctx.drawText(mc.textRenderer, a, cx + icon + gap, y + 4, 0xFFFFAA00, true);
+        cx += icon + gap + mc.textRenderer.getWidth(a) + sep;
+        sprite(ctx, FOOD_FULL, cx, y + 3, 0xFFFFC82E);
+        ctx.drawText(mc.textRenderer, b, cx + icon + gap, y + 4, 0xFFFFE070, true);
+        cx += icon + gap + mc.textRenderer.getWidth(b) + sep;
+        if (c != null) {
+            sprite(ctx, HEART_FULL, cx, y + 3, 0xFFFFFFFF);
+            ctx.drawText(mc.textRenderer, c, cx + icon + gap, y + 4, 0xFFFF5555, true);
+        }
     }
 
     private void drawFood(DrawContext ctx, Preview pv, int w, int h, int ghost, float pulse) {
@@ -162,6 +192,17 @@ public class AdvancedMinecraftModule extends Module {
     }
 
     private static int clamp2(int v) { return Math.max(0, Math.min(2, v)); }
+
+    /** Прочитать приватное поле exhaustion через рефлекс (в 1.21.4 нет геттера). */
+    private static float getExhaustion(PlayerEntity p) {
+        try {
+            java.lang.reflect.Field f = p.getHungerManager().getClass().getDeclaredField("exhaustion");
+            f.setAccessible(true);
+            return f.getFloat(p.getHungerManager());
+        } catch (Throwable t) {
+            return 0f;
+        }
+    }
 
     private static void sprite(DrawContext ctx, Identifier id, int x, int y, int argb) {
         ctx.drawGuiTexture(RenderLayer::getGuiTextured, id, x, y, 9, 9, argb);

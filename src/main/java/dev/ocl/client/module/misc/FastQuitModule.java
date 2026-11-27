@@ -42,13 +42,11 @@ public class FastQuitModule extends Module {
     /** Та же последовательность, что у кнопки «Выйти» в меню паузы, но без подтверждений. */
     public void quit() {
         boolean singleplayer = mc.isInSingleplayer();
-        boolean realms = mc.isConnectedToRealms();
         if (mc.world != null) mc.world.disconnect();
         if (singleplayer) mc.disconnect(new MessageScreen(Text.translatable("menu.savingLevel")));
         else mc.disconnect();
 
         TitleScreen title = new TitleScreen();
-        if (singleplayer || realms) mc.setScreen(title);
-        else mc.setScreen(new MultiplayerScreen(title));
+        mc.setScreen(singleplayer ? title : new MultiplayerScreen(title));
     }
 }
