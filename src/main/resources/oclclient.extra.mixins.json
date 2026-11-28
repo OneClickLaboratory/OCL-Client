@@ -29,7 +29,8 @@
     "OptimizationParticleMixin",
     "HitShiftAttackMixin",
     "PvpSafeCommandMixin",
-    "StreamerPasswordMixin"
+    "StreamerPasswordMixin",
+    "TrapAlertSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 0

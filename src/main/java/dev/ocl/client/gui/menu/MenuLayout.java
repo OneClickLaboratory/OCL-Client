@@ -93,7 +93,7 @@ public final class MenuLayout {
         defence.sub("Щит и еда").add(m("Щит", placed), m("Счётчик тотемов", placed), m("AppleAlert", placed));
         defence.sub("Команды").add(m("PvpSafe", placed));
         Tab booms = combat.tab("Взрывы и жемчуг");
-        booms.add(m("Pearl Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed));
+        booms.add(m("Pearl Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed), m("Trap Alert", placed));
         Tab stats = combat.tab("Статистика");
         stats.sub("Бои").add(m("Combat Analytics", placed), m("Death Recap", placed), m("QuickReport", placed));
         stats.sub("Удары").add(m("Комбо / Reach", placed), m("Кулдауны", placed));
