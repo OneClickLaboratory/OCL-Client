@@ -22,7 +22,14 @@
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
     "PlayerEntityRenderStateMixin",
-    "PlayerEntityRendererMixin"
+    "PlayerEntityRendererMixin",
+    "OptimizationEntityMixin",
+    "OptimizationBlockEntityMixin",
+    "OptimizationSignTextMixin",
+    "OptimizationParticleMixin",
+    "HitShiftAttackMixin",
+    "PvpSafeCommandMixin",
+    "StreamerPasswordMixin"
   ],
   "injectors": {
     "defaultRequire": 0

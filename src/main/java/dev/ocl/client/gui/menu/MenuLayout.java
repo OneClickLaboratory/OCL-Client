@@ -91,12 +91,13 @@ public final class MenuLayout {
         Tab defence = combat.tab("Защита");
         defence.sub("Броня").add(m("Armor Forecast", placed), m("Броня: предупреждение", placed), m("ArmorDamage", placed));
         defence.sub("Щит и еда").add(m("Щит", placed), m("Счётчик тотемов", placed), m("AppleAlert", placed));
+        defence.sub("Команды").add(m("PvpSafe", placed));
         Tab booms = combat.tab("Взрывы и жемчуг");
         booms.add(m("Pearl Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed));
         Tab stats = combat.tab("Статистика");
-        stats.sub("Бои").add(m("Combat Analytics", placed), m("Death Recap", placed));
+        stats.sub("Бои").add(m("Combat Analytics", placed), m("Death Recap", placed), m("QuickReport", placed));
         stats.sub("Удары").add(m("Комбо / Reach", placed), m("Кулдауны", placed));
-        combat.tab("Автоматика").add(m("AutoClicker", placed));
+        combat.tab("Автоматика").add(m("AutoClicker", placed), m("HitShift", placed));
 
         Group move = home.group("Движение");
         move.tab("Передвижение").add(m("AutoSprint", placed), m("QuickTurn", placed), m("SnapTap", placed));
@@ -107,7 +108,7 @@ public final class MenuLayout {
         Group visual = home.group("Визуал");
         Tab picture = visual.tab("Картинка");
         picture.sub("Свет и цвет").add(m("Fullbright", placed), m("Цветокоррекция", placed), m("Уровень света", placed));
-        picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed));
+        picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed), m("Optimization", placed));
         Tab hands = visual.tab("Прицел и руки");
         hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed));
         visual.tab("Ресурспаки").add(m("Asset Editor", placed));
@@ -120,12 +121,13 @@ public final class MenuLayout {
         player.tab("Предупреждения").add(m("Алерты", placed));
         Tab input = player.tab("Управление");
         input.add(m("Биндер", placed), m("Макросы и автоответы", placed), m("Быстрые настройки", placed), m("FastQuit", placed));
-        player.tab("Механики").add(m("AdvancedMinecraft", placed));
+        player.tab("Механики").add(m("AppleSkin", placed));
 
         Group world = home.group("Мир");
         Tab survival = world.tab("Выживание");
         survival.sub("Карта").add(m("Метки", placed));
         survival.sub("Ресурсы").add(m("Поиск по сундукам", placed));
+        survival.sub("Дом").add(m("AutoSethome", placed));
         Tab red = world.tab("Редстоун");
         red.sub("Инспектор").add(m("Redstone Inspector", placed));
         red.addAll(take(Category.REDSTONE, placed));

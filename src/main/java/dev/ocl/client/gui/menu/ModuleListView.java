@@ -10,6 +10,7 @@ import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.setting.Setting;
+import dev.ocl.client.setting.TextSetting;
 import dev.ocl.client.util.KeyConflicts;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.font.TextRenderer;
@@ -42,6 +43,7 @@ public final class ModuleListView {
     private int pickMode; // 0 нет, 1 квадрат, 2 полоса оттенков
     private int pickX, pickY, pickW, pickH;
     private KeybindSetting listeningBind;
+    private TextSetting editingText;
     private String bindNote;
     private long bindNoteUntil;
     private double scroll;
@@ -54,6 +56,7 @@ public final class ModuleListView {
         pickMode = 0;
         scroll = 0;
         stopListening();
+        stopEditing();
     }
 
     public boolean inDetail() { return detail != null; }
@@ -65,6 +68,7 @@ public final class ModuleListView {
         pickMode = 0;
         scroll = 0;
         stopListening();
+        stopEditing();
     }
 
     /** После назначения клавиши показывает, чем она уже занята (клавиша всё равно назначается). */
@@ -81,6 +85,13 @@ public final class ModuleListView {
         ctx.fill(cx, y, cx + cw, y + h, 0xE0201A10);
         ctx.fill(cx, y, cx + 2, y + h, 0xFFFFB347);
         ctx.drawText(tr, tr.trimToWidth(bindNote, cw - 12), cx + 7, y + 3, 0xFFFFB347, false);
+    }
+
+    public boolean isEditing() { return editingText != null; }
+
+    public void stopEditing() {
+        if (editingText != null) editingText.editing = false;
+        editingText = null;
     }
 
     public void stopListening() {
@@ -200,6 +211,16 @@ public final class ModuleListView {
             ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
             String v = "[" + kb.displayName() + "]";
             ctx.drawText(tr, v, x + w - 7 - tr.getWidth(v), y + 7, kb.listening ? Theme.TEXT : Theme.ACCENT, false);
+        } else if (s instanceof TextSetting ts) {
+            ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            int bw = Math.max(70, w / 2), bx = x + w - 7 - bw;
+            ctx.fill(bx, y + 3, bx + bw, y + 19, ts.editing ? Theme.ACCENT : 0xFF000000);
+            ctx.fill(bx + 1, y + 4, bx + bw - 1, y + 18, Theme.OFF);
+            String shown = ts.get();
+            boolean caret = ts.editing && (System.currentTimeMillis() / 500) % 2 == 0;
+            if (caret) shown += "_";
+            while (shown.length() > 1 && tr.getWidth(shown) > bw - 8) shown = shown.substring(1);
+            ctx.drawText(tr, shown, bx + 4, y + 7, ts.editing ? Theme.TEXT : Theme.ACCENT, false);
         } else if (s instanceof ModeSetting md) {
             ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
             ctx.drawText(tr, md.get(), x + w - 7 - tr.getWidth(md.get()), y + 7, Theme.ACCENT, false);
@@ -280,6 +301,7 @@ public final class ModuleListView {
             }
             stopListening();
         }
+        if (editingText != null) stopEditing();
         if (mx < rx || mx >= rx + rw || my < ry || my >= ry + rh) return false;
         if (detail != null) {
             if (my < ry + DETAIL_HEAD) {
@@ -308,6 +330,9 @@ public final class ModuleListView {
             } else if (h.setting instanceof KeybindSetting kb) {
                 kb.listening = true;
                 listeningBind = kb;
+            } else if (h.setting instanceof TextSetting ts) {
+                ts.editing = true;
+                editingText = ts;
             } else if (h.setting instanceof ButtonSetting bt) {
                 MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                 bt.action.run();
@@ -365,11 +390,30 @@ public final class ModuleListView {
 
     /** Назначение клавиши для KeybindSetting. true — клавиша поглощена. */
     public boolean keyPressed(int keyCode) {
+        if (editingText != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                stopEditing();
+            } else if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+                String v = editingText.get();
+                if (!v.isEmpty()) editingText.set(v.substring(0, v.length() - 1));
+            } else if (keyCode == GLFW.GLFW_KEY_V && net.minecraft.client.gui.screen.Screen.hasControlDown()) {
+                String clip = net.minecraft.client.MinecraftClient.getInstance().keyboard.getClipboard();
+                if (clip != null) editingText.set(editingText.get() + clip.replaceAll("[\\r\\n]", ""));
+            }
+            return true;
+        }
         if (listeningBind == null) return false;
         if (keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) listeningBind.set(KeybindSetting.NONE);
         else if (keyCode != GLFW.GLFW_KEY_ESCAPE) listeningBind.set(keyCode);
         noteConflict(listeningBind);
         stopListening();
+        return true;
+    }
+
+    /** Ввод символов в текстовую настройку. true — символ поглощён. */
+    public boolean charTyped(char chr) {
+        if (editingText == null) return false;
+        if (chr >= 32 && chr != 127) editingText.set(editingText.get() + chr);
         return true;
     }
 }

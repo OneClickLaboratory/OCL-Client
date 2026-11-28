@@ -8,6 +8,11 @@ import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.misc.AssetEditorModule;
+import dev.ocl.client.module.misc.AutoSethomeModule;
+import dev.ocl.client.module.misc.QuickReportModule;
+import dev.ocl.client.module.pvp.HitShiftModule;
+import dev.ocl.client.module.pvp.PvpSafeModule;
+import dev.ocl.client.module.render.OptimizationModule;
 import dev.ocl.client.module.misc.AutoSortModule;
 import dev.ocl.client.module.misc.CreativeHelperModule;
 import dev.ocl.client.module.misc.EnchantHelperModule;
@@ -19,7 +24,7 @@ import dev.ocl.client.module.misc.FastQuitModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
 import dev.ocl.client.module.misc.MenuSoundsModule;
 import dev.ocl.client.module.misc.ReplayModModule;
-import dev.ocl.client.module.player.AdvancedMinecraftModule;
+import dev.ocl.client.module.player.AppleSkinModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
 import dev.ocl.client.module.movement.SnapTapModule;
 import dev.ocl.client.module.pvp.AppleAlertModule;
@@ -157,7 +162,7 @@ public final class ModuleManager {
         register(new DeathRecapModule());
         register(new FastQuitModule());
         register(new ReplayModModule());
-        register(new AdvancedMinecraftModule());
+        register(new AppleSkinModule());
         register(new MenuSoundsModule());
         register(new DropGuardModule());
         register(new JunkDropModule());
@@ -165,6 +170,11 @@ public final class ModuleManager {
         register(new EnchantHelperModule());
         register(new CreativeHelperModule());
         register(new DiscordRpcModule());
+        register(new OptimizationModule());
+        register(new HitShiftModule());
+        register(new PvpSafeModule());
+        register(new AutoSethomeModule());
+        register(new QuickReportModule());
     }
 
     public static void register(Module m) { MODULES.add(m); }

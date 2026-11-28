@@ -536,7 +536,7 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (dropdown && keyCode == GLFW.GLFW_KEY_ESCAPE) { dropdown = false; return true; }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !searching && view.inDetail()) { view.closeDetail(); return true; }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !searching && view.inDetail() && !view.isEditing()) { view.closeDetail(); return true; }
         if (view.keyPressed(keyCode)) return true;
         if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
                 && cat.pageInstance().keyPressed(keyCode, scanCode, modifiers)) return true;
@@ -557,6 +557,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
+        if (view.charTyped(chr)) return true;
         if (search.isEmpty() && !searching && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
                 && cat.pageInstance().charTyped(chr, modifiers)) return true;
         if (searching && chr >= 32 && search.length() < 20) {

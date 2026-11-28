@@ -183,6 +183,7 @@ public final class FightLog {
         last = r;
         CombatStats.onDeath();
         dev.ocl.client.module.pvp.DeathRecapModule.onReport(r);
+        dev.ocl.client.module.misc.QuickReportModule.onReport(r);
     }
 
     public static String ruType(String id) {

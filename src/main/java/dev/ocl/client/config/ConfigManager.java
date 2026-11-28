@@ -41,8 +41,11 @@ public final class ConfigManager {
 
     private static void fromJson(JsonObject root) {
         for (Module m : ModuleManager.all()) {
-            if (!root.has(m.name)) continue;
-            JsonObject o = root.getAsJsonObject(m.name);
+            String key = m.name;
+            // старое название функции (AdvancedMinecraft → AppleSkin): подтягиваем сохранённые настройки
+            if (!root.has(key) && key.equals("AppleSkin") && root.has("AdvancedMinecraft")) key = "AdvancedMinecraft";
+            if (!root.has(key)) continue;
+            JsonObject o = root.getAsJsonObject(key);
             if (o.has("enabled")) m.setEnabled(o.get("enabled").getAsBoolean());
             if (o.has("settings")) {
                 JsonObject s = o.getAsJsonObject("settings");
