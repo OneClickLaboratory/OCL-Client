@@ -4,7 +4,10 @@ import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.gui.KeybindProfilesScreen;
+import dev.ocl.client.module.misc.AutoSortModule;
+import dev.ocl.client.module.misc.DiscordRpcModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
+import dev.ocl.client.util.SortButtons;
 import dev.ocl.client.module.misc.ReplayModModule;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import dev.ocl.client.module.render.ColorFilterModule;
@@ -23,6 +26,9 @@ import dev.ocl.client.util.CombatTracker;
 import dev.ocl.client.util.PackFolderHook;
 import dev.ocl.client.util.Toasts;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.minecraft.client.render.entity.PlayerEntityRenderer;
+import dev.ocl.client.cosmetics.BandanaFeatureRenderer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -49,6 +55,11 @@ public class OCLClient implements ClientModInitializer {
         openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.oclclient.gui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.oclclient"));
 
+        // Косметика: бандана рисуется слоем на модели игрока
+        LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, renderer, helper, ctx) -> {
+            if (renderer instanceof PlayerEntityRenderer per) helper.register(new BandanaFeatureRenderer(per));
+        });
+
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (client.player != null) ModuleManager.preTick();
         });
@@ -61,6 +72,7 @@ public class OCLClient implements ClientModInitializer {
                     if (ItemScrollerModule.INSTANCE != null) ItemScrollerModule.INSTANCE.process(hs);
                 });
             }
+            if (screen instanceof HandledScreen<?> hs2) SortButtons.attach(hs2);
             if (screen instanceof DeathScreen) {
                 ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
                     if (DeathRecapModule.INSTANCE != null) DeathRecapModule.INSTANCE.drawOnDeathScreen(ctx);
@@ -107,6 +119,8 @@ public class OCLClient implements ClientModInitializer {
             if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();
             if (dev.ocl.client.module.render.FullbrightModule.INSTANCE != null) dev.ocl.client.module.render.FullbrightModule.INSTANCE.shutdown();
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.shutdown();
+            DiscordRpcModule rpc = dev.ocl.client.module.ModuleManager.get(DiscordRpcModule.class);
+            if (rpc != null) rpc.shutdown();
             ConfigManager.save();
         });
     }

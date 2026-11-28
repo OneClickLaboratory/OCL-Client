@@ -1,0 +1,138 @@
+package dev.ocl.client.gui.menu.pages;
+
+import dev.ocl.client.cosmetics.Cosmetics;
+import dev.ocl.client.gui.Theme;
+import dev.ocl.client.gui.menu.MenuBackground;
+import dev.ocl.client.gui.menu.MenuModel;
+import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.util.Render2D;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.client.render.RenderLayer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Косметика. Слева — панель «Надето на твой скин» (превью игрока и что на нём надето, крестик снимает),
+ * справа — выбор: вкладки «Плащи» / «Банданы» и карточки предметов (клик — надеть, ещё клик — снять).
+ */
+public final class CosmeticsPage extends MenuModel.Page {
+    private record Hit(int x, int y, int w, int h, Runnable action) {
+        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
+    private static final int LEFT_W = 130, CARD_W = 72, CARD_H = 96, GAP = 8;
+
+    private final List<Hit> hits = new ArrayList<>();
+    private int tab; // 0 плащи, 1 банданы
+
+    @Override
+    public void render(PageContext c, int mx, int my) {
+        DrawContext ctx = c.ctx();
+        TextRenderer tr = c.tr();
+        MinecraftClient mc = MinecraftClient.getInstance();
+        hits.clear();
+        int x = c.x(), y = c.y(), w = c.w(), h = c.h();
+
+        // ---------- левая панель: что надето ----------
+        int ph = h;
+        Render2D.round(ctx, x, y, LEFT_W, ph, MenuBackground.panel(Theme.CARD));
+        ctx.drawText(tr, "Надето на твой скин", x + 8, y + 7, Theme.TEXT_DIM, false);
+        int bx1 = x + 8, by1 = y + 20, bx2 = x + LEFT_W - 8, by2 = y + 150;
+        Render2D.round(ctx, bx1, by1, bx2 - bx1, by2 - by1, 0x40000000);
+        if (mc.player != null) {
+            InventoryScreen.drawEntity(ctx, bx1, by1, bx2, by2, 50, 0.0625f, mx, my, mc.player);
+        } else {
+            ctx.drawText(tr, "Превью — в игре", bx1 + 10, by1 + 50, Theme.TEXT_DIM, false);
+        }
+        int ry = by2 + 8;
+        Cosmetics.Item cape = Cosmetics.cape(), band = Cosmetics.bandana();
+        equippedRow(ctx, tr, x + 8, ry, LEFT_W - 16, "Плащ", cape, mx, my, () -> Cosmetics.setCape(""));
+        equippedRow(ctx, tr, x + 8, ry + 20, LEFT_W - 16, "Бандана", band, mx, my, () -> Cosmetics.setBandana(""));
+        ctx.drawText(tr, "Видно только тебе", x + 8, y + ph - 14, 0xFF6E6E78, false);
+
+        // ---------- правая часть: выбор ----------
+        int rx = x + LEFT_W + 10, rw = w - LEFT_W - 10;
+        String[] tabs = {"Плащи", "Банданы"};
+        int tx = rx;
+        for (int i = 0; i < tabs.length; i++) {
+            int tw = tr.getWidth(tabs[i]) + 20;
+            boolean sel = tab == i;
+            boolean hov = mx >= tx && mx < tx + tw && my >= y && my < y + 18;
+            Render2D.round(ctx, tx, y, tw, 18, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
+            if (sel) ctx.fill(tx + 2, y + 16, tx + tw - 2, y + 18, Theme.ACCENT);
+            ctx.drawText(tr, tabs[i], tx + 10, y + 5, sel ? Theme.TEXT : Theme.TEXT_DIM, false);
+            int idx = i;
+            hits.add(new Hit(tx, y, tw, 18, () -> tab = idx));
+            tx += tw + 4;
+        }
+
+        List<Cosmetics.Item> items = tab == 0 ? Cosmetics.CAPES : Cosmetics.BANDANAS;
+        Cosmetics.Item cur = tab == 0 ? cape : band;
+        int perRow = Math.max(1, (rw + GAP) / (CARD_W + GAP));
+        int gy = y + 28;
+        for (int i = -1; i < items.size(); i++) {
+            int n = i + 1;
+            int cx = rx + (n % perRow) * (CARD_W + GAP);
+            int cy = gy + (n / perRow) * (CARD_H + GAP);
+            Cosmetics.Item it = i < 0 ? null : items.get(i);
+            boolean sel = it == null ? cur == null : cur != null && cur.id().equals(it.id());
+            boolean hov = mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H;
+            Render2D.round(ctx, cx, cy, CARD_W, CARD_H, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
+            if (sel) ctx.fill(cx, cy + 4, cx + 2, cy + CARD_H - 4, Theme.ACCENT);
+            if (it == null) {
+                ctx.drawText(tr, "—", cx + CARD_W / 2 - tr.getWidth("—") / 2, cy + 38, Theme.TEXT_DIM, false);
+                center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
+            } else {
+                drawIcon(ctx, it, cx + CARD_W / 2, cy + 10, tab == 0 ? 0.5f : 0.5f, tab == 0 ? 64 : 32);
+                center(ctx, tr, it.title(), cx, cy + CARD_H - 14, sel ? Theme.TEXT : 0xFFB4B4BE);
+            }
+            hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
+                String id = it == null ? "" : it.id();
+                if (tab == 0) Cosmetics.setCape(sel ? "" : id); else Cosmetics.setBandana(sel ? "" : id);
+            }));
+        }
+    }
+
+    private void equippedRow(DrawContext ctx, TextRenderer tr, int x, int y, int w, String label, Cosmetics.Item it, int mx, int my, Runnable remove) {
+        Render2D.round(ctx, x, y, w, 16, MenuBackground.panel(Theme.CARD_HI));
+        String v = it == null ? "—" : it.title();
+        ctx.drawText(tr, label + ": ", x + 5, y + 4, Theme.TEXT_DIM, false);
+        ctx.drawText(tr, tr.trimToWidth(v, w - 50 - tr.getWidth(label + ": ") + 20), x + 5 + tr.getWidth(label + ": "), y + 4, it == null ? Theme.TEXT_DIM : Theme.TEXT, false);
+        if (it != null) {
+            boolean hov = mx >= x + w - 14 && mx < x + w && my >= y && my < y + 16;
+            ctx.drawText(tr, "×", x + w - 10, y + 4, hov ? 0xFFFF6B6B : Theme.TEXT_DIM, false);
+            hits.add(new Hit(x + w - 14, y, 14, 16, remove));
+        }
+    }
+
+    private static void center(DrawContext ctx, TextRenderer tr, String s, int cardX, int y, int color) {
+        String t = tr.trimToWidth(s, CARD_W - 6);
+        ctx.drawText(tr, t, cardX + (CARD_W - tr.getWidth(t)) / 2, y, color, false);
+    }
+
+    /** Рисует иконку по центру cx со сдвигом y; scale уменьшает исходную картинку (80×128 → 40×64, 128×64 → 64×32). */
+    private static void drawIcon(DrawContext ctx, Cosmetics.Item it, int cx, int y, float scale, int boxH) {
+        int w = Math.round(it.iconW() * scale), h = Math.round(it.iconH() * scale);
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate((float) (cx - w / 2), (float) (y + (boxH - h) / 2 + (boxH == 32 ? 16 : 0)), 0f);
+        ctx.getMatrices().scale(scale, scale, 1f);
+        ctx.drawTexture(RenderLayer::getGuiTextured, it.icon(), 0, 0, 0f, 0f, it.iconW(), it.iconH(), it.iconW(), it.iconH());
+        ctx.getMatrices().pop();
+    }
+
+    @Override
+    public boolean mouseClicked(PageContext c, double mx, double my, int button) {
+        if (button != 0) return false;
+        for (Hit h : hits) {
+            if (h.in(mx, my)) {
+                h.action().run();
+                return true;
+            }
+        }
+        return false;
+    }
+}

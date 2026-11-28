@@ -7,6 +7,7 @@ import dev.ocl.client.gui.menu.MenuModel.Menu;
 import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
+import dev.ocl.client.gui.menu.pages.CosmeticsPage;
 import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
 import dev.ocl.client.gui.menu.pages.SettingsPage;
 import dev.ocl.client.module.Category;
@@ -113,7 +114,8 @@ public final class MenuLayout {
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
-        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed), m("Защита от дропа", placed));
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed), m("Автосортировка", placed));
+        items.sub("Выброс").add(m("Защита выброса", placed), m("Мусор", placed));
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
         player.tab("Предупреждения").add(m("Алерты", placed));
         Tab input = player.tab("Управление");
@@ -133,6 +135,7 @@ public final class MenuLayout {
         chatTab.sub("Сообщения").add(m("Чат+", placed));
         chatTab.sub("Приватность").add(m("Streamer mode", placed));
         chat.tab("Заметки").add(m("Заметки и калькулятор", placed));
+        chat.tab("Discord").add(m("Discord RPC", placed));
         Tab media = chat.tab("Медиа");
         media.add(m("Музыка", placed), m("Скриншот в буфер", placed), m("ReplayMod", placed));
 
@@ -151,6 +154,9 @@ public final class MenuLayout {
 
         // 2. Аккаунт (заглушка)
         main.cat("account", "Аккаунт", "account").page(AccountPage::new);
+
+        // 2a. Косметика: плащи и банданы
+        main.cat("cosmetics", "Косметика", "cosmetics").page(CosmeticsPage::new);
 
         // 3. Asset Editor — просто открывает свой экран
         main.cat("assets", "Asset Editor", "assets").action(AssetEditorScreen::new);

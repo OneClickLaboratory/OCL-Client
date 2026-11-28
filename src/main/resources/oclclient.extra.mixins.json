@@ -18,7 +18,11 @@
     "SimpleOptionAccessor",
     "GameRendererNightVisionMixin",
     "ModelMixin",
-    "GameRendererFrameMixin"
+    "GameRendererFrameMixin",
+    "ClientPlayerEntityMixin",
+    "ClientPlayerInteractionManagerMixin",
+    "PlayerEntityRenderStateMixin",
+    "PlayerEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 0
