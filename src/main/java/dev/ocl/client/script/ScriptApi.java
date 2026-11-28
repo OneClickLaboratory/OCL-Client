@@ -330,7 +330,7 @@ final class ScriptApi {
             return JS.UNDEF;
         });
         in.def(g, "round", (i, s, a) -> {
-            Render2D.round(ctx, (int) num(a, 0), (int) num(a, 1), (int) num(a, 2), (int) num(a, 3), argb(arg(a, 4), Theme.HUD_BG));
+            Render2D.round(ctx, (int) num(a, 0), (int) num(a, 1), (int) num(a, 2), (int) num(a, 3), argb(arg(a, 4), Theme.hudBg()));
             return JS.UNDEF;
         });
         in.def(g, "panel", (i, s, a) -> { Hud.panel(ctx, (int) num(a, 0), (int) num(a, 1), (int) num(a, 2), (int) num(a, 3)); return JS.UNDEF; });

@@ -12,4 +12,9 @@ public final class Theme {
     public static final int TEXT_DIM = 0xFF8A8A94;
     public static final int OFF      = 0xFF3A3A44;
     public static final int HUD_BG   = 0xB0101014;
+
+    // Фоны с учётом модуля «Прозрачность интерфейса». Рисовать нужно через них, а не через константы выше.
+    public static int bg()      { return dev.ocl.client.module.hud.InterfaceOpacityModule.menu(BG); }
+    public static int sidebar() { return dev.ocl.client.module.hud.InterfaceOpacityModule.menu(SIDEBAR); }
+    public static int hudBg()   { return dev.ocl.client.module.hud.InterfaceOpacityModule.hud(HUD_BG); }
 }

@@ -111,7 +111,7 @@ public final class SortPopup {
         ctx.getMatrices().translate(0f, 0f, 500f);
         ctx.fill(0, 0, screen.width, screen.height, 0x90000000);
         Render2D.round(ctx, px - 1, py - 1, pw + 2, ph + 2, Theme.ACCENT);
-        Render2D.round(ctx, px, py, pw, ph, Theme.BG);
+        Render2D.round(ctx, px, py, pw, ph, Theme.bg());
         String title = container ? "Сортировка контейнера — выбери шаблон" : "Сортировка инвентаря — выбери шаблон";
         ctx.drawText(mc.textRenderer, title, px + 6, py + 7, Theme.TEXT, true);
 

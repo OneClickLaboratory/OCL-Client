@@ -30,7 +30,7 @@ public final class Toasts {
         int y = Hud.sh() - 70 - (LIST.size() - 1) * 16;
         for (Toast t : LIST) {
             int w = tr.getWidth(t.text) + 14;
-            Render2D.round(ctx, cx - w / 2, y, w, 14, Theme.HUD_BG);
+            Render2D.round(ctx, cx - w / 2, y, w, 14, Theme.hudBg());
             ctx.fill(cx - w / 2, y, cx - w / 2 + 2, y + 14, Theme.ACCENT);
             ctx.drawText(tr, t.text, cx - w / 2 + 8, y + 3, Theme.TEXT, true);
             y += 16;

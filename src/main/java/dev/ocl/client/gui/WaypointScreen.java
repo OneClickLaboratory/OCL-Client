@@ -60,7 +60,7 @@ public class WaypointScreen extends Screen {
         hits.clear();
 
         ctx.fill(0, 0, width, height, 0x80000000);
-        Render2D.round(ctx, x0, y0, W, H, Theme.BG);
+        Render2D.round(ctx, x0, y0, W, H, Theme.bg());
         ctx.drawText(textRenderer, "Метки", x0 + 12, y0 + 12, Theme.TEXT, false);
         ctx.drawText(textRenderer, "Enter — добавить в текущей точке", x0 + 60, y0 + 12, Theme.TEXT_DIM, false);
 

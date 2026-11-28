@@ -511,7 +511,7 @@ public class ScriptEditorScreen extends Screen {
         if (checkAt > 0 && System.currentTimeMillis() >= checkAt) recheck(true);
         TextRenderer tr = textRenderer;
         ctx.fill(0, 0, width, height, 0xE00B0B0E);
-        Render2D.round(ctx, 6, 6, width - 12, height - 12, Theme.BG);
+        Render2D.round(ctx, 6, 6, width - 12, height - 12, Theme.bg());
         btns.clear();
         fileBtns.clear();
 
@@ -528,7 +528,7 @@ public class ScriptEditorScreen extends Screen {
 
         // список файлов
         int sx = 10, sy = TOP + 8, sh = height - sy - 14;
-        Render2D.round(ctx, sx, sy, SIDE, sh, Theme.SIDEBAR);
+        Render2D.round(ctx, sx, sy, SIDE, sh, Theme.sidebar());
         ctx.enableScissor(sx, sy, sx + SIDE, sy + sh);
         int fy = (int) (sy + 4 - fileScroll);
         for (String f : files) {
@@ -602,7 +602,7 @@ public class ScriptEditorScreen extends Screen {
         ScriptInstance si = file == null ? null : ScriptManager.get(file);
         if (!error.isEmpty()) out.add("§c✖ Синтаксис: " + error);
         else if (si != null && si.error != null) out.add("§c✖ " + si.error);
-        else if (file != null && file.endsWith(".js")) out.add("§a✔ Ошибок нет" + (si != null && si.module != null ? (si.module.isEnabled() ? " · модуль включён" : " · модуль выключен (включи в меню Graphs)") : ""));
+        else if (file != null && file.endsWith(".js")) out.add("§a✔ Ошибок нет" + (si != null && si.module != null ? (si.module.isEnabled() ? " · модуль включён" : " · модуль выключен (включи в меню Graphs → Модули)") : ""));
         if (si != null) {
             List<String> log = si.logLines();
             for (int i = Math.max(0, log.size() - 5); i < log.size(); i++) out.add("§7" + log.get(i));

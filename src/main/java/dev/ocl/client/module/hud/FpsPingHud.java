@@ -28,7 +28,7 @@ public class FpsPingHud extends HudModule {
     public void render(DrawContext ctx) {
         String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
-        Render2D.round(ctx, 6, 26, w, 16, Theme.HUD_BG);
+        Render2D.round(ctx, 6, 26, w, 16, Theme.hudBg());
         ctx.fill(6, 26, 8, 42, Theme.ACCENT);
         ctx.drawText(mc.textRenderer, text, 12, 30, Theme.TEXT, true);
     }

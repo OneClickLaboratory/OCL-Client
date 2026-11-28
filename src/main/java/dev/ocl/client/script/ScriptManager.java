@@ -167,7 +167,7 @@ public final class ScriptManager {
         }
     }
 
-    /** Список функций в меню: категория «Песочница» (меню Graphs) показывает актуальные модули. */
+    /** Список функций в меню: категория «Модули» (меню Graphs) показывает актуальные модули. */
     public static void syncMenu() {
         SandboxModule.refreshMenu();
     }

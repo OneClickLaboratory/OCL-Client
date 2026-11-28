@@ -144,7 +144,7 @@ public class MusicModule extends HudModule {
         String pos = posText();
         int w = boxWidth();
         int x = (mc.getWindow().getScaledWidth() - w) / 2, y = 6;
-        Render2D.round(ctx, x, y, w, 26, Theme.HUD_BG);
+        Render2D.round(ctx, x, y, w, 26, Theme.hudBg());
         ctx.fill(x, y, x + 2, y + 26, Theme.ACCENT);
         ctx.drawText(mc.textRenderer, t, x + 8, y + 4, Theme.TEXT, true);
         ctx.drawText(mc.textRenderer, pos, x + 8, y + 15, Theme.TEXT_DIM, true);

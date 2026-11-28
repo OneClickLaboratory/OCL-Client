@@ -115,6 +115,12 @@ public class OCLClient implements ClientModInitializer {
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.captureWorld();
         });
 
+        // Автоконфиг: у каждого сервера свой конфиг
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
+                client.execute(dev.ocl.client.config.AutoConfig::onJoin));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                dev.ocl.client.config.AutoConfig.onLeave());
+
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
             if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();

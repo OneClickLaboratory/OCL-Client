@@ -29,7 +29,7 @@ public class CoordinatesHud extends HudModule {
         String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
         int y = mc.getWindow().getScaledHeight() - 22;
-        Render2D.round(ctx, 6, y, w, 16, Theme.HUD_BG);
+        Render2D.round(ctx, 6, y, w, 16, Theme.hudBg());
         ctx.fill(6, y, 8, y + 16, Theme.ACCENT);
         ctx.drawText(mc.textRenderer, text, 12, y + 4, Theme.TEXT, true);
     }

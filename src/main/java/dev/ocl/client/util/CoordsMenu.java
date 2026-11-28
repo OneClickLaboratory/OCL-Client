@@ -109,7 +109,7 @@ public final class CoordsMenu {
         ctx.getMatrices().push();
         ctx.getMatrices().translate(0f, 0f, 600f);
         Render2D.round(ctx, x - 1, y - 1, W + 2, menuH() + 2, Theme.ACCENT);
-        Render2D.round(ctx, x, y, W, menuH(), Theme.BG | 0xFF000000);
+        Render2D.round(ctx, x, y, W, menuH(), Theme.bg() | 0xFF000000);
         double dist = 0;
         if (mc.player != null) dist = Math.sqrt(mc.player.squaredDistanceTo(bx + 0.5, by + 0.5, bz + 0.5));
         String head = bx + " " + by + " " + bz + "  ·  " + String.format(Locale.ROOT, "%.0f м", dist);

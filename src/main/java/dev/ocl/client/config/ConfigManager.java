@@ -26,7 +26,7 @@ public final class ConfigManager {
     private ConfigManager() {}
 
     // ---------- сериализация ----------
-    private static JsonObject toJson() {
+    static JsonObject toJson() {
         JsonObject root = new JsonObject();
         for (Module m : ModuleManager.all()) {
             JsonObject o = new JsonObject();
@@ -39,7 +39,7 @@ public final class ConfigManager {
         return root;
     }
 
-    private static void fromJson(JsonObject root) {
+    static void fromJson(JsonObject root) {
         for (Module m : ModuleManager.all()) {
             String key = m.name;
             // старое название функции (AdvancedMinecraft → AppleSkin): подтягиваем сохранённые настройки
@@ -54,10 +54,12 @@ public final class ConfigManager {
         }
     }
 
-    private static void write(Path file) {
+    private static void write(Path file) { write(file, toJson()); }
+
+    static void write(Path file, JsonObject json) {
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(toJson()), StandardCharsets.UTF_8);
+            Files.writeString(file, GSON.toJson(json), StandardCharsets.UTF_8);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -77,7 +79,15 @@ public final class ConfigManager {
     }
 
     // ---------- текущая конфигурация ----------
-    public static void save() { write(FILE); }
+    public static void save() {
+        // пока на сервере применён его конфиг, в основном файле лежит обычная конфигурация, а изменения уходят в конфиг сервера
+        if (AutoConfig.active()) {
+            write(FILE, AutoConfig.baseline());
+            AutoConfig.persistProfile();
+        } else {
+            write(FILE);
+        }
+    }
     public static void load() { read(FILE); }
 
     // ---------- профили ----------
@@ -86,7 +96,7 @@ public final class ConfigManager {
         return name.trim().replaceAll("[^\\p{L}\\p{N} _\\-]", "").trim();
     }
 
-    private static Path profile(String name) { return PROFILES.resolve(sanitize(name) + ".json"); }
+    static Path profile(String name) { return PROFILES.resolve(sanitize(name) + ".json"); }
 
     public static List<String> listProfiles() {
         List<String> r = new ArrayList<>();
@@ -108,6 +118,13 @@ public final class ConfigManager {
         write(profile(name));
         return true;
     }
+
+    public static boolean profileExists(String name) {
+        return !sanitize(name).isEmpty() && Files.exists(profile(name));
+    }
+
+    /** Применяет профиль к текущим настройкам, не трогая основной файл (нужно автоконфигу). */
+    static boolean applyProfile(String name) { return read(profile(name)); }
 
     public static boolean loadProfile(String name) {
         boolean ok = read(profile(name));

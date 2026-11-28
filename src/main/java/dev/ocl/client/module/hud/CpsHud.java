@@ -36,7 +36,7 @@ public class CpsHud extends HudModule {
 
         String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
-        Render2D.round(ctx, 6, 46, w, 16, Theme.HUD_BG);
+        Render2D.round(ctx, 6, 46, w, 16, Theme.hudBg());
         ctx.fill(6, 46, 8, 62, Theme.ACCENT);
         ctx.drawText(mc.textRenderer, text, 12, 50, Theme.TEXT, true);
     }

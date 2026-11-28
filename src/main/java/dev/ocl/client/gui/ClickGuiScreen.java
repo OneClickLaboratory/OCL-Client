@@ -249,7 +249,7 @@ public class ClickGuiScreen extends Screen {
         if (!search.isEmpty()) {
             String q = search.toLowerCase(Locale.ROOT);
             List<Module> r = new ArrayList<>();
-            for (Module m : MenuVisibility.modules(ModuleManager.all())) if (m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
+            for (Module m : MenuVisibility.modules(ModuleManager.all())) if (m != dev.ocl.client.script.SandboxModule.INSTANCE && m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
             return r;
         }
         if (cat == null) return MenuVisibility.modules(menu.direct);
@@ -290,10 +290,10 @@ public class ClickGuiScreen extends Screen {
         int mx = overDrop ? -9999 : mouseX, my = overDrop ? -9999 : mouseY;
 
         ctx.fill(0, 0, width, height, 0x80000000);
-        Render2D.round(ctx, x0, y0, W, H, Theme.BG);
+        Render2D.round(ctx, x0, y0, W, H, Theme.bg());
         boolean bg = MenuBackground.draw(ctx, x0, y0, W, H);
         ctx.fill(x0 + 1, y0 + 1, x0 + STRIP, y0 + H - 1, bg ? 0xB00A0A0D : PAGE_BG);
-        ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, bg ? 0x990E0E11 : Theme.SIDEBAR);
+        ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, bg ? 0x990E0E11 : Theme.sidebar());
 
         if (!classicMode) drawTopBar(ctx, mx, my);
         drawStrip(ctx, mx, my);
@@ -306,7 +306,8 @@ public class ClickGuiScreen extends Screen {
             cat.pageInstance().render(new PageContext(ctx, textRenderer, cx, cy, cw, ch), mx, my);
         } else {
             String empty = cat != null && cat.kind == Kind.TREE && tab == null && cat.direct.isEmpty()
-                    ? "Выбери вкладку слева" : "Здесь пока нет функций";
+                    ? ("scripts".equals(cat.id) ? "Модулей пока нет: создай первый в категории «Создание модулей»" : "Выбери вкладку слева")
+                    : "Здесь пока нет функций";
             view.render(ctx, textRenderer, contentModules(), cx, cy, cw, ch, mx, my, empty);
         }
 

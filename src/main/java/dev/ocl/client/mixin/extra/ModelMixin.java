@@ -1,6 +1,7 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.pvp.ShieldStatusHud;
+import dev.ocl.client.module.render.ArmorVisibilityModule;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.render.entity.model.ShieldEntityModel;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,6 +18,6 @@ public class ModelMixin {
             int t = ShieldStatusHud.heldTint();
             if (t != -1) return t;
         }
-        return color;
+        return ArmorVisibilityModule.fade(color);
     }
 }

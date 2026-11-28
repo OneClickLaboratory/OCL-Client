@@ -15,6 +15,7 @@
     "ItemStackMixin",
     "AbstractClientPlayerEntityMixin",
     "EquipmentRendererMixin",
+    "ArmorFeatureRendererMixin",
     "SimpleOptionAccessor",
     "GameRendererNightVisionMixin",
     "ModelMixin",

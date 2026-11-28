@@ -56,7 +56,7 @@ public class HudEditorScreen extends Screen {
         }
 
         int pw = 360, px = (width - pw) / 2, py = height / 2 - 24;
-        Render2D.round(ctx, px, py, pw, 44, Theme.BG);
+        Render2D.round(ctx, px, py, pw, 44, Theme.bg());
         ctx.drawCenteredTextWithShadow(textRenderer, "Редактор HUD", width / 2, py + 6, Theme.TEXT);
         ctx.drawCenteredTextWithShadow(textRenderer, "Тяни блоки мышью  |  ПКМ — вернуть на место  |  Esc — готово",
                 width / 2, py + 18, Theme.TEXT_DIM);

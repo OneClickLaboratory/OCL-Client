@@ -1,6 +1,8 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.render.ArmorDamageModule;
+import dev.ocl.client.module.render.ArmorVisibilityModule;
+import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.equipment.EquipmentRenderer;
 import net.minecraft.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +25,12 @@ public class EquipmentRendererMixin {
     private ItemStack ocl$captureStack(ItemStack stack) {
         ArmorDamageModule.currentWorn = stack;
         return stack;
+    }
+
+    /** Прозрачная броня игрока: слои брони рисуются полупрозрачным слоем (см. ArmorVisibilityModule). */
+    @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, require = 0)
+    private VertexConsumerProvider ocl$fadeProvider(VertexConsumerProvider p) {
+        return ArmorVisibilityModule.wrap(p);
     }
 
     /** Цвет слоя умножается на цвет прочности. Нулевой цвет (слой пропускается) не трогаем. */

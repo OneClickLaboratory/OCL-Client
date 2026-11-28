@@ -369,7 +369,7 @@ public class NodeEditorScreen extends Screen {
         if (codeResult == null) codeResult = graph.generate();
 
         ctx.fill(0, 0, width, height, 0xE00B0B0E);
-        Render2D.round(ctx, 6, 6, width - 12, height - 12, Theme.BG);
+        Render2D.round(ctx, 6, 6, width - 12, height - 12, Theme.bg());
 
         // ---- верхняя полоса ----
         String nameShown = editName ? editBuf + (System.currentTimeMillis() / 500 % 2 == 0 ? "|" : "") : graph.name;
@@ -391,7 +391,7 @@ public class NodeEditorScreen extends Screen {
 
         // ---- палитра ----
         int py = TOP + 6;
-        Render2D.round(ctx, 10, py, PALETTE, height - py - 12, Theme.SIDEBAR);
+        Render2D.round(ctx, 10, py, PALETTE, height - py - 12, Theme.sidebar());
         ctx.enableScissor(10, py, 10 + PALETTE, height - 12);
         int yy = (int) (py + 4 - paletteScroll);
         String lastCat = "";

@@ -181,7 +181,7 @@ public class OptimizationModule extends Module {
         if (!showCounter.get()) return;
         String t = hudText();
         int w = mc.textRenderer.getWidth(t) + 12;
-        Render2D.round(ctx, 6, 46, w, 16, Theme.HUD_BG);
+        Render2D.round(ctx, 6, 46, w, 16, Theme.hudBg());
         ctx.fill(6, 46, 8, 62, Theme.ACCENT);
         ctx.drawText(mc.textRenderer, t, 12, 50, Theme.TEXT, true);
     }

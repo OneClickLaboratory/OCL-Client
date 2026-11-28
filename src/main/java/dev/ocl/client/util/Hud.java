@@ -14,7 +14,7 @@ public final class Hud {
 
     /** Плашка с акцентной полоской слева. */
     public static void panel(DrawContext ctx, int x, int y, int w, int h) {
-        Render2D.round(ctx, x, y, w, h, Theme.HUD_BG);
+        Render2D.round(ctx, x, y, w, h, Theme.hudBg());
         ctx.fill(x, y, x + 2, y + h, Theme.ACCENT);
     }
 

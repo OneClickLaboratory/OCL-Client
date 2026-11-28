@@ -1,6 +1,5 @@
 package dev.ocl.client.gui.menu;
 
-import dev.ocl.client.gui.AssetEditorScreen;
 import dev.ocl.client.gui.menu.MenuModel.Cat;
 import dev.ocl.client.gui.menu.MenuModel.Group;
 import dev.ocl.client.gui.menu.MenuModel.Menu;
@@ -9,6 +8,7 @@ import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
 import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
+import dev.ocl.client.gui.menu.pages.ModuleCreatorPage;
 import dev.ocl.client.gui.menu.pages.SettingsPage;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -43,7 +43,7 @@ public final class MenuLayout {
     private static Menu classic;
     private static Cat scriptsCat;
 
-    /** Категория «Песочница» (меню Graphs); её список функций обновляется при перезагрузке скриптов. */
+    /** Категория «Модули» (меню Graphs); её список функций обновляется при перезагрузке скриптов. */
     public static Cat scriptsCat() { return scriptsCat; }
 
     /** Меню, которое сейчас показывается: обычное или старое (по настройке). */
@@ -97,7 +97,7 @@ public final class MenuLayout {
         defence.sub("Щит и еда").add(m("Щит", placed), m("Счётчик тотемов", placed), m("AppleAlert", placed));
         defence.sub("Команды").add(m("PvpSafe", placed));
         Tab booms = combat.tab("Взрывы и жемчуг");
-        booms.add(m("Pearl Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed), m("Trap Alert", placed));
+        booms.add(m("Pearl Helper", placed), m("Potion Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed), m("Trap Alert", placed));
         Tab stats = combat.tab("Статистика");
         stats.sub("Бои").add(m("Combat Analytics", placed), m("Death Recap", placed), m("QuickReport", placed));
         stats.sub("Удары").add(m("Комбо / Reach", placed), m("Кулдауны", placed));
@@ -115,7 +115,7 @@ public final class MenuLayout {
         picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed), m("Optimization", placed));
         Tab hands = visual.tab("Прицел и руки");
         hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed));
-        visual.tab("Ресурспаки").add(m("Asset Editor", placed));
+        visual.tab("Броня").add(m("Броня игроков", placed));
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
@@ -151,8 +151,9 @@ public final class MenuLayout {
         info.sub("Позиция").add(m("Координаты", placed), m("Скорость", placed));
         Tab gear = hud.tab("Экипировка");
         gear.add(m("Броня", placed), m("Эффекты", placed), m("Счётчик предметов", placed));
-        hud.tab("Оформление").add(m("Watermark", placed), m("Звуки меню", placed));
+        hud.tab("Оформление").add(m("Watermark", placed), m("Звуки меню", placed), m("Прозрачность интерфейса", placed));
 
+        Module assetEditor = m("Asset Editor", placed);
         List<Module> scriptMods = take(Category.SCRIPTS, placed);
 
         // всё, что не поставили вручную
@@ -165,9 +166,6 @@ public final class MenuLayout {
 
         // 2a. Косметика: плащи и банданы
         main.cat("cosmetics", "Косметика", "cosmetics").page(CosmeticsPage::new);
-
-        // 3. Asset Editor — просто открывает свой экран
-        main.cat("assets", "Asset Editor", "assets").action(AssetEditorScreen::new);
 
         // 4. Конфиги
         main.cat("configs", "Конфиги", "cloud").page(ConfigsPage::new);
@@ -182,10 +180,16 @@ public final class MenuLayout {
 
         // ---------------- Меню «Graphs»: песочница и модули, созданные пользователем ----------------
         Menu graphs = new Menu("graphs", "Graphs");
-        scriptsCat = graphs.cat("scripts", "Песочница", "script");
+        scriptsCat = graphs.cat("scripts", "Модули", "home");
         scriptsCat.add(scriptMods.toArray(new Module[0]));
         dev.ocl.client.script.SandboxModule.refreshMenu();
+        graphs.cat("creator", "Создание модулей", "script").page(ModuleCreatorPage::new);
         all.add(graphs);
+
+        // ---------------- Меню «Assets»: Asset Editor ----------------
+        Menu assets = new Menu("assets", "Assets");
+        assets.cat("assets", "Asset Editor", "assets").add(assetEditor);
+        all.add(assets);
 
         return all;
     }

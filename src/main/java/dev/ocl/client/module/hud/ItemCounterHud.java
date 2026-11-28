@@ -75,7 +75,7 @@ public class ItemCounterHud extends HudModule {
         int h = mc.getWindow().getScaledHeight();
         int x = mc.getWindow().getScaledWidth() - total - 6;
         int y = h - 26;
-        Render2D.round(ctx, x, y, total, 22, Theme.HUD_BG);
+        Render2D.round(ctx, x, y, total, 22, Theme.hudBg());
         int cx = x + 6;
         for (int i = 0; i < items.size(); i++) {
             ctx.drawItem(new ItemStack(items.get(i)), cx, y + 3);

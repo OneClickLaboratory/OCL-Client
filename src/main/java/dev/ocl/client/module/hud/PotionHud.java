@@ -41,7 +41,7 @@ public class PotionHud extends HudModule {
             else time = String.format("%d:%02d", sec / 60, sec % 60);
             String text = name + " " + (e.getAmplifier() + 1) + "  " + time;
             int w = mc.textRenderer.getWidth(text) + 12;
-            Render2D.round(ctx, 6, y, w, 16, Theme.HUD_BG);
+            Render2D.round(ctx, 6, y, w, 16, Theme.hudBg());
             ctx.fill(6, y, 8, y + 16, !e.isInfinite() && sec < 10 ? 0xFFFF5555 : Theme.ACCENT);
             ctx.drawText(mc.textRenderer, text, 12, y + 4, Theme.TEXT, true);
             y += 18;

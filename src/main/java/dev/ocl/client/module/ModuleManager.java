@@ -1,6 +1,9 @@
 package dev.ocl.client.module;
 
 import dev.ocl.client.module.hud.ArmorHud;
+import dev.ocl.client.module.pvp.PotionHelperModule;
+import dev.ocl.client.module.hud.InterfaceOpacityModule;
+import dev.ocl.client.module.render.ArmorVisibilityModule;
 import dev.ocl.client.module.hud.CoordinatesHud;
 import dev.ocl.client.module.hud.CpsHud;
 import dev.ocl.client.module.hud.FpsPingHud;
@@ -151,6 +154,9 @@ public final class ModuleManager {
         register(new MotionBlurModule());
         register(new CustomFovModule());
         register(new ArmorDamageModule());
+        register(new ArmorVisibilityModule());
+        register(new PotionHelperModule());
+        register(new InterfaceOpacityModule());
         register(new ShieldStatusHud());
         register(new TntTimerModule());
         register(new AppleAlertModule());

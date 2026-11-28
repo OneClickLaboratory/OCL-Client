@@ -41,7 +41,7 @@ public class HandEditorScreen extends Screen {
 
         // панель сверху
         int pw = 320, px = (width - pw) / 2;
-        Render2D.round(ctx, px, 8, pw, 44, Theme.BG);
+        Render2D.round(ctx, px, 8, pw, 44, Theme.bg());
         ctx.drawCenteredTextWithShadow(textRenderer, "Редактор рук", width / 2, 13, Theme.TEXT);
         ctx.drawCenteredTextWithShadow(textRenderer, "ЛКМ + тянуть — переместить   |   колесо — размер   |   ПКМ — сброс руки",
                 width / 2, 25, Theme.TEXT_DIM);

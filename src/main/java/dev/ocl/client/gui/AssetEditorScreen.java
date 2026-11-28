@@ -475,7 +475,7 @@ public class AssetEditorScreen extends Screen {
         px = (width - pw) / 2;
         py = (height - ph) / 2;
         int insp = pw < 500 ? 132 : 150;
-        Render2D.round(ctx, px, py, pw, ph, Theme.BG);
+        Render2D.round(ctx, px, py, pw, ph, Theme.bg());
 
         drawTop(ctx, snap, mx, my, delta);
         drawSidebar(ctx, snap, mx, my);
@@ -530,7 +530,7 @@ public class AssetEditorScreen extends Screen {
     private void drawSidebar(DrawContext ctx, AssetLib.Snapshot snap, int mx, int my) {
         int x0 = px + 1, y0 = py + TOP + 1, x1 = px + SIDE, y1 = py + ph - BOT;
         sideRect = new int[]{x0, y0, x1, y1};
-        ctx.fill(x0, y0, x1, y1, Theme.SIDEBAR);
+        ctx.fill(x0, y0, x1, y1, Theme.sidebar());
         ctx.fill(x1, y0, x1 + 1, y1, LINE);
 
         int total = 0, nonEmpty = 0;
@@ -752,7 +752,7 @@ public class AssetEditorScreen extends Screen {
     private void drawRight(DrawContext ctx, AssetLib.Snapshot snap, int mx, int my, int insp) {
         int x0 = px + pw - insp, x1 = px + pw - 1;
         int y0 = py + TOP + 1, y1 = py + ph - BOT;
-        ctx.fill(x0, y0, x1, y1, Theme.SIDEBAR);
+        ctx.fill(x0, y0, x1, y1, Theme.sidebar());
         ctx.fill(x0 - 1, y0, x0, y1, LINE);
 
         int tabY = y0 + 3;
@@ -938,7 +938,7 @@ public class AssetEditorScreen extends Screen {
     private void drawSaveModal(DrawContext ctx, int mx, int my, float delta) {
         int w = 270, h = 112;
         int x = (width - w) / 2, y = (height - h) / 2;
-        Render2D.round(ctx, x, y, w, h, Theme.BG);
+        Render2D.round(ctx, x, y, w, h, Theme.bg());
         ctx.drawText(textRenderer, "Сохранить как пак", x + 12, y + 10, Theme.TEXT, true);
         ctx.drawText(textRenderer, "Название файла (создастся в resourcepacks)", x + 12, y + 24, Theme.TEXT_DIM, false);
         drawNameField(ctx, x + 12, y + 36, w - 24, mx, my, delta, "OCL Mix");
@@ -964,7 +964,7 @@ public class AssetEditorScreen extends Screen {
         int rowH = 16, visible = 6;
         int h = 66 + visible * rowH + 30;
         int x = (width - w) / 2, y = (height - h) / 2;
-        Render2D.round(ctx, x, y, w, h, Theme.BG);
+        Render2D.round(ctx, x, y, w, h, Theme.bg());
         ctx.drawText(textRenderer, "Пресеты", x + 12, y + 10, Theme.TEXT, true);
         ctx.drawText(textRenderer, "Сохранённые наборы выбранных стилей", x + 80, y + 10, Theme.TEXT_DIM, false);
 
@@ -1018,7 +1018,7 @@ public class AssetEditorScreen extends Screen {
         hits.clear();
         hit(0, 0, width, height, () -> modal = Modal.NONE);
         hit(x, y, w, h, () -> {});
-        Render2D.round(ctx, x, y, w, h, Theme.BG);
+        Render2D.round(ctx, x, y, w, h, Theme.bg());
 
         Source cur = effectiveSource(snap, c, rel);
         boolean own = SELECTION.containsKey(IP + rel);
@@ -1068,7 +1068,7 @@ public class AssetEditorScreen extends Screen {
         int size = Math.min(180, Math.min(height - 90, width - 60));
         int w = size + 24, h = size + 52;
         int x = (width - w) / 2, y = (height - h) / 2;
-        Render2D.round(ctx, x, y, w, h, Theme.BG);
+        Render2D.round(ctx, x, y, w, h, Theme.bg());
         box(ctx, x + 12, y + 12, size, size, TILE_BG, LINE);
         drawPreview(ctx, c, s, x + 14, y + 14, size - 4);
         ctx.drawText(textRenderer, fit(s.name, w - 24), x + 12, y + size + 18, Theme.TEXT, false);

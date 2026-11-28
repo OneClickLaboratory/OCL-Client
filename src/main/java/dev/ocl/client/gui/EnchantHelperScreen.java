@@ -113,7 +113,7 @@ public class EnchantHelperScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
-        Render2D.round(ctx, px, py, pw, ph, Theme.BG);
+        Render2D.round(ctx, px, py, pw, ph, Theme.bg());
         ctx.drawText(textRenderer, getTitle(), px + 8, py + 8, Theme.TEXT, true);
         String how = mod().isDirect() ? "режим: напрямую (креатив)" : "режим: команда /enchant";
         ctx.drawText(textRenderer, how, px + pw - 8 - textRenderer.getWidth(how), py + 8, Theme.TEXT_DIM, false);
