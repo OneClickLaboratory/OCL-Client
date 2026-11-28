@@ -9,6 +9,8 @@ import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.misc.AssetEditorModule;
 import dev.ocl.client.module.misc.AutoSortModule;
+import dev.ocl.client.module.misc.CreativeHelperModule;
+import dev.ocl.client.module.misc.EnchantHelperModule;
 import dev.ocl.client.module.misc.DiscordRpcModule;
 import dev.ocl.client.module.player.DropGuardModule;
 import dev.ocl.client.module.player.JunkDropModule;
@@ -160,6 +162,8 @@ public final class ModuleManager {
         register(new DropGuardModule());
         register(new JunkDropModule());
         register(new AutoSortModule());
+        register(new EnchantHelperModule());
+        register(new CreativeHelperModule());
         register(new DiscordRpcModule());
     }
 

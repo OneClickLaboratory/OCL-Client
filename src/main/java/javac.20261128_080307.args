@@ -1,0 +1,7 @@
+-proc:none
+-d
+/tmp/out
+dev/ocl/client/util/KeyConflicts.java
+dev/ocl/client/gui/menu/ModuleListView.java
+dev/ocl/client/gui/BindScreen.java
+dev/ocl/client/cosmetics/BandanaFeatureRenderer.java

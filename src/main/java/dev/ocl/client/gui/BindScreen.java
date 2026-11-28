@@ -1,6 +1,7 @@
 package dev.ocl.client.gui;
 
 import dev.ocl.client.util.BindManager;
+import dev.ocl.client.util.KeyConflicts;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -21,6 +22,7 @@ public class BindScreen extends Screen {
     private final Screen parent;
     private int page;
     private BindManager.Bind listening;
+    private String warning;
     private final Map<BindManager.Bind, ButtonWidget> keyButtons = new LinkedHashMap<>();
 
     public BindScreen(Screen parent) {
@@ -144,6 +146,9 @@ public class BindScreen extends Screen {
             else if (b.isItem()) ctx.drawText(textRenderer, "?", L[0] + 7, y + 5, 0xFFFF5555, false);
             else ctx.drawText(textRenderer, "/", L[0] + 7, y + 5, Theme.TEXT_DIM, false);
         }
+        if (warning != null) {
+            ctx.drawText(textRenderer, textRenderer.trimToWidth(warning, L[10]), L[0], Math.min(58 + PER * 24 + 32, height - 12), 0xFFFFB347, false);
+        }
         int pages = Math.max(1, (list.size() + PER - 1) / PER);
         ctx.drawText(textRenderer, (page + 1) + " / " + pages, L[0] + 156, 58 + PER * 24 + 12, Theme.TEXT_DIM, false);
     }
@@ -153,6 +158,7 @@ public class BindScreen extends Screen {
         if (listening != null) {
             if (keyCode != GLFW.GLFW_KEY_ESCAPE) {
                 listening.key = keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+                warning = KeyConflicts.warning(listening.key, listening);
             }
             listening = null;
             return true;
@@ -165,6 +171,7 @@ public class BindScreen extends Screen {
         if (listening != null) {
             if (button >= 2) {
                 listening.key = BindManager.MOUSE_BASE + button;
+                warning = KeyConflicts.warning(listening.key, listening);
                 listening = null;
                 return true;
             }

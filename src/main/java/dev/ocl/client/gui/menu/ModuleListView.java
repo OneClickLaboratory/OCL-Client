@@ -10,6 +10,7 @@ import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.setting.Setting;
+import dev.ocl.client.util.KeyConflicts;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -41,6 +42,8 @@ public final class ModuleListView {
     private int pickMode; // 0 нет, 1 квадрат, 2 полоса оттенков
     private int pickX, pickY, pickW, pickH;
     private KeybindSetting listeningBind;
+    private String bindNote;
+    private long bindNoteUntil;
     private double scroll;
     private int dragX, dragW;
     private int rx, ry, rw, rh;
@@ -56,11 +59,28 @@ public final class ModuleListView {
     public boolean inDetail() { return detail != null; }
 
     public void closeDetail() {
+        bindNote = null;
         detail = null;
         openColor = null;
         pickMode = 0;
         scroll = 0;
         stopListening();
+    }
+
+    /** После назначения клавиши показывает, чем она уже занята (клавиша всё равно назначается). */
+    private void noteConflict(KeybindSetting kb) {
+        bindNote = KeyConflicts.warning(kb.get(), kb);
+        bindNoteUntil = System.currentTimeMillis() + 6000;
+    }
+
+    private void drawBindNote(DrawContext ctx, TextRenderer tr, int cx, int cy, int cw, int ch) {
+        if (bindNote == null) return;
+        if (System.currentTimeMillis() > bindNoteUntil) { bindNote = null; return; }
+        int h = 14;
+        int y = cy + ch - h;
+        ctx.fill(cx, y, cx + cw, y + h, 0xE0201A10);
+        ctx.fill(cx, y, cx + 2, y + h, 0xFFFFB347);
+        ctx.drawText(tr, tr.trimToWidth(bindNote, cw - 12), cx + 7, y + 3, 0xFFFFB347, false);
     }
 
     public void stopListening() {
@@ -143,6 +163,7 @@ public final class ModuleListView {
             y += rh + 2;
         }
         ctx.disableScissor();
+        drawBindNote(ctx, tr, cx, cy, cw, ch);
     }
 
     private void drawToggle(DrawContext ctx, int x, int y, boolean on) {
@@ -253,6 +274,7 @@ public final class ModuleListView {
         if (listeningBind != null) {
             if (button >= 2) {
                 listeningBind.set(KeybindSetting.MOUSE_BASE + button);
+                noteConflict(listeningBind);
                 stopListening();
                 return true;
             }
@@ -346,6 +368,7 @@ public final class ModuleListView {
         if (listeningBind == null) return false;
         if (keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) listeningBind.set(KeybindSetting.NONE);
         else if (keyCode != GLFW.GLFW_KEY_ESCAPE) listeningBind.set(keyCode);
+        noteConflict(listeningBind);
         stopListening();
         return true;
     }

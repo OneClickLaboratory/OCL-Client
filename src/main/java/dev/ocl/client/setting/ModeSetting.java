@@ -17,6 +17,11 @@ public class ModeSetting extends Setting {
     public boolean is(String mode) { return get().equals(mode); }
     public void cycle() { index = (index + 1) % modes.length; }
 
+    /** Выбирает вариант по названию (если такой есть). */
+    public void set(String mode) {
+        for (int i = 0; i < modes.length; i++) if (modes[i].equals(mode)) index = i;
+    }
+
     /** Меняет список вариантов (например, список файлов); выбранное значение сохраняется, если оно ещё есть. */
     public void setModes(String... newModes) {
         String cur = get();

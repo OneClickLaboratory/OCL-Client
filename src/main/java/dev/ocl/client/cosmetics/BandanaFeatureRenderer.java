@@ -17,8 +17,8 @@ import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 
 /**
- * Бандана: повязка вокруг головы на уровне лба, узел сзади и два хвостика.
- * Модель маленькая и простая: коробка вокруг головы (с зазором над слоем шапки) + узел + хвосты.
+ * Бандана: повязка вокруг головы на уровне лба и небольшой узел сзади (без хвостиков).
+ * Модель маленькая и простая: коробка вокруг головы (с зазором над слоем шапки) + узел.
  */
 public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderState, PlayerEntityModel> {
     private final ModelPart model;
@@ -30,10 +30,6 @@ public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderSt
         // голова: x −4..4, y −8..0, z −4..4 (перед — минус z). Лента на высоте лба.
         root.addChild("band", ModelPartBuilder.create().uv(0, 0).cuboid(-4f, -7f, -4f, 8f, 2f, 8f, new Dilation(0.6f)), ModelTransform.NONE);
         root.addChild("knot", ModelPartBuilder.create().uv(0, 12).cuboid(-1.5f, -7f, 4.7f, 3f, 3f, 2f), ModelTransform.NONE);
-        root.addChild("tail_l", ModelPartBuilder.create().uv(12, 12).cuboid(-2f, 0f, 0f, 2f, 5f, 1f),
-                ModelTransform.of(0f, -4.2f, 5.6f, 0.25f, 0f, 0.18f));
-        root.addChild("tail_r", ModelPartBuilder.create().uv(12, 12).cuboid(0f, 0f, 0f, 2f, 5f, 1f),
-                ModelTransform.of(0f, -4.2f, 5.6f, 0.25f, 0f, -0.18f));
         this.model = TexturedModelData.of(data, 32, 32).createModel();
     }
 
