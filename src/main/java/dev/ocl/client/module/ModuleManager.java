@@ -181,6 +181,9 @@ public final class ModuleManager {
 
     public static void register(Module m) { MODULES.add(m); }
 
+    public static void unregister(Module m) { MODULES.remove(m); }
+
+
     /** Модуль по классу или null. */
     public static <T extends Module> T get(Class<T> type) {
         for (Module m : MODULES) if (type.isInstance(m)) return type.cast(m);

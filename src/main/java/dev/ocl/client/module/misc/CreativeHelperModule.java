@@ -3,13 +3,17 @@ package dev.ocl.client.module.misc;
 import dev.ocl.client.gui.InvTilesScreen;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
+import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.util.InvTemplates;
 import dev.ocl.client.util.Toasts;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -21,11 +25,18 @@ public class CreativeHelperModule extends Module {
     public static CreativeHelperModule INSTANCE;
 
     public final KeybindSetting key = add(new KeybindSetting("Клавиша: меню инвентарей", GLFW.GLFW_KEY_U));
+    // ---- полёт в творческом режиме ----
+    private final BoolSetting noDoubleJump = add(new BoolSetting("Полёт: не включать и не выключать двойным прыжком", false));
+    private final KeybindSetting flyKey = add(new KeybindSetting("Полёт: клавиша включить / выключить", KeybindSetting.NONE));
+    private final KeybindSetting downKey = add(new KeybindSetting("Полёт: клавиша «вниз» (приседание в полёте)", KeybindSetting.NONE));
+
     private boolean prevDown;
+    private Boolean expectedFlying;
+    private boolean sneakByUs, sneakWasDown;
     private static long lastClosed;
 
     public CreativeHelperModule() {
-        super("Creative helper", "Сохранённые инвентари для стройки (вместе с бронёй, второй рукой и слотом в руке): заменить или добавить к текущему", Category.UTIL);
+        super("Creative helper", "Сохранённые инвентари для стройки (вместе с бронёй, второй рукой и слотом в руке) и настройки полёта: свои клавиши полёта и «вниз», без двойного прыжка", Category.UTIL);
         INSTANCE = this;
         setEnabled(true);
         add(new ButtonSetting("Открыть меню инвентарей", this::openMenu));
@@ -43,8 +54,69 @@ public class CreativeHelperModule extends Module {
     }
 
     @Override
+    public void onDisable() { releaseSneak(); expectedFlying = null; }
+
+    /** В начале тика: клавиша полёта и клавиша «вниз». */
+    @Override
+    public void onPreTick() {
+        if (mc.player == null) { expectedFlying = null; return; }
+        var ab = mc.player.getAbilities();
+        long w = mc.getWindow().getHandle();
+        boolean free = mc.currentScreen == null;
+
+        if (flyKey.consumePress(w, free) && ab.allowFlying) {
+            boolean on = !ab.flying;
+            ab.flying = on;
+            if (on && mc.player.isOnGround()) { // с земли ванильный полёт тут же сбрасывается — подбрасываем вверх
+                Vec3d v = mc.player.getVelocity();
+                mc.player.setVelocity(v.x, 0.3, v.z);
+            }
+            mc.player.sendAbilitiesUpdate();
+        }
+        // что должно остаться к концу тика, если ванильный двойной прыжок попытается переключить полёт
+        expectedFlying = noDoubleJump.get() && ab.allowFlying ? Boolean.valueOf(ab.flying) : null;
+
+        boolean want = ab.allowFlying && ab.flying && free && downKey.isDown(w);
+        if (want && !sneakByUs) {
+            sneakByUs = true;
+            sneakWasDown = mc.options.sneakKey.isPressed();
+            if (!sneakWasDown) mc.options.sneakKey.setPressed(true); // в режиме «переключать» это включает приседание
+        } else if (!want && sneakByUs) {
+            releaseSneak();
+        }
+    }
+
+    private void releaseSneak() {
+        if (!sneakByUs) return;
+        sneakByUs = false;
+        if (sneakWasDown || mc.options == null) return;
+        KeyBinding sneak = mc.options.sneakKey;
+        if (mc.options.getSneakToggled().getValue()) sneak.setPressed(true); // второе нажатие выключает приседание
+        else sneak.setPressed(physicallyDown(sneak));
+    }
+
+    private boolean physicallyDown(KeyBinding kb) {
+        try {
+            InputUtil.Key k = InputUtil.fromTranslationKey(kb.getBoundKeyTranslationKey());
+            long w = mc.getWindow().getHandle();
+            if (k.getCategory() == InputUtil.Type.MOUSE) return GLFW.glfwGetMouseButton(w, k.getCode()) == GLFW.GLFW_PRESS;
+            if (k.getCategory() == InputUtil.Type.KEYSYM) return GLFW.glfwGetKey(w, k.getCode()) == GLFW.GLFW_PRESS;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    @Override
     public void onTick() {
         if (mc.player == null) return;
+        // двойной прыжок отключён: возвращаем состояние полёта, которое было в начале тика (приземление не трогаем)
+        if (expectedFlying != null) {
+            var ab = mc.player.getAbilities();
+            if (ab.flying != expectedFlying && !(expectedFlying && mc.player.isOnGround())) {
+                ab.flying = expectedFlying;
+                mc.player.sendAbilitiesUpdate();
+            }
+            expectedFlying = null;
+        }
         boolean down = key.isDown(mc.getWindow().getHandle());
         boolean free = mc.currentScreen == null;
         if (down && !prevDown && free) openMenu();

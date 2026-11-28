@@ -56,7 +56,7 @@ public final class MenuVisibility {
     public static int hiddenCount() { return st().hidden.size(); }
 
     /** Категории, которые нельзя вырезать, чтобы не остаться без доступа к редактору и настройкам. */
-    public static boolean locked(Cat c) { return c.id.equals("layout") || c.id.equals("settings"); }
+    public static boolean locked(Cat c) { return c.id.equals("layout") || c.id.equals("settings") || c.id.equals("scripts"); }
 
     // ---- видимость с учётом содержимого ----
     public static List<Module> modules(List<Module> list) {

@@ -41,6 +41,10 @@ public final class MenuLayout {
     }
 
     private static Menu classic;
+    private static Cat scriptsCat;
+
+    /** Категория «Песочница» (меню Graphs); её список функций обновляется при перезагрузке скриптов. */
+    public static Cat scriptsCat() { return scriptsCat; }
 
     /** Меню, которое сейчас показывается: обычное или старое (по настройке). */
     public static List<Menu> available() {
@@ -59,7 +63,7 @@ public final class MenuLayout {
             List<Module> list = ModuleManager.byCategory(c);
             if (!list.isEmpty()) g.tab(c.title).addAll(list);
         }
-        for (Cat c : menus().get(0).cats) if (!c.id.equals("home")) m.cats.add(c);
+        for (Menu src : menus()) for (Cat c : src.cats) if (!c.id.equals("home")) m.cats.add(c);
         return m;
     }
 
@@ -149,6 +153,8 @@ public final class MenuLayout {
         gear.add(m("Броня", placed), m("Эффекты", placed), m("Счётчик предметов", placed));
         hud.tab("Оформление").add(m("Watermark", placed), m("Звуки меню", placed));
 
+        List<Module> scriptMods = take(Category.SCRIPTS, placed);
+
         // всё, что не поставили вручную
         List<Module> rest = new ArrayList<>();
         for (Module m : ModuleManager.all()) if (placed.add(m)) rest.add(m);
@@ -173,6 +179,14 @@ public final class MenuLayout {
         main.cat("settings", "Настройки", "settings").page(SettingsPage::new);
 
         all.add(main);
+
+        // ---------------- Меню «Graphs»: песочница и модули, созданные пользователем ----------------
+        Menu graphs = new Menu("graphs", "Graphs");
+        scriptsCat = graphs.cat("scripts", "Песочница", "script");
+        scriptsCat.add(scriptMods.toArray(new Module[0]));
+        dev.ocl.client.script.SandboxModule.refreshMenu();
+        all.add(graphs);
+
         return all;
     }
 }

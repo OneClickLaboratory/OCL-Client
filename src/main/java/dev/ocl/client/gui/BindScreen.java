@@ -120,6 +120,11 @@ public class BindScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        // фон рисуется в render(); ванильный блюр меню размывал уже нарисованный интерфейс
+    }
+
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         for (Map.Entry<BindManager.Bind, ButtonWidget> e : keyButtons.entrySet()) {
             e.getValue().setMessage(Text.literal(listening == e.getKey() ? "..." : BindManager.keyName(e.getKey().key)));

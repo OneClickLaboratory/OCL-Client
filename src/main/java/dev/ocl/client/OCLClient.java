@@ -50,6 +50,7 @@ public class OCLClient implements ClientModInitializer {
         PackFolderHook.init();
         ModuleManager.init();
         WaypointManager.load();
+        dev.ocl.client.script.ScriptManager.init();
         ConfigManager.load();
 
         openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -121,6 +122,7 @@ public class OCLClient implements ClientModInitializer {
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.shutdown();
             DiscordRpcModule rpc = dev.ocl.client.module.ModuleManager.get(DiscordRpcModule.class);
             if (rpc != null) rpc.shutdown();
+            dev.ocl.client.script.ScriptManager.shutdown();
             ConfigManager.save();
         });
     }

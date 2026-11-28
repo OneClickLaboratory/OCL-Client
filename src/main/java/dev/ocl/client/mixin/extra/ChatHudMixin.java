@@ -29,6 +29,7 @@ public abstract class ChatHudMixin {
         if (ocl$busy) return;
         try {
             MacrosModule.onIncoming(text.getString());
+            dev.ocl.client.script.ScriptManager.onChat(text.getString());
             ChatToolsModule m = ChatToolsModule.INSTANCE;
             if (m == null || !m.isEnabled()) return;
             Text t = m.filter(text);

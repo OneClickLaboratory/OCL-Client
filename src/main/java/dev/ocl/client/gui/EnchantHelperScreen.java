@@ -106,6 +106,11 @@ public class EnchantHelperScreen extends Screen {
     // --------------------------------------------------------------- отрисовка
 
     @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        // фон рисуется в render(); ванильный блюр меню размывал уже нарисованный интерфейс
+    }
+
+    @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
         Render2D.round(ctx, px, py, pw, ph, Theme.BG);

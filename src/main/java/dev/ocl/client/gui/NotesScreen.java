@@ -90,6 +90,11 @@ public class NotesScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        // фон рисуется в render(); ванильный блюр меню размывал уже нарисованный интерфейс
+    }
+
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int w = Math.min(width - 20, 560);

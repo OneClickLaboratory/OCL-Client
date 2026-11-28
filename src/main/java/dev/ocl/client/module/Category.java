@@ -8,6 +8,7 @@ public enum Category {
     REDSTONE("Редстоун"),
     UTIL("Утилиты"),
     HUD("HUD"),
+    SCRIPTS("Скрипты"),
     CONFIGS("Конфиги");
 
     public final String title;
