@@ -25,7 +25,7 @@ public class CreativeHelperModule extends Module {
     private static long lastClosed;
 
     public CreativeHelperModule() {
-        super("Creative helper", "Сохранённые инвентари для стройки: заменить или добавить к текущему в те же слоты", Category.UTIL);
+        super("Creative helper", "Сохранённые инвентари для стройки (вместе с бронёй, второй рукой и слотом в руке): заменить или добавить к текущему", Category.UTIL);
         INSTANCE = this;
         setEnabled(true);
         add(new ButtonSetting("Открыть меню инвентарей", this::openMenu));
@@ -67,14 +67,22 @@ public class CreativeHelperModule extends Module {
     private static void setSlot(int invIndex, ItemStack stack) {
         MinecraftClient mc = MinecraftClient.getInstance();
         mc.player.getInventory().setStack(invIndex, stack);
-        int containerSlot = invIndex < 9 ? 36 + invIndex : invIndex;
-        mc.interactionManager.clickCreativeStack(stack, containerSlot);
+        mc.interactionManager.clickCreativeStack(stack, containerSlot(invIndex));
+    }
+
+    /** Индекс PlayerInventory → слот экрана игрока: хотбар 36–44, броня 5–8 (шлем…ботинки), вторая рука 45. */
+    private static int containerSlot(int invIndex) {
+        if (invIndex < 9) return 36 + invIndex;
+        if (invIndex < 36) return invIndex;
+        if (invIndex < 40) return 44 - invIndex; // 36 ботинки → 8, 37 поножи → 7, 38 нагрудник → 6, 39 шлем → 5
+        return 45;
     }
 
     /** Полностью заменяет инвентарь (36 слотов) сохранённым: пустые слоты шаблона очищают слоты игрока. */
     public static boolean replaceInventory(InvTemplates.Tpl t) {
         if (!requireCreative()) return false;
-        for (int i = 0; i < InvTemplates.SIZE; i++) setSlot(i, t.get(i).copy());
+        for (int i = 0; i < InvTemplates.END; i++) setSlot(i, t.get(i).copy()); // 36–40: броня и вторая рука
+        if (t.selected >= 0 && t.selected < 9) MinecraftClient.getInstance().player.getInventory().selectedSlot = t.selected;
         Toasts.push("Инвентарь заменён: " + t.name);
         return true;
     }
@@ -105,6 +113,12 @@ public class CreativeHelperModule extends Module {
             } else {
                 leftover.add(want);
             }
+        }
+
+        // броня и вторая рука: надеваем только в свободные слоты, чужую экипировку не снимаем
+        for (int i = InvTemplates.SIZE; i < InvTemplates.END; i++) {
+            ItemStack want = t.get(i).copy();
+            if (!want.isEmpty() && inv.getStack(i).isEmpty()) setSlot(i, want);
         }
 
         int lost = 0;

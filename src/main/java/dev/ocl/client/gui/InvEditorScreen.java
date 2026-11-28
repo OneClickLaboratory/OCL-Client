@@ -43,7 +43,7 @@ public class InvEditorScreen extends Screen {
         nameField.setChangedListener(s -> tpl.name = s);
         addDrawableChild(nameField);
 
-        int by = gy + InvPreview.height(CELL) + 10;
+        int by = gy + InvPreview.height(CELL) + 10 + CELL + 6 + 12;
         int bw = (w - 8) / 3;
         addDrawableChild(ButtonWidget.builder(Text.literal("Скопировать с моего инвентаря"), b -> {
             if (client == null || client.player == null) return;
@@ -62,18 +62,25 @@ public class InvEditorScreen extends Screen {
         int w = InvPreview.width(CELL);
         ctx.drawText(textRenderer, getTitle(), gx, 14, Theme.TEXT, true);
         ctx.drawText(textRenderer, hint, gx, 58, Theme.TEXT_DIM, false);
-        ctx.fill(gx - 4, gy - 4, gx + w + 3, gy + InvPreview.height(CELL) + 3, 0xFF14141A);
+        ctx.fill(gx - 4, gy - 4, gx + w + 3, InvPreview.extraY(gy, CELL) + CELL + 3, 0xFF14141A);
 
-        int hover = InvPreview.hit(gx, gy, CELL, mx, my);
+        int hover = slotAt(mx, my);
         InvPreview.draw(ctx, textRenderer, tpl, gx, gy, CELL, true, hover);
+        InvPreview.drawExtras(ctx, textRenderer, tpl, gx, gy, CELL, hover);
+        InvPreview.outlineSelected(ctx, gx, gy, CELL, tpl.selected);
+        ctx.drawText(textRenderer, "СКМ по хотбару — что в основной руке (рамка)", gx, InvPreview.extraY(gy, CELL) + CELL + 6, Theme.TEXT_DIM, false);
         if (hover >= 0 && !tpl.get(hover).isEmpty()) ctx.drawItemTooltip(textRenderer, tpl.get(hover), mx, my);
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
-        int idx = InvPreview.hit(gx, gy, CELL, mx, my);
+        int idx = slotAt(mx, my);
         if (idx < 0) return false;
+        if (button == 2) {
+            if (idx < 9) tpl.selected = tpl.selected == idx ? -1 : idx;
+            return true;
+        }
         if (button == 0) {
             ItemStack old = tpl.get(idx);
             int keepCount = old.isEmpty() ? 1 : old.getCount();
@@ -92,7 +99,7 @@ public class InvEditorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
-        int idx = InvPreview.hit(gx, gy, CELL, mx, my);
+        int idx = slotAt(mx, my);
         if (idx < 0) return super.mouseScrolled(mx, my, horizontal, vertical);
         ItemStack s = tpl.get(idx);
         if (s.isEmpty()) return true;
@@ -100,6 +107,12 @@ public class InvEditorScreen extends Screen {
         n.setCount(Math.max(1, Math.min(n.getMaxCount(), n.getCount() + (vertical > 0 ? 1 : -1))));
         tpl.set(idx, n);
         return true;
+    }
+
+    /** Слот под курсором: 0–35 — инвентарь, 36–40 — броня и вторая рука, -1 — ничего. */
+    private int slotAt(double mx, double my) {
+        int i = InvPreview.hit(gx, gy, CELL, mx, my);
+        return i >= 0 ? i : InvPreview.extraHit(gx, gy, CELL, mx, my);
     }
 
     @Override
