@@ -8,6 +8,7 @@ import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
 import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
+import dev.ocl.client.gui.menu.pages.MakerPages;
 import dev.ocl.client.gui.menu.pages.ModuleCreatorPage;
 import dev.ocl.client.gui.menu.pages.SettingsPage;
 import dev.ocl.client.module.Category;
@@ -190,6 +191,13 @@ public final class MenuLayout {
         Menu assets = new Menu("assets", "Assets");
         assets.cat("assets", "Asset Editor", "assets").add(assetEditor);
         all.add(assets);
+
+        // ---------------- Меню «Maker»: редакторы скинов, прицелов и ресурспаков ----------------
+        Menu maker = new Menu("maker", "Maker");
+        maker.cat("skins", "Скины", "cosmetics").page(MakerPages.Skins::new);
+        maker.cat("crosshairs", "Прицелы", "gamepad").page(MakerPages.Crosshairs::new);
+        maker.cat("packs", "Ресурспаки", "assets").page(MakerPages.Packs::new);
+        all.add(maker);
 
         return all;
     }

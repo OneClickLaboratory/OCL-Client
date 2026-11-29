@@ -13,7 +13,7 @@ import net.minecraft.util.math.MathHelper;
 public class CrosshairModule extends Module {
     public static CrosshairModule INSTANCE;
 
-    private final ModeSetting style = add(new ModeSetting("Стиль", "Крест", "Крест", "Крест с точкой", "Точка", "Квадрат"));
+    private final ModeSetting style = add(new ModeSetting("Стиль", "Крест", "Крест", "Крест с точкой", "Точка", "Квадрат", "Maker"));
     private final ModeSetting colorMode = add(new ModeSetting("Цвет", "Белый", "Белый", "Красный", "Зелёный", "Голубой", "Акцент", "Радуга"));
     private final NumberSetting size = add(new NumberSetting("Размер", 5, 1, 20, 1));
     private final NumberSetting gap = add(new NumberSetting("Зазор", 3, 0, 15, 1));
@@ -32,8 +32,35 @@ public class CrosshairModule extends Module {
         return c != null && c.isEnabled();
     }
 
+    /** Для движка Maker: включена ли функция «Красный на цели». */
+    public static boolean targetEnabled() {
+        CrosshairModule c = INSTANCE;
+        return c != null && c.onTarget.get();
+    }
+
+    /** Для движка Maker: цвет, которым «Красный на цели» красит прицел. */
+    public static int targetColor() { return 0xFFFF4040; }
+
+    /** Для движка Maker: цвет из настройки «Цвет» (без учёта цели). */
+    public static int baseColor() {
+        CrosshairModule c = INSTANCE;
+        return c == null ? 0xFFFFFFFF : c.baseColorImpl();
+    }
+
+    /** Включает модуль и переключает стиль на прицел из Maker. */
+    public static void useMaker() {
+        CrosshairModule c = INSTANCE;
+        if (c == null) return;
+        c.style.set("Maker");
+        if (!c.isEnabled()) c.setEnabled(true);
+    }
+
     private int color() {
         if (onTarget.get() && mc.targetedEntity != null) return 0xFFFF4040;
+        return baseColorImpl();
+    }
+
+    private int baseColorImpl() {
         return switch (colorMode.get()) {
             case "Красный" -> 0xFFFF4040;
             case "Зелёный" -> 0xFF55FF55;
@@ -53,6 +80,7 @@ public class CrosshairModule extends Module {
     public void renderHud(DrawContext ctx) {
         if (mc.player == null || mc.currentScreen != null) return;
         if (!mc.options.getPerspective().isFirstPerson()) return;
+        if (style.get().equals("Maker") && dev.ocl.client.maker.CrosshairEngine.drawActive(ctx, Hud.sw(), Hud.sh())) return;
         int cx = Hud.sw() / 2, cy = Hud.sh() / 2;
         int c = color(), s = size.getInt(), g = gap.getInt(), t = thick.getInt();
         int h1 = t / 2, h2 = t - h1;

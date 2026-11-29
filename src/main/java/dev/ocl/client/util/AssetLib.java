@@ -87,6 +87,7 @@ public final class AssetLib {
                         + "|golden_carrot|potato|poisonous_potato|beetroot|melon_slice|glistering_melon_slice|cookie|pumpkin_pie|cake"
                         + "|mushroom_stew|rabbit_stew|beetroot_soup|suspicious_stew|honey_bottle|sweet_berries|glow_berries|dried_kelp"
                         + "|chorus_fruit|rotten_flesh|spider_eye|cooked_[a-z_]+)\\.png"));
+        col("crosshair", "Прицел", "gui/sprites/hud/crosshair.png", pre("gui/sprites/hud/crosshair"));
         col("hud", "HUD", "gui/sprites/hud/heart/full.png", pre("gui/sprites/hud/", "gui/icons", "gui/widgets"));
         col("inventory", "Инвентарь", "gui/container/inventory.png", pre("gui/container/", "gui/sprites/container/"));
         col("font", "Шрифт", "font/ascii.png", pre("font/"));
@@ -119,6 +120,9 @@ public final class AssetLib {
         col("shield", "Щит", "entity/shield_base_nopattern.png", pre("entity/shield"));
         col("crystal", "Кристаллы и тотемы", "item/totem_of_undying.png",
                 pre("entity/end_crystal/", "item/end_crystal", "item/totem_of_undying"));
+        col("skins", "Скины", "entity/player/wide/steve.png", re("entity/(player/(wide|slim)/[a-z_]+|steve|alex)\\.png"));
+        // текстуры из Maker, которые не подошли ни в одну коллекцию выше (берутся из манифеста ocl_maker.json пака)
+        col("maker", "Maker", "item/nether_star.png", s -> false);
     }
 
     public static Collection byId(String id) {
@@ -344,13 +348,15 @@ public final class AssetLib {
 
     private static Map<String, List<String>> scanPack(Path p) {
         Map<String, List<String>> m = new LinkedHashMap<>();
+        Set<String> extra = new HashSet<>();
+        if (Files.isDirectory(p)) extra.addAll(dev.ocl.client.maker.MakerPack.manifest(p));
         try {
             if (Files.isDirectory(p)) {
                 Path tex = p.resolve("assets/minecraft/textures");
                 if (Files.isDirectory(tex)) {
                     try (Stream<Path> s = Files.walk(tex)) {
                         for (Path f : s.filter(Files::isRegularFile).toList()) {
-                            addFile(m, tex.relativize(f).toString().replace('\\', '/'));
+                            addFile(m, tex.relativize(f).toString().replace('\\', '/'), extra);
                         }
                     }
                 }
@@ -360,7 +366,7 @@ public final class AssetLib {
                         ZipEntry e = en.nextElement();
                         if (e.isDirectory()) continue;
                         String n = e.getName();
-                        if (n.startsWith(TEX)) addFile(m, n.substring(TEX.length()));
+                        if (n.startsWith(TEX)) addFile(m, n.substring(TEX.length()), extra);
                     }
                 }
             }
@@ -371,9 +377,10 @@ public final class AssetLib {
         return m;
     }
 
-    private static void addFile(Map<String, List<String>> m, String rel) {
+    private static void addFile(Map<String, List<String>> m, String rel, Set<String> extra) {
         if (!rel.endsWith(".png")) return;
         String cid = classify(rel);
+        if (cid == null && extra.contains(rel)) cid = "maker";
         if (cid != null) m.computeIfAbsent(cid, k -> new ArrayList<>()).add(rel);
     }
 
