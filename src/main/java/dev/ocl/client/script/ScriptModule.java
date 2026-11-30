@@ -163,6 +163,10 @@ public final class ScriptModule extends Module {
 
     // ---------------- помощники ----------------
     public static int parseColor(Object v, int dflt) {
+        if (v instanceof JSObject o && o.has("r")) {
+            java.util.function.Function<Object, Integer> c = x -> x instanceof Double d ? Math.max(0, Math.min(255, (int) Math.round(d))) : 0;
+            return c.apply(o.get("r")) << 16 | c.apply(o.get("g")) << 8 | c.apply(o.get("b"));
+        }
         if (v instanceof Double d) return d.intValue() & 0xFFFFFF;
         if (v instanceof String s) {
             s = s.trim();

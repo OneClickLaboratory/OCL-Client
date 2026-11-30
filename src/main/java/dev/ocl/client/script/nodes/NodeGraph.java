@@ -14,6 +14,8 @@ public final class NodeGraph {
         public int id;
         public String type;
         public double x, y;
+        /** В каком скрипте модуля лежит блок. */
+        public int script = 1;
         public final Map<String, String> params = new LinkedHashMap<>();
 
         public Type def() { return NodeTypes.get(type); }
@@ -34,14 +36,113 @@ public final class NodeGraph {
         public Link(int from, String fromPort, int to, String toPort) { this.from = from; this.fromPort = fromPort; this.to = to; this.toPort = toPort; }
     }
 
+    /** Переменная модуля: объявляется в начале файла и видна из всех скриптов. */
+    public static final class Var {
+        public String name, type, init;
+        public Var(String name, String type, String init) { this.name = name; this.type = type; this.init = init; }
+    }
+
+    /** Страница модуля: отдельный холст со своими блоками. */
+    public static final class Script {
+        public int id;
+        public String name;
+        public Script(int id, String name) { this.id = id; this.name = name; }
+    }
+
+    public static final String[] VAR_TYPES = {"number", "text", "bool", "list", "map", "item", "entity", "vec3", "color", "any"};
+
+    public static String varTypeLabel(String type) {
+        switch (type) {
+            case "text": return "текст";
+            case "bool": return "да/нет";
+            case "list": return "список";
+            case "map": return "словарь";
+            case "item": return "предмет";
+            case "entity": return "существо";
+            case "vec3": return "вектор";
+            case "color": return "цвет";
+            case "any": return "любой";
+            default: return "число";
+        }
+    }
+
+    /** Название типа данных порта для подсказок. */
+    public static String typeLabel(String dtype) {
+        if (dtype.startsWith("list:")) return "Список<" + typeLabel(dtype.substring(5)) + ">";
+        switch (dtype) {
+            case "number": return "Число";
+            case "text": return "Текст";
+            case "bool": return "Да/нет";
+            case "list": return "Список";
+            case "map": return "Словарь";
+            case "item": return "Предмет";
+            case "entity": return "Существо";
+            case "vec3": return "Вектор";
+            case "blockpos": return "Позиция блока";
+            case "color": return "Цвет";
+            case "container": return "Контейнер";
+            default: return "Любой";
+        }
+    }
+
+    private static boolean scalar(String t) { return t.equals("number") || t.equals("text") || t.equals("bool"); }
+
+    /** Можно ли подключить выход типа from ко входу типа to. */
+    public static boolean compatible(String from, String to) {
+        if (from.equals(to) || from.equals("any") || to.equals("any")) return true;
+        if (from.startsWith("list") || to.startsWith("list")) return from.startsWith("list") && to.startsWith("list") && (from.equals("list") || to.equals("list"));
+        if (scalar(from) && scalar(to)) return true;
+        if ((from.equals("text") || from.equals("number")) && to.equals("color")) return true;
+        if ((from.equals("vec3") && to.equals("blockpos")) || (from.equals("blockpos") && to.equals("vec3"))) return true;
+        // структуры — это словари с известными полями
+        return to.equals("map") && (from.equals("item") || from.equals("entity") || from.equals("vec3") || from.equals("blockpos") || from.equals("color") || from.equals("container"));
+    }
+
+    /** Тип данных, который реально выдаёт выход блока: учитывает тип переменной и тип элементов списка на входе. */
+    public String outType(Node n, Port p) { return outType(n, p, 0); }
+
+    private String outType(Node n, Port p, int depth) {
+        if (p == null) return "any";
+        if (n.type.equals("var.get")) {
+            Var v = var(n.param("name").strip());
+            return v == null ? "any" : v.type;
+        }
+        String d = p.dtype;
+        if (d.equals("=list") || d.equals("=elem")) {
+            String in = "any";
+            Link l = depth > 8 ? null : linkInto(n.id, "list");
+            if (l != null) {
+                Node src = node(l.from);
+                if (src != null && src.def() != null) in = outType(src, src.def().outPort(l.fromPort), depth + 1);
+            }
+            if (d.equals("=list")) return in.startsWith("list") ? in : "list";
+            return in.startsWith("list:") ? in.substring(5) : "any";
+        }
+        return d;
+    }
+
+    public static String defaultInit(String type) {
+        switch (type) {
+            case "bool": return "false";
+            case "text": case "list": case "map": case "item": case "entity": case "vec3": case "color": case "any": return "";
+            default: return "0";
+        }
+    }
+
     public String name = "Мой модуль";
     public String description = "Собрано в редакторе нод";
     public final List<Node> nodes = new ArrayList<>();
     public final List<Link> links = new ArrayList<>();
-    private int nextId = 1;
+    public final List<Var> vars = new ArrayList<>();
+    public final List<Script> scripts = new ArrayList<>();
+    private int nextId = 1, nextScriptId = 2;
+
+    public NodeGraph() { scripts.add(new Script(1, "Главный")); }
 
     // ---------------- правка ----------------
-    public Node add(String type, double x, double y) {
+    public Node add(String type, double x, double y) { return add(type, x, y, scripts.get(0).id); }
+
+    public Node add(String type, double x, double y, int script) {
         Type t = NodeTypes.get(type);
         if (t == null) return null;
         Node n = new Node();
@@ -49,8 +150,15 @@ public final class NodeGraph {
         n.type = type;
         n.x = x;
         n.y = y;
+        n.script = script;
         for (Param p : t.params) n.params.put(p.id, p.def);
         nodes.add(n);
+        return n;
+    }
+
+    public Node duplicate(Node src) {
+        Node n = add(src.type, src.x + 24, src.y + 24, src.script);
+        if (n != null) n.params.putAll(src.params);
         return n;
     }
 
@@ -80,50 +188,191 @@ public final class NodeGraph {
     /** Соединить выход с входом. Поток: у выхода один провод (новый заменяет старый). Значение: у входа один провод. */
     public boolean connect(int from, String fromPort, int to, String toPort) {
         Node a = node(from), b = node(to);
-        if (a == null || b == null || a == b || a.def() == null || b.def() == null) return false;
+        if (a == null || b == null || a == b || a.def() == null || b.def() == null || a.script != b.script) return false;
         Port po = a.def().outPort(fromPort), pi = b.def().inPort(toPort);
         if (po == null || pi == null || po.flow != pi.flow) return false;
+        if (!po.flow && !compatible(outType(a, po), pi.dtype)) return false;
         links.removeIf(l -> l.to == to && l.toPort.equals(toPort));
         if (po.flow) links.removeIf(l -> l.from == from && l.fromPort.equals(fromPort));
         links.add(new Link(from, fromPort, to, toPort));
         return true;
     }
 
+    // ---------------- скрипты ----------------
+    public Script script(int id) { for (Script s : scripts) if (s.id == id) return s; return null; }
+
+    public Script addScript(String name) {
+        Script s = new Script(nextScriptId++, name);
+        scripts.add(s);
+        return s;
+    }
+
+    public void addLoadedScript(Script s) {
+        scripts.add(s);
+        nextScriptId = Math.max(nextScriptId, s.id + 1);
+    }
+
+    public int nodeCount(int scriptId) {
+        int c = 0;
+        for (Node n : nodes) if (n.script == scriptId) c++;
+        return c;
+    }
+
+    /** Удаляет скрипт вместе с блоками. Последний скрипт удалить нельзя. */
+    public boolean removeScript(int id) {
+        if (scripts.size() <= 1 || script(id) == null) return false;
+        for (Node n : new ArrayList<>(nodes)) if (n.script == id) remove(n);
+        scripts.removeIf(s -> s.id == id);
+        return true;
+    }
+
+    public String freshScriptName() {
+        for (int i = scripts.size() + 1; ; i++) {
+            String nm = "Скрипт " + i;
+            boolean used = false;
+            for (Script s : scripts) if (s.name.equals(nm)) used = true;
+            if (!used) return nm;
+        }
+    }
+
+    // ---------------- переменные ----------------
+    public Var var(String name) { for (Var v : vars) if (v.name.equals(name)) return v; return null; }
+
+    public Var addVar(String name, String type) {
+        Var v = var(name);
+        if (v != null) return v;
+        v = new Var(name, type, defaultInit(type));
+        vars.add(v);
+        return v;
+    }
+
+    public String freshVarName() {
+        for (int i = vars.size() + 1; ; i++) {
+            String nm = "переменная" + i;
+            if (var(nm) == null) return nm;
+        }
+    }
+
+    /** Переименовывает переменную и все блоки, которые на неё ссылаются. */
+    public boolean renameVar(String old, String nw) {
+        nw = nw.strip();
+        Var v = var(old);
+        if (v == null || nw.isEmpty() || (!nw.equals(old) && var(nw) != null)) return false;
+        v.name = nw;
+        for (Node n : nodes) {
+            Type t = n.def();
+            if (t == null) continue;
+            for (Param p : t.params) if (p.type.equals("var") && n.param(p.id).equals(old)) n.params.put(p.id, nw);
+        }
+        return true;
+    }
+
+    public void removeVar(String name) { vars.removeIf(v -> v.name.equals(name)); }
+
+    /** Имена переменных, на которые ссылаются блоки. */
+    private static List<String> varRefs(Node n) {
+        List<String> r = new ArrayList<>();
+        Type t = n.def();
+        if (t == null) return r;
+        for (Param p : t.params) if (p.type.equals("var")) { String s = n.param(p.id).strip(); if (!s.isEmpty()) r.add(s); }
+        return r;
+    }
+
+    /** Добавляет в список переменных всё, что упомянуто в блоках (например, из старых файлов). */
+    public void syncVars() {
+        for (Node n : nodes) for (String s : varRefs(n)) if (var(s) == null) vars.add(new Var(s, "number", "0"));
+    }
+
+    /** Имена функций, определённых блоками «Функция». */
+    public List<String> functionNames() {
+        List<String> r = new ArrayList<>();
+        for (Node n : nodes) if (n.type.equals("fn.def")) { String s = n.param("name").strip(); if (!s.isEmpty() && !r.contains(s)) r.add(s); }
+        return r;
+    }
+
+    /** Приводит граф в порядок после загрузки. */
+    public void normalize() {
+        if (scripts.isEmpty()) scripts.add(new Script(1, "Главный"));
+        for (Script s : scripts) nextScriptId = Math.max(nextScriptId, s.id + 1);
+        for (Node n : nodes) if (script(n.script) == null) n.script = scripts.get(0).id;
+        syncVars();
+    }
+
     // ---------------- генерация кода ----------------
     public static final class Result {
         public String code;
         public final List<String> warnings = new ArrayList<>();
+        void warn(String w) { if (!warnings.contains(w)) warnings.add(w); }
     }
 
-    private static final Pattern PH = Pattern.compile("\\{(p|in|flow|var|raw):([^{}]*)\\}|\\{(id|setting|math)\\}");
+    private static final Pattern PH = Pattern.compile("\\{(p|in|flow|var|raw|fn|js):([^{}]*)\\}|\\{(id|setting|math)\\}");
+    private static final Pattern JS_ARG = Pattern.compile("\\$([abc])(?![A-Za-z0-9_])");
+    private static final Pattern NUMBER = Pattern.compile("-?\\d+([.,]\\d+)?");
 
     private Result res;
     private boolean inHud;
     private final Set<Integer> path = new HashSet<>();
+    /** «номер блока:выход потока» для всех выходов, внутри которых мы сейчас находимся. */
+    private final Set<String> scopes = new HashSet<>();
+    private final Set<String> fnNames = new HashSet<>();
 
     public static String settingKey(Node n) { return "s" + n.id; }
 
     public Result generate() {
         res = new Result();
+        path.clear();
+        scopes.clear();
+        fnNames.clear();
         StringBuilder body = new StringBuilder();
-        StringBuilder decls = new StringBuilder();
+        StringBuilder funcs = new StringBuilder();
         StringBuilder settings = new StringBuilder();
         Set<String> declared = new LinkedHashSet<>();
+        Set<String> known = new HashSet<>();
 
-        for (Node n : nodes) {
-            Type t = n.def();
-            if (t == null) continue;
-            if (!t.decl.isEmpty()) declared.add(t.decl.replace("{id}", Integer.toString(n.id)));
-            if (n.type.startsWith("var.")) declared.add("let " + varName(n.param("name")) + " = 0;");
-            if (t.settingKind != null) appendSetting(settings, n, t);
+        for (Var v : vars) {
+            declared.add("let " + varName(v.name) + " = " + initCode(v) + ";");
+            known.add(v.name);
         }
         for (Node n : nodes) {
             Type t = n.def();
-            if (t == null || !t.isEvent()) continue;
+            if (t == null) continue;
+            for (String s : varRefs(n)) if (known.add(s)) declared.add("let " + varName(s) + " = 0;");
+            if (!t.decl.isEmpty()) declared.add(t.decl.replace("{id}", Integer.toString(n.id)));
+            if (t.settingKind != null) appendSetting(settings, n, t);
+            if (n.type.equals("fn.def")) {
+                String nm = n.param("name").strip();
+                if (nm.isEmpty()) res.warn("Блок «Функция» без имени");
+                else if (!fnNames.add(funcName(nm))) res.warn("Две функции с одинаковым именем «" + nm + "»");
+            }
+        }
+
+        // порядок: по скриптам, внутри скрипта сверху вниз
+        List<Node> order = new ArrayList<>();
+        for (Node n : nodes) if (n.def() != null && n.def().isEvent()) order.add(n);
+        Map<Integer, Integer> scriptIndex = new HashMap<>();
+        for (int i = 0; i < scripts.size(); i++) scriptIndex.put(scripts.get(i).id, i);
+        order.sort(Comparator.<Node>comparingInt(n -> scriptIndex.getOrDefault(n.script, 0))
+                .thenComparingDouble(n -> n.y).thenComparingDouble(n -> n.x).thenComparingInt(n -> n.id));
+
+        for (Node n : order) {
+            if (!n.type.equals("fn.def") || n.param("name").isBlank()) continue;
+            inHud = false;
+            path.clear();
+            path.add(n.id);
+            funcs.append(fill(n, n.def().tpl)).append("\n\n");
+        }
+        int lastScript = -1;
+        for (Node n : order) {
+            if (n.type.equals("fn.def")) continue;
+            if (n.script != lastScript) {
+                lastScript = n.script;
+                Script s = script(n.script);
+                if (scripts.size() > 1 && s != null) body.append("// ── Скрипт: ").append(s.name.replace('\n', ' ')).append(" ──\n");
+            }
             inHud = n.type.equals("ev.hud");
             path.clear();
             path.add(n.id);
-            body.append(fill(n, t.tpl)).append("\n\n");
+            body.append(fill(n, n.def().tpl)).append("\n\n");
         }
 
         StringBuilder out = new StringBuilder();
@@ -133,9 +382,21 @@ public final class NodeGraph {
         out.append("\n});\n\n");
         for (String d : declared) out.append(d).append('\n');
         if (!declared.isEmpty()) out.append('\n');
+        if (funcs.length() > 0) out.append("// ── Функции ──\n").append(funcs);
         out.append(body);
         res.code = indent(out.toString().replaceAll("\\}\\s*else \\{\\s*\\}", "}").stripTrailing() + "\n");
         return res;
+    }
+
+    public static String initCode(Var v) {
+        switch (v.type) {
+            case "text": return quote(v.init);
+            case "bool": return v.init.strip().equals("true") ? "true" : "false";
+            case "list": return "[]";
+            case "map": return "{}";
+            case "item": case "entity": case "vec3": case "color": case "any": return "null";
+            default: return num(v.init, 0);
+        }
     }
 
     private void appendSetting(StringBuilder sb, Node n, Type t) {
@@ -153,6 +414,20 @@ public final class NodeGraph {
             case "text":
                 sb.append("type: \"text\", label: ").append(quote(label)).append(", default: ").append(quote(n.param("def")));
                 break;
+            case "color":
+                sb.append("type: \"color\", label: ").append(quote(label)).append(", default: ").append(quote(n.param("def")));
+                break;
+            case "mode": {
+                List<String> opts = new ArrayList<>();
+                for (String s : n.param("opts").split(",")) if (!s.isBlank()) opts.add(s.strip());
+                if (opts.isEmpty()) opts.add("Один");
+                String def = n.param("def").strip();
+                if (!opts.contains(def)) def = opts.get(0);
+                StringBuilder o = new StringBuilder();
+                for (String s : opts) { if (o.length() > 0) o.append(", "); o.append(quote(s)); }
+                sb.append("type: \"mode\", label: ").append(quote(label)).append(", options: [").append(o).append("], default: ").append(quote(def));
+                break;
+            }
             default:
                 sb.append("type: \"key\", label: ").append(quote("Клавиша: " + n.param("key"))).append(", default: ").append(quote(n.param("key")));
         }
@@ -183,7 +458,9 @@ public final class NodeGraph {
                 switch (m.group(1)) {
                     case "p": rep = literal(n, name); break;
                     case "raw": rep = raw(n, name); break;
-                    case "var": rep = varName(n.param(name)); break;
+                    case "var": rep = varRef(n, name); break;
+                    case "fn": rep = fnRef(n, name); break;
+                    case "js": rep = js(n, name); break;
                     case "in": rep = input(n, name); break;
                     default: rep = flow(n, name);
                 }
@@ -202,17 +479,20 @@ public final class NodeGraph {
         if (next == null || next.def() == null) return "";
         Type t = next.def();
         if (!path.add(next.id)) {
-            res.warnings.add("Цикл из блоков: «" + t.title + "» — провод назад не поддерживается");
+            res.warn("Цикл из блоков: «" + t.title + "» — провод назад не поддерживается");
             return "";
         }
+        String key = n.id + ":" + port;
+        scopes.add(key);
         try {
             if (t.needsHud && !inHud) {
-                res.warnings.add("«" + t.title + "» работает только внутри события «Рисование (HUD)»");
+                res.warn("«" + t.title + "» работает только внутри события «Рисование (HUD)»");
                 return "";
             }
             return fill(next, t.tpl);
         } finally {
             path.remove(next.id);
+            scopes.remove(key);
         }
     }
 
@@ -221,23 +501,43 @@ public final class NodeGraph {
         Type t = n.def();
         Port p = t.inPort(port);
         Link l = linkInto(n.id, port);
-        if (l == null) return p != null && p.ptype != null ? literal(n, port) : "undefined";
+        if (l == null) {
+            if (p != null && p.ptype != null) return literal(n, port);
+            if (p != null && p.required) res.warn("«" + t.title + "»: не подключён вход «" + p.label + "»");
+            return "undefined";
+        }
         Node src = node(l.from);
         if (src == null || src.def() == null) return "undefined";
         Type st = src.def();
         if (st.needsHud && !inHud) {
-            res.warnings.add("«" + st.title + "» доступен только внутри события «Рисование (HUD)»");
+            res.warn("«" + st.title + "» доступен только внутри события «Рисование (HUD)»");
             return "0";
         }
         Port op = st.outPort(l.fromPort);
-        if (st.isEvent()) return op == null || op.code == null ? "undefined" : op.code;
-        if (st.id.equals("repeat")) return "i" + src.id;
-        if (!path.add(src.id + 100000)) { res.warnings.add("Цикл значений в «" + st.title + "»"); return "0"; }
+        if (op == null) return "undefined";
+        if (!st.isValue()) {
+            // значение блока потока: живёт только в той ветке кода, которая его создала
+            if (!path.contains(src.id)) {
+                res.warn("«" + t.title + "»: значение «" + op.label + "» из блока «" + st.title + "» недоступно здесь — используй его только в цепочке после этого блока");
+                return "undefined";
+            }
+            if (op.scope != null && !scopes.contains(src.id + ":" + op.scope)) {
+                res.warn("«" + op.label + "» из блока «" + st.title + "» доступно только внутри его ветки «" + portLabel(st, op.scope) + "»");
+                return "undefined";
+            }
+            return op.code == null ? "undefined" : fill(src, op.code);
+        }
+        if (!path.add(src.id + 100000)) { res.warn("Цикл значений в «" + st.title + "»"); return "0"; }
         try {
-            return fill(src, st.expr);
+            return fill(src, op.code != null ? op.code : st.expr);
         } finally {
             path.remove(src.id + 100000);
         }
+    }
+
+    private static String portLabel(Type t, String id) {
+        Port p = t.outPort(id);
+        return p == null || p.label.isEmpty() ? id : p.label;
     }
 
     private String literal(Node n, String key) {
@@ -246,20 +546,61 @@ public final class NodeGraph {
         String v = n.param(key);
         String type = p != null ? p.type : "text";
         switch (type) {
-            case "number": return num(v, p != null ? 0 : 0);
+            case "number": return num(v, 0);
             case "bool": return v.equals("true") ? "true" : "false";
+            case "any": return anyLiteral(v);
             default: return quote(v);
         }
     }
 
+    /** Поле «что угодно»: число, true/false, null — как есть, остальное — текст; пустое — «нет значения». */
+    static String anyLiteral(String v) {
+        String s = v.strip();
+        if (s.isEmpty()) return "undefined";
+        if (s.equals("true") || s.equals("false") || s.equals("null")) return s;
+        if (NUMBER.matcher(s).matches()) return num(s, 0);
+        return quote(v);
+    }
+
     private String raw(Node n, String key) {
         Param p = n.def().param(key);
+        if (p == null) return "undefined";
         String v = n.param(key);
-        if (p != null && p.options != null) {
-            for (String o : p.options) if (o.equals(v)) return v;
-            return p.def;
+        if (p.options != null) {
+            int idx = Arrays.asList(p.options).indexOf(v);
+            if (idx < 0) idx = Math.max(0, Arrays.asList(p.options).indexOf(p.def));
+            if (p.codes == null) return p.options[idx];
+            return fill(n, p.codes[idx]);
         }
-        return "undefined";
+        return p.type.equals("code") ? v : "undefined";
+    }
+
+    private String varRef(Node n, String key) {
+        String nm = n.param(key).strip();
+        if (nm.isEmpty()) {
+            res.warn("«" + n.def().title + "»: не выбрана переменная");
+            return "undefined";
+        }
+        return varName(nm);
+    }
+
+    private String fnRef(Node n, String key) {
+        String nm = n.param(key).strip();
+        if (nm.isEmpty()) {
+            res.warn("«" + n.def().title + "»: не выбрана функция");
+            return "undefined";
+        }
+        if (!n.type.equals("fn.def") && !fnNames.contains(funcName(nm))) res.warn("Функции «" + nm + "» нет — добавь блок «Функция (определение)»");
+        return funcName(nm);
+    }
+
+    private String js(Node n, String key) {
+        String code = n.param(key);
+        Matcher m = JS_ARG.matcher(code);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement("(" + input(n, m.group(1)) + ")"));
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     private static String num(String s, double dflt) {
@@ -272,8 +613,12 @@ public final class NodeGraph {
         }
     }
 
-    public static String varName(String raw) {
-        StringBuilder sb = new StringBuilder("v_");
+    public static String varName(String raw) { return "v_" + ident(raw.strip()); }
+
+    public static String funcName(String raw) { return "f_" + ident(raw.strip()); }
+
+    private static String ident(String raw) {
+        StringBuilder sb = new StringBuilder();
         for (char c : raw.toCharArray()) sb.append(Character.isLetterOrDigit(c) || c == '_' ? c : '_');
         return sb.toString();
     }
@@ -308,7 +653,6 @@ public final class NodeGraph {
             prevBlank = false;
             int d = depth;
             if (line.startsWith("}") || line.startsWith("]")) d = Math.max(0, d - 1);
-            if (!line.startsWith("//") && depth > 0 && false) d = depth;
             sb.append("  ".repeat(d)).append(line).append('\n');
             depth = Math.max(0, depth + count(line, '{') - count(line, '}'));
         }

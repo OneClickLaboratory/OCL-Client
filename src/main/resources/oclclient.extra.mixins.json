@@ -31,7 +31,16 @@
     "HitShiftAttackMixin",
     "PvpSafeCommandMixin",
     "StreamerPasswordMixin",
-    "TrapAlertSoundMixin"
+    "TrapAlertSoundMixin",
+    "GlintDrawMixin",
+    "DrawContextGlintMixin",
+    "HeldItemGlintMixin",
+    "ScreenDimMixin",
+    "ClickableWidgetAlphaMixin",
+    "HandledScreenFadeMixin",
+    "SoundVolumeMixin",
+    "KeySoundMixin",
+    "MouseClickSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -191,6 +191,15 @@ public final class ScriptManager {
         }
     }
 
+    /** Событие attack: вызывается прямо перед ударом по существу; скрипт ещё может сменить слот. */
+    public static void onAttack(net.minecraft.entity.Entity target) {
+        if (SCRIPTS.isEmpty() || target == null) return;
+        for (ScriptInstance s : SCRIPTS.values()) {
+            if (s.module == null || !s.module.isEnabled() || !s.handlers.containsKey("attack") || s.in == null) continue;
+            s.emit("attack", ScriptApi.entityObj(s.in, target));
+        }
+    }
+
     /** Отправка в чат или команды сервера: не чаще 2 в секунду на все скрипты вместе, не длиннее 256 символов. */
     static boolean sendChat(ScriptInstance inst, String msg) {
         MinecraftClient mc = MinecraftClient.getInstance();

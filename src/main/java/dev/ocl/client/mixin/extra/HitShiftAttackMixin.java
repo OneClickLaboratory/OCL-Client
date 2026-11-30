@@ -16,4 +16,10 @@ public abstract class HitShiftAttackMixin {
     private void ocl$hitShift(PlayerEntity player, Entity target, CallbackInfo ci) {
         HitShiftModule.onAttack(player, target);
     }
+
+    /** События скриптов: «перед ударом» (слот можно сменить до отправки удара). */
+    @Inject(method = "attackEntity", at = @At("HEAD"), require = 0)
+    private void ocl$scriptAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
+        dev.ocl.client.script.ScriptManager.onAttack(target);
+    }
 }

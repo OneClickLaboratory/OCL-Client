@@ -4,6 +4,8 @@ import dev.ocl.client.script.ScriptManager;
 import dev.ocl.client.script.nodes.NodeGraph;
 import dev.ocl.client.script.nodes.NodeGraph.Link;
 import dev.ocl.client.script.nodes.NodeGraph.Node;
+import dev.ocl.client.script.nodes.NodeGraph.Script;
+import dev.ocl.client.script.nodes.NodeGraph.Var;
 import dev.ocl.client.script.nodes.NodeGraphIO;
 import dev.ocl.client.script.nodes.NodeTypes;
 import dev.ocl.client.script.nodes.NodeTypes.Param;
@@ -18,22 +20,30 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * Редактор нод: блоки соединяются проводами, на сохранении превращаются в обычный .js-скрипт.
  * Белые ромбики — порядок выполнения, цветные кружки — значения.
+ *
+ * Блоки добавляются правой кнопкой по пустому месту холста (группы + поиск).
+ * Слева — скрипты внутри модуля (отдельные холсты) и переменные модуля.
  */
 public class NodeEditorScreen extends Screen {
-    private static final int TOP = 30, PALETTE = 154, NODE_W = 172, ROW = 14, HEAD = 16;
+    private static final int TOP = 30, PALETTE = 176, NODE_W = 172, ROW = 14, HEAD = 16;
+    private static final int MENU_W = 150, FLY_W = 214, ITEM_H = 13;
 
     private final Screen parent;
     private NodeGraph graph = new NodeGraph();
     private String base;
     private boolean dirty, closeArmed, showCode;
+    private int curScript = 1;
+    private final Map<Integer, double[]> pans = new HashMap<>();
     private double panX = 20, panY = 20;
-    private double paletteScroll;
+    private double paletteScroll, sideContentH;
     private Node selected;
     private String hint = "";
+    private int delScriptArm = -1, armedPrev = -1;
 
     // перетаскивание
     private Node dragNode;
@@ -44,14 +54,29 @@ public class NodeEditorScreen extends Screen {
     private boolean wireFromOutput;
     private double wireX, wireY;
 
-    // правка поля
+    // правка текста: поле блока, имя графа или произвольная строка (скрипт, переменная)
     private Node editNode;
     private Param editParam;
     private String editBuf = "";
     private boolean editName;
+    private String editKey;
+    private Consumer<String> editApply;
+    private int editMax = 120;
 
     private boolean openList;
     private NodeGraph.Result codeResult;
+
+    // меню добавления блока (ПКМ по холсту)
+    private boolean menuOpen;
+    private int menuX, menuY;
+    private double menuWx, menuWy, menuScroll;
+    private String menuQuery = "", menuCat;
+    private int[] menuBox1, menuBox2;
+
+    // выпадающий список (выбор переменной / функции, меню блока)
+    private List<String> dropLabels;
+    private List<Runnable> dropActs;
+    private int dropX, dropY, dropW;
 
     private record Btn(int x, int y, int w, int h, Runnable left, Runnable right) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -59,8 +84,9 @@ public class NodeEditorScreen extends Screen {
     private record PortHit(Node node, Port port, boolean output, int x, int y) {}
     private record FieldHit(Node node, Param param, int x, int y, int w) {}
     private record NodeHit(Node node, int x, int y, int w, int h) {}
+    private record Entry(String title, String cat, String type, Map<String, String> preset, String search) {}
 
-    private final List<Btn> btns = new ArrayList<>(), palette = new ArrayList<>();
+    private final List<Btn> btns = new ArrayList<>(), palette = new ArrayList<>(), menuHits = new ArrayList<>(), dropHits = new ArrayList<>();
     private final List<PortHit> ports = new ArrayList<>();
     private final List<FieldHit> fields = new ArrayList<>();
     private final List<NodeHit> nodeHits = new ArrayList<>();
@@ -83,10 +109,19 @@ public class NodeEditorScreen extends Screen {
         graph = g;
         base = name;
         dirty = false;
+        resetView();
+        changed(false);
+    }
+
+    private void resetView() {
         selected = null;
+        pans.clear();
+        curScript = graph.scripts.get(0).id;
         panX = 20;
         panY = 20;
-        changed(false);
+        menuOpen = false;
+        dropLabels = null;
+        cancelEdit();
     }
 
     private void save() {
@@ -113,7 +148,7 @@ public class NodeEditorScreen extends Screen {
         if (dirty) { Toasts.push("Сначала сохрани (Ctrl+S)"); return; }
         graph = new NodeGraph();
         base = null;
-        selected = null;
+        resetView();
         changed(false);
     }
 
@@ -122,36 +157,191 @@ public class NodeEditorScreen extends Screen {
         codeResult = graph.generate();
     }
 
-    // ---------------- ввод ----------------
-    @Override
-    public boolean charTyped(char c, int mods) {
-        if ((editParam != null || editName) && c >= 32 && c != 127) {
-            if (editBuf.length() < 120) editBuf += c;
-            return true;
+    // ---------------- скрипты и переменные ----------------
+    private void switchScript(int id) {
+        if (id == curScript || graph.script(id) == null) return;
+        pans.put(curScript, new double[]{panX, panY});
+        curScript = id;
+        double[] p = pans.getOrDefault(id, new double[]{20, 20});
+        panX = p[0];
+        panY = p[1];
+        selected = null;
+        wireNode = null;
+        dragNode = null;
+    }
+
+    private void addScript() {
+        Script s = graph.addScript(graph.freshScriptName());
+        switchScript(s.id);
+        changed(true);
+        renameScript(s);
+        editBuf = "";
+    }
+
+    private void renameScript(Script s) {
+        startEdit("script:" + s.id, s.name, 40, nm -> {
+            if (nm.isBlank()) return;
+            s.name = nm.strip();
+            changed(true);
+        });
+    }
+
+    private void deleteScript(Script s) {
+        if (graph.scripts.size() <= 1) { Toasts.push("Нельзя удалить последний скрипт"); return; }
+        int cnt = graph.nodeCount(s.id);
+        if (cnt > 0 && armedPrev != s.id) {
+            delScriptArm = s.id;
+            Toasts.push("В «" + s.name + "» блоков: " + cnt + ". Нажми × ещё раз, чтобы удалить");
+            return;
         }
-        return false;
+        boolean was = s.id == curScript;
+        graph.removeScript(s.id);
+        pans.remove(s.id);
+        if (was) { curScript = -1; switchScript(graph.scripts.get(0).id); }
+        changed(true);
+    }
+
+    private void addVariable() {
+        Var v = graph.addVar(graph.freshVarName(), "number");
+        changed(true);
+        renameVar(v);
+        editBuf = "";
+    }
+
+    private void renameVar(Var v) {
+        String old = v.name;
+        startEdit("vn:" + old, old, 40, nm -> {
+            if (nm.isBlank() || nm.strip().equals(old)) return;
+            if (graph.renameVar(old, nm)) changed(true);
+            else Toasts.push("Такое имя уже занято");
+        });
+    }
+
+    private void deleteVar(Var v) {
+        int used = 0;
+        for (Node n : graph.nodes) {
+            Type t = n.def();
+            if (t == null) continue;
+            for (Param p : t.params) if (p.type.equals("var") && n.param(p.id).strip().equals(v.name)) used++;
+        }
+        if (used > 0) { Toasts.push("«" + v.name + "» используется в блоках: " + used + ". Сначала убери их"); return; }
+        graph.removeVar(v.name);
+        changed(true);
+    }
+
+    private void cycleVarType(Var v, boolean back) {
+        List<String> types = Arrays.asList(NodeGraph.VAR_TYPES);
+        int i = types.indexOf(v.type);
+        i = (i + (back ? types.size() - 1 : 1) + types.size()) % types.size();
+        v.type = types.get(i);
+        v.init = NodeGraph.defaultInit(v.type);
+        changed(true);
+    }
+
+    private void editVarInit(Var v) {
+        switch (v.type) {
+            case "bool":
+                v.init = v.init.strip().equals("true") ? "false" : "true";
+                changed(true);
+                break;
+            case "list":
+            case "map":
+                break;
+            default:
+                startEdit("vi:" + v.name, v.init, 60, s -> { v.init = s; changed(true); });
+        }
+    }
+
+    // ---------------- правка текста ----------------
+    private boolean editing() { return editParam != null || editName || editApply != null; }
+
+    private void startEdit(String key, String initial, int max, Consumer<String> apply) {
+        cancelEdit();
+        editKey = key;
+        editBuf = initial;
+        editMax = max;
+        editApply = apply;
+    }
+
+    private void cancelEdit() {
+        editParam = null;
+        editName = false;
+        editNode = null;
+        editKey = null;
+        editApply = null;
     }
 
     private void commitEdit() {
-        if (editName) { graph.name = editBuf.isBlank() ? graph.name : editBuf.strip(); changed(true); }
-        else if (editParam != null && editNode != null) { editNode.params.put(editParam.id, editBuf); changed(true); }
+        if (editApply != null) {
+            Consumer<String> a = editApply;
+            String s = editBuf;
+            editApply = null;
+            editKey = null;
+            a.accept(s);
+            return;
+        }
+        if (editName) {
+            graph.name = editBuf.isBlank() ? graph.name : editBuf.strip();
+            changed(true);
+        } else if (editParam != null && editNode != null) {
+            String v = editParam.type.equals("var") || editParam.type.equals("fn") ? editBuf.strip() : editBuf;
+            editNode.params.put(editParam.id, v);
+            graph.syncVars();
+            changed(true);
+        }
         editName = false;
         editParam = null;
         editNode = null;
     }
 
+    private boolean editingKey(String key) { return editApply != null && key.equals(editKey); }
+
+    private String caret() { return System.currentTimeMillis() / 500 % 2 == 0 ? "|" : ""; }
+
+    // ---------------- ввод ----------------
+    @Override
+    public boolean charTyped(char c, int mods) {
+        if (menuOpen) {
+            if (c >= 32 && c != 127 && menuQuery.length() < 40) { menuQuery += c; menuScroll = 0; }
+            return true;
+        }
+        if (editing() && c >= 32 && c != 127) {
+            if (editBuf.length() < editMax) editBuf += c;
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
-        if (editParam != null || editName) {
+        if (menuOpen) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) menuOpen = false;
+            else if (key == GLFW.GLFW_KEY_BACKSPACE && !menuQuery.isEmpty()) { menuQuery = menuQuery.substring(0, menuQuery.length() - 1); menuScroll = 0; }
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                List<Entry> list = !menuQuery.isBlank() ? entries(null, menuQuery) : menuCat != null ? entries(menuCat, "") : List.of();
+                if (!list.isEmpty()) pick(list.get(0));
+            }
+            return true;
+        }
+        if (dropLabels != null && key == GLFW.GLFW_KEY_ESCAPE) { dropLabels = null; return true; }
+        if (editing()) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) { commitEdit(); return true; }
-            if (key == GLFW.GLFW_KEY_ESCAPE) { editParam = null; editName = false; editNode = null; return true; }
+            if (key == GLFW.GLFW_KEY_ESCAPE) { cancelEdit(); return true; }
             if (key == GLFW.GLFW_KEY_BACKSPACE && !editBuf.isEmpty()) { editBuf = editBuf.substring(0, editBuf.length() - 1); return true; }
-            if (ctrl && key == GLFW.GLFW_KEY_V) { String cb = client.keyboard.getClipboard(); if (cb != null) editBuf = (editBuf + cb.replace("\n", " ")).substring(0, Math.min(120, editBuf.length() + cb.length())); return true; }
+            if (ctrl && key == GLFW.GLFW_KEY_V) {
+                String cb = client.keyboard.getClipboard();
+                if (cb != null) {
+                    String s = editBuf + cb.replace("\r", "").replace('\n', ' ');
+                    editBuf = s.substring(0, Math.min(editMax, s.length()));
+                }
+                return true;
+            }
             return true;
         }
         if (ctrl && key == GLFW.GLFW_KEY_S) { save(); return true; }
-        if (key == GLFW.GLFW_KEY_DELETE && selected != null) { graph.remove(selected); selected = null; changed(true); return true; }
+        if (ctrl && key == GLFW.GLFW_KEY_D && selected != null) { duplicate(selected); return true; }
+        if (key == GLFW.GLFW_KEY_DELETE && selected != null) { removeNode(selected); return true; }
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             if (openList) { openList = false; return true; }
             if (dirty && !closeArmed) { closeArmed = true; Toasts.push("Есть несохранённые изменения. Esc ещё раз — выйти без сохранения"); return true; }
@@ -159,6 +349,17 @@ public class NodeEditorScreen extends Screen {
             return true;
         }
         return super.keyPressed(key, scan, mods);
+    }
+
+    private void removeNode(Node n) {
+        graph.remove(n);
+        if (selected == n) selected = null;
+        changed(true);
+    }
+
+    private void duplicate(Node n) {
+        Node c = graph.duplicate(n);
+        if (c != null) { selected = c; changed(true); }
     }
 
     private Node nodeAt(double mx, double my) {
@@ -176,26 +377,47 @@ public class NodeEditorScreen extends Screen {
 
     private int codeW() { return Math.min(300, width / 3); }
 
+    private static boolean in(double mx, double my, int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+
+    private boolean inMenu(double mx, double my) {
+        return (menuBox1 != null && in(mx, my, menuBox1[0], menuBox1[1], menuBox1[2], menuBox1[3]))
+                || (menuBox2 != null && in(mx, my, menuBox2[0], menuBox2[1], menuBox2[2], menuBox2[3]));
+    }
+
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (editParam != null || editName) commitEdit();
+        armedPrev = delScriptArm;
+        delScriptArm = -1;
+        if (editing()) commitEdit();
+
+        if (dropLabels != null) {
+            for (Btn b : dropHits) if (b.in(mx, my)) { dropLabels = null; b.left.run(); return true; }
+            dropLabels = null;
+            return true;
+        }
+        if (menuOpen) {
+            for (Btn b : menuHits) if (b.in(mx, my)) { b.left.run(); return true; }
+            if (inMenu(mx, my)) return true;
+            menuOpen = false;
+            if (button != 1) return true;
+        }
         if (openList) {
             for (Btn b : btns) if (b.in(mx, my)) { b.left.run(); return true; }
             openList = false;
             return true;
         }
         for (Btn b : btns) if (b.in(mx, my)) { if (button == 1 && b.right != null) b.right.run(); else b.left.run(); return true; }
-        for (Btn b : palette) if (b.in(mx, my)) { b.left.run(); return true; }
+        for (Btn b : palette) if (b.in(mx, my)) {
+            if (button == 1) { if (b.right != null) b.right.run(); } else b.left.run();
+            return true;
+        }
         if (!onCanvas(mx, my)) return super.mouseClicked(mx, my, button);
 
         // удалить блок крестиком
         for (int i = 0; i < closeBoxes.size(); i++) {
             int[] c = closeBoxes.get(i);
             if (mx >= c[0] && mx < c[0] + 10 && my >= c[1] && my < c[1] + 10) {
-                Node n = closeNodes.get(i);
-                graph.remove(n);
-                if (selected == n) selected = null;
-                changed(true);
+                removeNode(closeNodes.get(i));
                 return true;
             }
         }
@@ -238,9 +460,23 @@ public class NodeEditorScreen extends Screen {
         if (n != null) {
             selected = n;
             bringToFront(n);
+            if (button == 1) { openNodeMenu(n, (int) mx, (int) my); return true; }
             dragNode = n;
             dragDx = mx - (n.x + panX);
             dragDy = my - (n.y + panY);
+            return true;
+        }
+        if (button == 1) {
+            // ПКМ по пустому месту: меню добавления блока
+            selected = null;
+            menuOpen = true;
+            menuX = (int) mx;
+            menuY = (int) my;
+            menuWx = mx - panX;
+            menuWy = my - panY;
+            menuQuery = "";
+            menuCat = null;
+            menuScroll = 0;
             return true;
         }
         selected = null;
@@ -267,11 +503,65 @@ public class NodeEditorScreen extends Screen {
                 f.node.params.put(p.id, cur.equals("true") ? "false" : "true");
                 changed(true);
                 break;
+            case "var":
+                openVarPicker(f, cur);
+                break;
+            case "fn":
+                openFnPicker(f, cur);
+                break;
             default:
                 editNode = f.node;
                 editParam = p;
                 editBuf = cur;
+                editMax = p.type.equals("code") ? 400 : 120;
         }
+    }
+
+    private void openVarPicker(FieldHit f, String cur) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        for (Var v : graph.vars) {
+            String name = v.name;
+            labels.add((name.equals(cur) ? "● " : "") + name + "  (" + NodeGraph.varTypeLabel(v.type) + ")");
+            acts.add(() -> { f.node.params.put(f.param.id, name); changed(true); });
+        }
+        labels.add("+ новая переменная…");
+        acts.add(() -> {
+            editNode = f.node;
+            editParam = f.param;
+            editBuf = "";
+            editMax = 40;
+        });
+        openDrop(f.x, f.y + ROW, Math.max(f.w, 150), labels, acts);
+    }
+
+    private void openFnPicker(FieldHit f, String cur) {
+        List<String> names = graph.functionNames();
+        if (names.isEmpty()) { Toasts.push("Функций нет: добавь блок «Функция (определение)» (ПКМ → Функции)"); return; }
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        for (String name : names) {
+            labels.add((name.equals(cur) ? "● " : "") + name);
+            acts.add(() -> { f.node.params.put(f.param.id, name); changed(true); });
+        }
+        openDrop(f.x, f.y + ROW, Math.max(f.w, 130), labels, acts);
+    }
+
+    private void openNodeMenu(Node n, int x, int y) {
+        List<String> labels = new ArrayList<>(List.of("Дублировать  Ctrl+D", "Отключить все провода", "Удалить  Del"));
+        List<Runnable> acts = new ArrayList<>(List.of(
+                () -> duplicate(n),
+                () -> { graph.links.removeIf(l -> l.from == n.id || l.to == n.id); changed(true); },
+                () -> removeNode(n)));
+        openDrop(x, y, 150, labels, acts);
+    }
+
+    private void openDrop(int x, int y, int w, List<String> labels, List<Runnable> acts) {
+        dropX = x;
+        dropY = y;
+        dropW = w;
+        dropLabels = labels;
+        dropActs = acts;
     }
 
     @Override
@@ -295,10 +585,10 @@ public class NodeEditorScreen extends Screen {
                 if (p.node == wireNode || Math.abs(mx - p.x) > 8 || Math.abs(my - p.y) > 8) continue;
                 if (wireFromOutput && !p.output) {
                     if (graph.connect(wireNode.id, wirePort.id, p.node.id, p.port.id)) { changed(true); hint = ""; }
-                    else hint = "Эти порты не соединить (поток — с потоком, значение — со значением)";
+                    else hint = refuse(wireNode, wirePort, p.node, p.port);
                 } else if (!wireFromOutput && p.output) {
                     if (graph.connect(p.node.id, p.port.id, wireNode.id, wirePort.id)) { changed(true); hint = ""; }
-                    else hint = "Эти порты не соединить (поток — с потоком, значение — со значением)";
+                    else hint = refuse(p.node, p.port, wireNode, wirePort);
                 }
                 break;
             }
@@ -311,9 +601,166 @@ public class NodeEditorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
+        if (menuOpen) { menuScroll = Math.max(0, menuScroll - v); return true; }
+        if (dropLabels != null) return true;
         if (mx < PALETTE + 8) { paletteScroll = Math.max(0, paletteScroll - v * 20); return true; }
-        panY += v * 24;
+        if (hasShiftDown()) panX += v * 24;
+        else panY += v * 24;
         return true;
+    }
+
+    // ---------------- меню добавления блока ----------------
+    /** Блоки группы (cat == null — все) с учётом поиска. Переменные и функции графа идут первыми в своих группах. */
+    private List<Entry> entries(String cat, String query) {
+        String[] toks = query.toLowerCase(Locale.ROOT).strip().isEmpty() ? new String[0] : query.toLowerCase(Locale.ROOT).strip().split("\\s+");
+        List<Entry> all = new ArrayList<>();
+        if (cat == null || cat.equals(NodeTypes.VAR)) {
+            for (Var v : graph.vars) {
+                all.add(dyn("Получить «" + v.name + "»", NodeTypes.VAR, "var.get", v.name));
+                all.add(dyn("Записать «" + v.name + "»", NodeTypes.VAR, "var.set", v.name));
+                all.add(dyn("Изменить «" + v.name + "» на…", NodeTypes.VAR, "var.add", v.name));
+            }
+        }
+        if (cat == null || cat.equals(NodeTypes.FUNC)) {
+            for (String f : graph.functionNames()) {
+                all.add(dyn("Вызвать «" + f + "»", NodeTypes.FUNC, "fn.call", f));
+                all.add(dyn("Результат «" + f + "»", NodeTypes.FUNC, "fn.callv", f));
+            }
+        }
+        for (Type t : NodeTypes.all()) {
+            if (cat != null && !t.cat.equals(cat)) continue;
+            all.add(new Entry(t.title, t.cat, t.id, Map.of(), t.searchText()));
+        }
+        if (toks.length == 0) return all;
+        List<Entry> hit = new ArrayList<>(), titleHit = new ArrayList<>();
+        for (Entry e : all) {
+            boolean ok = true;
+            for (String tk : toks) if (!e.search.contains(tk)) { ok = false; break; }
+            if (!ok) continue;
+            if (e.title.toLowerCase(Locale.ROOT).contains(toks[0])) titleHit.add(e); else hit.add(e);
+        }
+        titleHit.addAll(hit);
+        return titleHit;
+    }
+
+    private Entry dyn(String title, String cat, String type, String name) {
+        return new Entry(title, cat, type, Map.of("name", name), (title + " " + cat).toLowerCase(Locale.ROOT));
+    }
+
+    private void pick(Entry e) {
+        Node n = graph.add(e.type, Math.round(menuWx / 4) * 4.0, Math.round(menuWy / 4) * 4.0, curScript);
+        if (n != null) {
+            n.params.putAll(e.preset);
+            graph.syncVars();
+            selected = n;
+            changed(true);
+        }
+        menuOpen = false;
+    }
+
+    private void drawMenu(DrawContext ctx, TextRenderer tr, int mx, int my) {
+        menuHits.clear();
+        menuBox1 = menuBox2 = null;
+        if (!menuOpen) return;
+        boolean searching = !menuQuery.isBlank();
+        List<Entry> results = searching ? entries(null, menuQuery) : List.of();
+        List<String> cats = new ArrayList<>();
+        if (!searching) for (String c : NodeTypes.CATS) if (!entries(c, "").isEmpty()) cats.add(c);
+
+        int w1 = searching ? 250 : MENU_W;
+        int total = searching ? w1 : w1 + 2 + FLY_W;
+        int x0 = Math.max(4, Math.min(menuX, width - total - 4));
+        int maxRows = Math.max(4, Math.min(18, (height - 60) / ITEM_H));
+        int rows1 = searching ? Math.max(1, Math.min(results.size(), maxRows)) : cats.size();
+        int h1 = 26 + rows1 * ITEM_H + 4;
+        int y0 = Math.max(4, Math.min(menuY, height - h1 - 4));
+        menuBox1 = new int[]{x0, y0, w1, h1};
+
+        Render2D.round(ctx, x0 - 1, y0 - 1, w1 + 2, h1 + 2, 0xFF3A3A46);
+        Render2D.round(ctx, x0, y0, w1, h1, Theme.CARD);
+        // поле поиска
+        Render2D.round(ctx, x0 + 4, y0 + 4, w1 - 8, 15, 0xFF121217);
+        if (searching) ctx.drawText(tr, tr.trimToWidth(menuQuery + caret(), w1 - 20), x0 + 8, y0 + 8, Theme.TEXT, false);
+        else ctx.drawText(tr, "Поиск блока… (печатай)", x0 + 8, y0 + 8, Theme.TEXT_DIM, false);
+        int ry0 = y0 + 24;
+
+        if (searching) {
+            if (results.isEmpty()) ctx.drawText(tr, "Ничего не найдено", x0 + 8, ry0 + 3, Theme.TEXT_DIM, false);
+            menuScroll = Math.max(0, Math.min(menuScroll, Math.max(0, results.size() - rows1)));
+            int first = (int) menuScroll;
+            for (int k = 0; k < rows1 && first + k < results.size(); k++) {
+                Entry e = results.get(first + k);
+                int ry = ry0 + k * ITEM_H;
+                boolean hov = in(mx, my, x0 + 2, ry, w1 - 4, ITEM_H);
+                if (hov) ctx.fill(x0 + 2, ry, x0 + w1 - 2, ry + ITEM_H, Theme.CARD_HI);
+                ctx.fill(x0 + 4, ry + 2, x0 + 6, ry + ITEM_H - 2, catColor(e.cat));
+                int cw = tr.getWidth(e.cat);
+                ctx.drawText(tr, tr.trimToWidth(e.title, w1 - cw - 28), x0 + 10, ry + 3, Theme.TEXT, false);
+                ctx.drawText(tr, e.cat, x0 + w1 - 6 - cw, ry + 3, Theme.TEXT_DIM, false);
+                menuHits.add(new Btn(x0 + 2, ry, w1 - 4, ITEM_H, () -> pick(e), null));
+            }
+            scrollBar(ctx, x0 + w1 - 3, ry0, rows1 * ITEM_H, results.size(), rows1, (int) menuScroll);
+            return;
+        }
+
+        // группы
+        for (int k = 0; k < cats.size(); k++) {
+            String c = cats.get(k);
+            int ry = ry0 + k * ITEM_H;
+            boolean hov = in(mx, my, x0 + 2, ry, w1 - 4, ITEM_H);
+            if (hov && !c.equals(menuCat)) { menuCat = c; menuScroll = 0; }
+            if (c.equals(menuCat)) ctx.fill(x0 + 2, ry, x0 + w1 - 2, ry + ITEM_H, Theme.CARD_HI);
+            ctx.fill(x0 + 5, ry + 3, x0 + 9, ry + ITEM_H - 3, catColor(c));
+            ctx.drawText(tr, c, x0 + 14, ry + 3, Theme.TEXT, false);
+            String arrow = "▶";
+            ctx.drawText(tr, arrow, x0 + w1 - 6 - tr.getWidth(arrow), ry + 3, Theme.TEXT_DIM, false);
+            menuHits.add(new Btn(x0 + 2, ry, w1 - 4, ITEM_H, () -> { menuCat = c; menuScroll = 0; }, null));
+        }
+
+        // выезжающий список группы
+        if (menuCat == null) return;
+        List<Entry> list = entries(menuCat, "");
+        int fx = x0 + w1 + 2, fy = y0;
+        int rows2 = Math.max(1, Math.min(list.size(), (height - fy - 14) / ITEM_H));
+        int fh = rows2 * ITEM_H + 8;
+        menuBox2 = new int[]{fx, fy, FLY_W, fh};
+        Render2D.round(ctx, fx - 1, fy - 1, FLY_W + 2, fh + 2, 0xFF3A3A46);
+        Render2D.round(ctx, fx, fy, FLY_W, fh, Theme.CARD);
+        menuScroll = Math.max(0, Math.min(menuScroll, Math.max(0, list.size() - rows2)));
+        int first = (int) menuScroll;
+        for (int k = 0; k < rows2 && first + k < list.size(); k++) {
+            Entry e = list.get(first + k);
+            int ry = fy + 4 + k * ITEM_H;
+            boolean hov = in(mx, my, fx + 2, ry, FLY_W - 4, ITEM_H);
+            if (hov) ctx.fill(fx + 2, ry, fx + FLY_W - 2, ry + ITEM_H, Theme.CARD_HI);
+            ctx.fill(fx + 4, ry + 2, fx + 6, ry + ITEM_H - 2, catColor(e.cat));
+            ctx.drawText(tr, tr.trimToWidth(e.title, FLY_W - 22), fx + 10, ry + 3, Theme.TEXT, false);
+            menuHits.add(new Btn(fx + 2, ry, FLY_W - 4, ITEM_H, () -> pick(e), null));
+        }
+        scrollBar(ctx, fx + FLY_W - 3, fy + 4, rows2 * ITEM_H, list.size(), rows2, (int) menuScroll);
+    }
+
+    private void scrollBar(DrawContext ctx, int x, int y, int h, int total, int visible, int first) {
+        if (total <= visible) return;
+        int bh = Math.max(8, h * visible / total);
+        int by = y + (h - bh) * first / Math.max(1, total - visible);
+        ctx.fill(x, by, x + 2, by + bh, 0xFF5A5A66);
+    }
+
+    private void drawDrop(DrawContext ctx, TextRenderer tr, int mx, int my) {
+        dropHits.clear();
+        if (dropLabels == null) return;
+        int w = dropW, h = dropLabels.size() * ITEM_H + 6;
+        int x = Math.max(4, Math.min(dropX, width - w - 4)), y = Math.max(4, Math.min(dropY, height - h - 4));
+        Render2D.round(ctx, x - 1, y - 1, w + 2, h + 2, 0xFF3A3A46);
+        Render2D.round(ctx, x, y, w, h, Theme.CARD);
+        for (int i = 0; i < dropLabels.size(); i++) {
+            int ry = y + 3 + i * ITEM_H;
+            boolean hov = in(mx, my, x + 2, ry, w - 4, ITEM_H);
+            if (hov) ctx.fill(x + 2, ry, x + w - 2, ry + ITEM_H, Theme.CARD_HI);
+            ctx.drawText(tr, tr.trimToWidth(dropLabels.get(i), w - 12), x + 6, ry + 3, Theme.TEXT, false);
+            dropHits.add(new Btn(x + 2, ry, w - 4, ITEM_H, dropActs.get(i), null));
+        }
     }
 
     // ---------------- раскладка блока ----------------
@@ -325,12 +772,10 @@ public class NodeEditorScreen extends Screen {
         List<Port> outs = new ArrayList<>(t.out);
         Set<String> portParams = new HashSet<>();
         for (Port p : t.in) if (p.ptype != null) portParams.add(p.id);
-        boolean mergedFirst = false;
         for (Port p : t.in) {
             if (p.flow) {
                 Port o = outs.isEmpty() || !outs.get(0).flow ? null : outs.remove(0);
                 r.add(new RowDef(p, o, null));
-                mergedFirst = true;
             }
         }
         for (Port p : t.in) if (!p.flow) r.add(new RowDef(p, null, t.param(p.id)));
@@ -343,11 +788,57 @@ public class NodeEditorScreen extends Screen {
     private static int catColor(String cat) {
         switch (cat) {
             case NodeTypes.EVENT: return 0xFFE0A030;
-            case NodeTypes.LOGIC: return 0xFF9B7BFF;
+            case NodeTypes.FLOW: return 0xFF9B7BFF;
+            case NodeTypes.FUNC: return 0xFFF06EB0;
+            case NodeTypes.VAR: return 0xFFFF8A5C;
+            case NodeTypes.LOGIC: return 0xFF5CC8F0;
+            case NodeTypes.MATH: return 0xFF6BD06B;
+            case NodeTypes.TEXT: return 0xFFE6D45A;
+            case NodeTypes.LIST: return 0xFF36C2AE;
+            case NodeTypes.MAP: return 0xFFC0A070;
+            case NodeTypes.GAME: return 0xFF8FA8FF;
             case NodeTypes.ACTION: return 0xFF4C8DFF;
-            case NodeTypes.DRAW: return 0xFF3CC8A0;
+            case NodeTypes.DRAW: return 0xFFB4E04C;
+            case NodeTypes.ITEM: return 0xFFFFA64D;
+            case NodeTypes.ENTITY: return 0xFFFF6E6E;
+            case NodeTypes.VEC: return 0xFFB38CFF;
+            case NodeTypes.COLOR: return 0xFFFF7BD0;
+            case NodeTypes.CONT: return 0xFF9AA7C0;
+            case NodeTypes.SETTING: return 0xFF9AA0B0;
+            case NodeTypes.CODE: return 0xFFFF6B6B;
             default: return 0xFF7C8190;
         }
+    }
+
+    private static int typeColor(String type) {
+        if (type.startsWith("list")) return 0xFF36C2AE;
+        switch (type) {
+            case "text": return 0xFFE6D45A;
+            case "bool": return 0xFF5CC8F0;
+            case "map": return 0xFFC0A070;
+            case "item": return 0xFFFFA64D;
+            case "entity": return 0xFFFF6E6E;
+            case "vec3": case "blockpos": return 0xFFB38CFF;
+            case "color": return 0xFFFF7BD0;
+            case "container": return 0xFF9AA7C0;
+            case "any": return 0xFFC8C8D0;
+            default: return 0xFF6BD06B;
+        }
+    }
+
+    /** Тип данных порта с учётом типа переменной и элементов списка. */
+    private static boolean covered0(int x) { return x < -500; }
+
+    private String portType(Node n, Port p) {
+        if (p.flow) return "flow";
+        String t = graph.outType(n, p);
+        return t.startsWith("=") ? "any" : t;
+    }
+
+    private String refuse(Node fn, Port fp, Node tn, Port tp) {
+        if (fp.flow != tp.flow) return "Поток соединяется только с потоком, значение — со значением";
+        if (fp.flow) return "Эти порты потока не соединить";
+        return "Тип не подходит: " + NodeGraph.typeLabel(portType(fn, fp)) + " → " + NodeGraph.typeLabel(portType(tn, tp));
     }
 
     // ---------------- отрисовка ----------------
@@ -367,50 +858,33 @@ public class NodeEditorScreen extends Screen {
         closeBoxes.clear();
         closeNodes.clear();
         if (codeResult == null) codeResult = graph.generate();
+        // пока открыто меню, под ним ничего не подсвечивается и не нажимается
+        boolean covered = menuOpen || dropLabels != null;
+        int hmx = covered ? -1000 : mx, hmy = covered ? -1000 : my;
 
         ctx.fill(0, 0, width, height, 0xE00B0B0E);
         Render2D.round(ctx, 6, 6, width - 12, height - 12, Theme.bg());
 
         // ---- верхняя полоса ----
-        String nameShown = editName ? editBuf + (System.currentTimeMillis() / 500 % 2 == 0 ? "|" : "") : graph.name;
+        String nameShown = editName ? editBuf + caret() : graph.name;
         int nw = Math.max(110, Math.min(220, tr.getWidth(nameShown) + 16));
         Render2D.round(ctx, 16, 9, nw, 15, editName ? Theme.CARD_HI : Theme.CARD);
         ctx.drawText(tr, tr.trimToWidth(nameShown, nw - 10), 21, 13, Theme.TEXT, false);
-        btns.add(new Btn(16, 9, nw, 15, () -> { editName = true; editBuf = graph.name; }, null));
+        btns.add(new Btn(16, 9, nw, 15, () -> { editName = true; editBuf = graph.name; editMax = 60; }, null));
         if (dirty) ctx.drawText(tr, "●", 16 + nw + 6, 13, 0xFFFFC840, false);
 
         int x = width - 16;
-        x = topBtn(ctx, tr, mx, my, x, showCode ? "Код: вкл" : "Код: выкл", () -> showCode = !showCode);
-        x = topBtn(ctx, tr, mx, my, x, "Открыть", () -> openList = !openList);
-        x = topBtn(ctx, tr, mx, my, x, "Новый", this::fresh);
-        x = topBtn(ctx, tr, mx, my, x, "Сохранить  Ctrl+S", this::save);
-        x = topBtn(ctx, tr, mx, my, x, "Редактор кода", () -> {
+        x = topBtn(ctx, tr, hmx, hmy, x, showCode ? "Код: вкл" : "Код: выкл", () -> showCode = !showCode);
+        x = topBtn(ctx, tr, hmx, hmy, x, "Открыть", () -> openList = !openList);
+        x = topBtn(ctx, tr, hmx, hmy, x, "Новый", this::fresh);
+        x = topBtn(ctx, tr, hmx, hmy, x, "Сохранить  Ctrl+S", this::save);
+        x = topBtn(ctx, tr, hmx, hmy, x, "Редактор кода", () -> {
             if (dirty) { Toasts.push("Сначала сохрани (Ctrl+S)"); return; }
             client.setScreen(new ScriptEditorScreen(this, base == null ? null : base + ".js"));
         });
 
-        // ---- палитра ----
-        int py = TOP + 6;
-        Render2D.round(ctx, 10, py, PALETTE, height - py - 12, Theme.sidebar());
-        ctx.enableScissor(10, py, 10 + PALETTE, height - 12);
-        int yy = (int) (py + 4 - paletteScroll);
-        String lastCat = "";
-        for (Type t : NodeTypes.all()) {
-            if (!t.cat.equals(lastCat)) {
-                lastCat = t.cat;
-                yy += 4;
-                ctx.fill(16, yy + 3, 20, yy + 7, catColor(t.cat));
-                ctx.drawText(tr, t.cat.toUpperCase(Locale.ROOT), 25, yy, Theme.TEXT_DIM, false);
-                yy += 12;
-            }
-            boolean hov = mx >= 12 && mx < 10 + PALETTE - 2 && my >= yy && my < yy + 13 && my >= py && my < height - 12;
-            if (hov) ctx.fill(12, yy, 10 + PALETTE - 2, yy + 13, Theme.CARD_HI);
-            ctx.drawText(tr, tr.trimToWidth(t.title, PALETTE - 22), 20, yy + 3, Theme.TEXT, false);
-            Type tt = t;
-            palette.add(new Btn(12, Math.max(yy, py), PALETTE - 4, 13, () -> addNode(tt), null));
-            yy += 14;
-        }
-        ctx.disableScissor();
+        // ---- левая панель: скрипты и переменные ----
+        drawSidebar(ctx, tr, hmx, hmy);
 
         // ---- холст ----
         int cx0 = PALETTE + 16, cy0 = TOP + 6, cx1 = (showCode ? width - codeW() - 6 : width - 10), cy1 = height - 12;
@@ -421,25 +895,42 @@ public class NodeEditorScreen extends Screen {
         int gx0 = (int) (((panX % step) + step) % step), gy0 = (int) (((panY % step) + step) % step);
         for (int gx = cx0 + gx0; gx < cx1; gx += step) for (int gy = cy0 + gy0; gy < cy1; gy += step) ctx.fill(gx, gy, gx + 1, gy + 1, 0xFF23232B);
 
-        // блоки (раскладка + провода считаются по тем же координатам)
+        // блоки текущего скрипта (раскладка + провода считаются по тем же координатам)
         Map<Integer, int[]> heights = new HashMap<>();
-        for (Node n : graph.nodes) drawNode(ctx, tr, n, mx, my, heights);
+        boolean any = false;
+        for (Node n : graph.nodes) {
+            if (n.script != curScript || n.def() == null) continue;
+            any = true;
+            drawNode(ctx, tr, n, hmx, hmy, heights);
+        }
         // провода поверх блоков, но под курсором
         for (Link l : graph.links) {
             PortHit a = findPort(l.from, l.fromPort, true), b = findPort(l.to, l.toPort, false);
             if (a == null || b == null) continue;
             boolean flow = a.port.flow;
-            wire(ctx, a.x, a.y, b.x, b.y, flow ? 0xFFE8E8EE : catColor(a.node.def().cat) | 0xFF000000);
+            wire(ctx, a.x, a.y, b.x, b.y, flow ? 0xFFE8E8EE : typeColor(portType(a.node, a.port)) | 0xFF000000);
         }
         if (wireNode != null) {
             PortHit a = findPort(wireNode.id, wirePort.id, wireFromOutput);
             if (a != null) wire(ctx, wireFromOutput ? a.x : (int) wireX, wireFromOutput ? a.y : (int) wireY, wireFromOutput ? (int) wireX : a.x, wireFromOutput ? (int) wireY : a.y, 0xFFFFC840);
         }
-        if (graph.nodes.isEmpty()) {
-            ctx.drawText(tr, "Пусто. Выбери блок слева — начни с «Событие».", cx0 + 16, cy0 + 16, Theme.TEXT_DIM, false);
-            ctx.drawText(tr, "Тяни от кружка к кружку, чтобы соединить. ПКМ по кружку — убрать провод.", cx0 + 16, cy0 + 30, Theme.TEXT_DIM, false);
+        if (!any) {
+            ctx.drawText(tr, "Пусто. Нажми ПРАВОЙ кнопкой по холсту — откроется меню блоков (группы и поиск).", cx0 + 16, cy0 + 24, Theme.TEXT_DIM, false);
+            ctx.drawText(tr, "Начни с группы «Событие». Тяни от кружка к кружку, чтобы соединить. ПКМ по кружку — убрать провод.", cx0 + 16, cy0 + 38, Theme.TEXT_DIM, false);
         }
+        Script cs = graph.script(curScript);
+        if (cs != null) ctx.drawText(tr, "Скрипт: " + cs.name, cx0 + 8, cy0 + 6, 0xFF5A5A66, false);
         ctx.disableScissor();
+
+        // подсказка с типом порта
+        if (!covered0(hmx)) for (PortHit ph : ports) {
+            if (ph.port.flow || Math.abs(hmx - ph.x) > 6 || Math.abs(hmy - ph.y) > 6) continue;
+            String tip = NodeGraph.typeLabel(portType(ph.node, ph.port)) + (ph.output ? " (выход)" : " (вход)");
+            int tw = tr.getWidth(tip) + 8, tx = Math.min(hmx + 10, cx1 - tw - 2);
+            Render2D.round(ctx, tx, hmy - 16, tw, 13, 0xF0101015);
+            ctx.drawText(tr, tip, tx + 4, hmy - 14, typeColor(portType(ph.node, ph.port)), false);
+            break;
+        }
 
         // ---- нижняя строка ----
         String status = hint;
@@ -481,20 +972,149 @@ public class NodeEditorScreen extends Screen {
                 }, null));
             }
         }
+
+        // ---- всплывающие меню поверх всего ----
+        drawMenu(ctx, tr, mx, my);
+        drawDrop(ctx, tr, mx, my);
         super.render(ctx, mx, my, delta);
+    }
+
+    // ---------------- левая панель ----------------
+    private void palHit(int x, int y, int w, int h, int top, int bottom, Runnable left, Runnable right) {
+        int y0 = Math.max(y, top), y1 = Math.min(y + h, bottom);
+        if (y1 > y0) palette.add(new Btn(x, y0, w, y1 - y0, left, right));
+    }
+
+    private int sideHeader(DrawContext ctx, TextRenderer tr, String title, int y, int mx, int my, int top, int bottom, Runnable plus) {
+        int x0 = 15, w = PALETTE - 10;
+        ctx.drawText(tr, title, x0 + 2, y + 3, Theme.TEXT_DIM, false);
+        int bx = x0 + w - 16;
+        boolean hov = in(mx, my, bx, y, 16, 13) && my >= top && my < bottom;
+        Render2D.round(ctx, bx, y, 16, 13, hov ? Theme.CARD_HI : Theme.CARD);
+        ctx.drawText(tr, "+", bx + 5, y + 3, Theme.TEXT, false);
+        palHit(bx, y, 16, 13, top, bottom, plus, null);
+        return y + 16;
+    }
+
+    private void drawSidebar(DrawContext ctx, TextRenderer tr, int mx, int my) {
+        int px = 10, py = TOP + 6, bottom = height - 12;
+        Render2D.round(ctx, px, py, PALETTE, bottom - py, Theme.sidebar());
+        ctx.enableScissor(px, py, px + PALETTE, bottom);
+        int viewH = bottom - py - 8;
+        paletteScroll = Math.max(0, Math.min(paletteScroll, Math.max(0, sideContentH - viewH)));
+        int startY = py + 4;
+        int y = (int) (startY - paletteScroll);
+        int x0 = px + 5, w = PALETTE - 10;
+
+        // ---- скрипты внутри модуля ----
+        y = sideHeader(ctx, tr, "СКРИПТЫ МОДУЛЯ", y, mx, my, py, bottom, this::addScript);
+        boolean many = graph.scripts.size() > 1;
+        for (Script s : new ArrayList<>(graph.scripts)) {
+            int h = 15;
+            boolean cur = s.id == curScript, hov = in(mx, my, x0, y, w, h) && my >= py && my < bottom;
+            if (cur) Render2D.round(ctx, x0, y, w, h, Theme.CARD_HI);
+            else if (hov) Render2D.round(ctx, x0, y, w, h, Theme.CARD);
+            ctx.fill(x0 + 4, y + 5, x0 + 8, y + 9, cur ? Theme.ACCENT : 0xFF4A4A55);
+            boolean ed = editingKey("script:" + s.id);
+            String label = ed ? editBuf + caret() : s.name;
+            ctx.drawText(tr, tr.trimToWidth(label, w - (many ? 44 : 28)), x0 + 13, y + 4, Theme.TEXT, false);
+            String cnt = Integer.toString(graph.nodeCount(s.id));
+            ctx.drawText(tr, cnt, x0 + w - (many ? 14 : 4) - tr.getWidth(cnt), y + 4, Theme.TEXT_DIM, false);
+            if (many) {
+                boolean hx = in(mx, my, x0 + w - 12, y, 12, h);
+                ctx.drawText(tr, "×", x0 + w - 10, y + 4, hx ? 0xFFFF6060 : 0xFF8A8A94, false);
+                palHit(x0 + w - 12, y, 12, h, py, bottom, () -> deleteScript(s), null);
+            }
+            palHit(x0, y, w, h, py, bottom, () -> { if (cur) renameScript(s); else switchScript(s.id); }, () -> renameScript(s));
+            y += h + 1;
+        }
+        ctx.drawText(tr, "Клик по текущему — переименовать", x0 + 2, y + 2, 0xFF5A5A66, false);
+        y += 14;
+
+        // ---- переменные ----
+        y = sideHeader(ctx, tr, "ПЕРЕМЕННЫЕ", y, mx, my, py, bottom, this::addVariable);
+        if (graph.vars.isEmpty()) {
+            ctx.drawText(tr, "Пока нет. Нажми «+»", x0 + 2, y + 2, 0xFF5A5A66, false);
+            y += 14;
+        }
+        for (Var v : new ArrayList<>(graph.vars)) y = drawVarRow(ctx, tr, v, x0, y, w, mx, my, py, bottom);
+        y += 6;
+        ctx.drawText(tr, "Блоки — ПКМ по холсту", x0 + 2, y + 2, 0xFF5A5A66, false);
+        ctx.drawText(tr, "ПКМ по блоку — действия", x0 + 2, y + 13, 0xFF5A5A66, false);
+        y += 28;
+        sideContentH = y - (startY - paletteScroll);
+        ctx.disableScissor();
+    }
+
+    private int drawVarRow(DrawContext ctx, TextRenderer tr, Var v, int x0, int y, int w, int mx, int my, int top, int bottom) {
+        int h = 28;
+        boolean vis = my >= top && my < bottom;
+        Render2D.round(ctx, x0, y, w, h, Theme.CARD);
+
+        // строка 1: тип, имя, удалить
+        String tl = NodeGraph.varTypeLabel(v.type);
+        int bw = tr.getWidth(tl) + 8;
+        boolean hb = vis && in(mx, my, x0 + 3, y + 2, bw, 11);
+        Render2D.round(ctx, x0 + 3, y + 2, bw, 11, hb ? 0xFF3A3A46 : 0xFF2A2A34);
+        ctx.drawText(tr, tl, x0 + 7, y + 4, typeColor(v.type), false);
+        palHit(x0 + 3, y + 2, bw, 11, top, bottom, () -> cycleVarType(v, false), () -> cycleVarType(v, true));
+
+        int nx = x0 + 3 + bw + 5;
+        boolean edName = editingKey("vn:" + v.name);
+        String nm = edName ? editBuf + caret() : v.name;
+        ctx.drawText(tr, tr.trimToWidth(nm, x0 + w - 14 - nx), nx, y + 4, Theme.TEXT, false);
+        palHit(nx, y + 1, x0 + w - 14 - nx, 13, top, bottom, () -> renameVar(v), null);
+        boolean hx = vis && in(mx, my, x0 + w - 12, y, 12, 14);
+        ctx.drawText(tr, "×", x0 + w - 10, y + 4, hx ? 0xFFFF6060 : 0xFF8A8A94, false);
+        palHit(x0 + w - 12, y, 12, 14, top, bottom, () -> deleteVar(v), null);
+
+        // строка 2: начальное значение и кнопки «взять» / «задать»
+        int y2 = y + 15;
+        int sw = tr.getWidth("задать") + 8, gw = tr.getWidth("взять") + 8;
+        int setX = x0 + w - 3 - sw, getX = setX - 3 - gw;
+        int fx = x0 + 12, fw = getX - fx - 3;
+        ctx.drawText(tr, "=", x0 + 4, y2 + 2, Theme.TEXT_DIM, false);
+        boolean edVal = editingKey("vi:" + v.name);
+        boolean editable = !v.type.equals("list") && !v.type.equals("map");
+        boolean hv = vis && editable && in(mx, my, fx, y2, fw, 11);
+        Render2D.round(ctx, fx, y2, fw, 11, edVal ? 0xFF2D2D38 : hv ? 0xFF24242D : 0xFF18181E);
+        String val;
+        switch (v.type) {
+            case "list": val = "[ ]"; break;
+            case "map": val = "{ }"; break;
+            case "bool": val = v.init.strip().equals("true") ? "да" : "нет"; break;
+            case "text": val = "\"" + v.init + "\""; break;
+            default: val = v.init;
+        }
+        if (edVal) val = editBuf + caret();
+        ctx.drawText(tr, tr.trimToWidth(val, fw - 6), fx + 3, y2 + 2, editable ? Theme.TEXT : Theme.TEXT_DIM, false);
+        if (editable) palHit(fx, y2, fw, 11, top, bottom, () -> editVarInit(v), null);
+
+        boolean hg = vis && in(mx, my, getX, y2, gw, 11), hs = vis && in(mx, my, setX, y2, sw, 11);
+        Render2D.round(ctx, getX, y2, gw, 11, hg ? 0xFF3A3A46 : 0xFF2A2A34);
+        ctx.drawText(tr, "взять", getX + 4, y2 + 2, Theme.TEXT, false);
+        Render2D.round(ctx, setX, y2, sw, 11, hs ? 0xFF3A3A46 : 0xFF2A2A34);
+        ctx.drawText(tr, "задать", setX + 4, y2 + 2, Theme.TEXT, false);
+        palHit(getX, y2, gw, 11, top, bottom, () -> addNodeAtView("var.get", v.name), null);
+        palHit(setX, y2, sw, 11, top, bottom, () -> addNodeAtView("var.set", v.name), null);
+        return y + h + 2;
+    }
+
+    /** Кладёт блок в видимую часть холста (для кнопок «взять» / «задать»). */
+    private void addNodeAtView(String type, String varName) {
+        int cx0 = PALETTE + 16, cy0 = TOP + 6;
+        int k = graph.nodeCount(curScript) % 6;
+        double x = cx0 + 30 - panX + k * 22, y = cy0 + 30 - panY + k * 22;
+        Node n = graph.add(type, Math.round(x / 4) * 4.0, Math.round(y / 4) * 4.0, curScript);
+        if (n == null) return;
+        n.params.put("name", varName);
+        selected = n;
+        changed(true);
     }
 
     private PortHit findPort(int nodeId, String portId, boolean output) {
         for (PortHit p : ports) if (p.node.id == nodeId && p.port.id.equals(portId) && p.output == output) return p;
         return null;
-    }
-
-    private void addNode(Type t) {
-        int cx0 = PALETTE + 16, cy0 = TOP + 6;
-        double x = cx0 + 30 - panX + (graph.nodes.size() % 6) * 22, y = cy0 + 30 - panY + (graph.nodes.size() % 6) * 22;
-        Node n = graph.add(t.id, Math.round(x / 4) * 4, Math.round(y / 4) * 4);
-        selected = n;
-        changed(true);
     }
 
     private int topBtn(DrawContext ctx, TextRenderer tr, int mx, int my, int right, String label, Runnable a) {
@@ -528,7 +1148,7 @@ public class NodeEditorScreen extends Screen {
             int cy = ry + ROW / 2 - 1;
             if (r.left != null) {
                 Link l = graph.linkInto(n.id, r.left.id);
-                drawPort(ctx, x, cy, r.left, col);
+                drawPort(ctx, x, cy, r.left, typeColor(portType(n, r.left)));
                 ports.add(new PortHit(n, r.left, false, x, cy));
                 if (!r.left.flow) {
                     if (l == null && r.field != null) {
@@ -541,7 +1161,7 @@ public class NodeEditorScreen extends Screen {
                 drawField(ctx, tr, n, r.field, x + 8, ry, NODE_W - 16, mx, my);
             }
             if (r.right != null) {
-                drawPort(ctx, x + NODE_W, cy, r.right, col);
+                drawPort(ctx, x + NODE_W, cy, r.right, typeColor(portType(n, r.right)));
                 ports.add(new PortHit(n, r.right, true, x + NODE_W, cy));
                 String lab = r.right.label;
                 if (!lab.isEmpty()) ctx.drawText(tr, lab, x + NODE_W - 10 - tr.getWidth(lab), ry + 2, Theme.TEXT_DIM, false);
@@ -567,13 +1187,14 @@ public class NodeEditorScreen extends Screen {
         boolean editing = editParam == p && editNode == n;
         boolean hov = mx >= x && mx < x + w && my >= y && my < y + ROW - 1;
         Render2D.round(ctx, x, y, w, ROW - 2, editing ? 0xFF2D2D38 : hov ? 0xFF24242D : 0xFF1A1A21);
-        String val = editing ? editBuf + (System.currentTimeMillis() / 500 % 2 == 0 ? "|" : "") : n.param(p.id);
+        String val = editing ? editBuf + caret() : n.param(p.id);
         if (p.type.equals("bool")) val = val.equals("true") ? "да" : "нет";
-        if (val.isEmpty() && !editing) val = "…";
+        if (val.isEmpty() && !editing) val = p.type.equals("var") || p.type.equals("fn") ? "выбрать…" : "…";
         String label = p.label + ": ";
         int lw = tr.getWidth(label);
         ctx.drawText(tr, tr.trimToWidth(label, w - 30), x + 4, y + 2, Theme.TEXT_DIM, false);
-        ctx.drawText(tr, tr.trimToWidth(val, Math.max(10, w - lw - 8)), x + 4 + lw, y + 2, Theme.TEXT, false);
+        int vcol = p.type.equals("var") ? 0xFFFF8A5C : p.type.equals("fn") ? 0xFFF06EB0 : Theme.TEXT;
+        ctx.drawText(tr, tr.trimToWidth(val, Math.max(10, w - lw - 8)), x + 4 + lw, y + 2, vcol, false);
     }
 
     private void wire(DrawContext ctx, int x1, int y1, int x2, int y2, int color) {

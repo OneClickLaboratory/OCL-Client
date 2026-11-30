@@ -49,6 +49,19 @@ public final class MenuSounds {
         PRESETS.put("Кнопка", "block.stone_button.click_on");
         PRESETS.put("Опыт", "entity.experience_orb.pickup");
         PRESETS.put("Книга", "item.book.page_turn");
+        PRESETS.put("Деревянная кнопка", "block.wooden_button.click_on");
+        PRESETS.put("Нажимная плита", "block.stone_pressure_plate.click_on");
+        PRESETS.put("Компаратор", "block.comparator.click");
+        PRESETS.put("Удар", "entity.player.attack.strong");
+        PRESETS.put("Взмах", "entity.player.attack.sweep");
+        PRESETS.put("Урон", "entity.player.hurt");
+        PRESETS.put("Подбор предмета", "entity.item.pickup");
+        PRESETS.put("Тотем", "item.totem.use");
+        PRESETS.put("Колокол", "block.bell.use");
+        PRESETS.put("Наковальня", "block.anvil.use");
+        PRESETS.put("Выстрел из лука", "entity.arrow.shoot");
+        PRESETS.put("Слизень", "entity.slime.jump");
+        PRESETS.put("Бочка", "block.barrel.open");
     }
 
     private static final AtomicInteger PLAYING = new AtomicInteger();

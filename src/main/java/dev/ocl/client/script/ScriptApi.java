@@ -22,8 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * API, доступное скрипту. Только чтение состояния игры, вывод на экран и сообщения в чат.
- * Нет ни управления персонажем, ни атак, ни установки блоков, ни работы с пакетами, ни доступа к файлам.
+ * API, доступное скрипту: чтение состояния игры, вывод на экран, сообщения в чат и ограниченное управление
+ * (selectSlot, use). Нет атак, установки блоков, работы с пакетами и доступа к файлам.
  */
 final class ScriptApi {
     private ScriptApi() {}
@@ -135,10 +135,13 @@ final class ScriptApi {
         in.global("settings", inst.settings);
         // ----- состояние игры -----
         in.global("me", in.fn("me", (i, s, a) -> me(i)));
+        in.global("container", in.fn("container", (i, sc, a) -> container(i, a)));
         in.global("inventory", in.fn("inventory", (i, s, a) -> inventory(i)));
         in.global("entities", in.fn("entities", (i, s, a) -> entities(i, a)));
         in.global("world", in.fn("world", (i, s, a) -> world(i)));
         in.global("block", in.fn("block", (i, s, a) -> block(a)));
+        in.global("selectSlot", in.fn("selectSlot", (i, s, a) -> selectSlot(inst, i, num(a, 0))));
+        in.global("use", in.fn("use", (i, s, a) -> useItem(inst, i)));
         in.global("ticks", in.fn("ticks", (i, s, a) -> inst.module == null ? 0.0 : (double) inst.module.ticks()));
         in.global("color", in.fn("color", (i, s, a) -> (double) (((int) num(a, 0) & 255) << 16 | ((int) num(a, 1) & 255) << 8 | ((int) num(a, 2) & 255))));
         in.global("hsv", in.fn("hsv", (i, s, a) -> (double) (java.awt.Color.HSBtoRGB((float) num(a, 0), (float) num(a, 1), (float) num(a, 2)) & 0xFFFFFF)));
@@ -158,6 +161,34 @@ final class ScriptApi {
         return (double) t.id;
     }
 
+    // ---------------- ограниченное управление ----------------
+    private static int ctlCalls;
+    private static long ctlTick = -1;
+
+    /** Не больше 10 действий управления в тик на все скрипты и только пока модуль включён. */
+    private static boolean mayControl(ScriptInstance inst) {
+        if (inst.loading || inst.module == null || !inst.module.isEnabled() || mc.player == null || mc.world == null) return false;
+        long t = mc.world.getTime();
+        if (t != ctlTick) { ctlTick = t; ctlCalls = 0; }
+        return ++ctlCalls <= 10;
+    }
+
+    /** selectSlot(0..8): выбрать слот хотбара. Возвращает true, если слот выбран. */
+    private static Object selectSlot(ScriptInstance inst, Interp in, double n) {
+        if (!mayControl(inst) || Double.isNaN(n)) return false;
+        int slot = (int) n;
+        if (slot < 0 || slot > 8) return false;
+        mc.player.getInventory().selectedSlot = slot;
+        return true;
+    }
+
+    /** use(): использовать предмет в основной руке (как правая кнопка мыши). */
+    private static Object useItem(ScriptInstance inst, Interp in) {
+        if (!mayControl(inst) || mc.interactionManager == null) return false;
+        mc.interactionManager.interactItem(mc.player, net.minecraft.util.Hand.MAIN_HAND);
+        return true;
+    }
+
     // ---------------- чтение состояния ----------------
     private static JSObject stackObj(Interp in, ItemStack st) {
         JSObject o = in.obj();
@@ -168,7 +199,77 @@ final class ScriptApi {
         o.put("damage", empty ? 0.0 : (double) st.getDamage());
         o.put("maxDamage", empty ? 0.0 : (double) st.getMaxDamage());
         o.put("empty", empty);
+        JSArray ench = in.arr();
+        if (!empty) {
+            try {
+                for (var e : st.getEnchantments().getEnchantmentEntries()) {
+                    JSObject eo = in.obj();
+                    eo.put("id", e.getKey().getKey().map(k -> k.getValue().toString()).orElse("?"));
+                    eo.put("level", (double) e.getIntValue());
+                    ench.list.add(eo);
+                }
+            } catch (Throwable ignored) {}
+        }
+        o.put("enchants", ench);
+        JSArray tags = in.arr(), comps = in.arr();
+        if (!empty) {
+            try { st.streamTags().forEach(t -> tags.list.add(t.id().toString())); } catch (Throwable ignored) {}
+            try {
+                for (var t : st.getComponents().getTypes()) {
+                    Identifier cid = Registries.DATA_COMPONENT_TYPE.getId(t);
+                    if (cid != null) comps.list.add(cid.toString());
+                }
+            } catch (Throwable ignored) {}
+        }
+        o.put("tags", tags);
+        o.put("components", comps);
         return o;
+    }
+
+    private static JSObject vec(Interp in, double x, double y, double z) {
+        JSObject v = in.obj();
+        v.put("x", x); v.put("y", y); v.put("z", z);
+        return v;
+    }
+
+    private static JSArray effectsOf(Interp in, LivingEntity le) {
+        JSArray fx = in.arr();
+        for (var e : le.getStatusEffects()) {
+            JSObject eo = in.obj();
+            eo.put("id", e.getEffectType().getKey().map(k -> k.getValue().toString()).orElse("?"));
+            eo.put("level", (double) (e.getAmplifier() + 1));
+            eo.put("seconds", (double) (e.getDuration() / 20));
+            fx.list.add(eo);
+        }
+        return fx;
+    }
+
+    /** container("player") — слоты игрока 0-35, броня 36-39, вторая рука 40; container("open") — открытый сундук и т.п. */
+    private static Object container(Interp in, Object[] a) {
+        if (mc.player == null) return null;
+        String which = a.length > 0 ? str(a, 0) : "player";
+        JSObject c = in.obj();
+        JSArray slots = in.arr();
+        if (which.equals("open")) {
+            var h = mc.player.currentScreenHandler;
+            if (h == null || h == mc.player.playerScreenHandler) return null;
+            c.put("title", mc.currentScreen == null ? "" : mc.currentScreen.getTitle().getString());
+            for (int k = 0; k < h.slots.size() && k < 100; k++) {
+                JSObject o = stackObj(in, h.slots.get(k).getStack());
+                o.put("slot", (double) k);
+                slots.list.add(o);
+            }
+        } else {
+            var inv = mc.player.getInventory();
+            c.put("title", "inventory");
+            for (int k = 0; k < inv.size() && k < 41; k++) {
+                JSObject o = stackObj(in, inv.getStack(k));
+                o.put("slot", (double) k);
+                slots.list.add(o);
+            }
+        }
+        c.put("slots", slots);
+        return c;
     }
 
     private static Object me(Interp in) {
@@ -177,6 +278,13 @@ final class ScriptApi {
         JSObject o = in.obj();
         o.put("name", p.getName().getString());
         o.put("x", p.getX()); o.put("y", p.getY()); o.put("z", p.getZ());
+        o.put("pos", vec(in, p.getX(), p.getY(), p.getZ()));
+        o.put("velocity", vec(in, p.getVelocity().x, p.getVelocity().y, p.getVelocity().z));
+        o.put("type", "player"); o.put("player", true); o.put("distance", 0.0);
+        o.put("mainHand", stackObj(in, p.getMainHandStack()));
+        o.put("offHand", stackObj(in, p.getOffHandStack()));
+        o.put("blocking", p.isBlocking());
+        o.put("shield", p.getMainHandStack().isOf(net.minecraft.item.Items.SHIELD) || p.getOffHandStack().isOf(net.minecraft.item.Items.SHIELD));
         o.put("yaw", (double) p.getYaw()); o.put("pitch", (double) p.getPitch());
         o.put("health", (double) p.getHealth()); o.put("maxHealth", (double) p.getMaxHealth());
         o.put("absorption", (double) p.getAbsorptionAmount());
@@ -211,15 +319,7 @@ final class ScriptApi {
         armor.put("legs", stackObj(in, p.getEquippedStack(net.minecraft.entity.EquipmentSlot.LEGS)));
         armor.put("feet", stackObj(in, p.getEquippedStack(net.minecraft.entity.EquipmentSlot.FEET)));
         o.put("armorItems", armor);
-        JSArray fx = in.arr();
-        for (var e : p.getStatusEffects()) {
-            JSObject eo = in.obj();
-            eo.put("id", e.getEffectType().getKey().map(k -> k.getValue().toString()).orElse("?"));
-            eo.put("level", (double) (e.getAmplifier() + 1));
-            eo.put("seconds", (double) (e.getDuration() / 20));
-            fx.list.add(eo);
-        }
-        o.put("effects", fx);
+        o.put("effects", effectsOf(in, p));
         return o;
     }
 
@@ -254,16 +354,35 @@ final class ScriptApi {
             String type = Registries.ENTITY_TYPE.getId(e.getType()).getPath();
             boolean isPlayer = e instanceof net.minecraft.entity.player.PlayerEntity;
             if (only != null && !only.equals(type) && !(only.equals("player") && isPlayer)) continue;
-            JSObject o = in.obj();
-            o.put("type", type);
-            o.put("name", e.getName().getString());
-            o.put("player", isPlayer);
-            o.put("x", e.getX()); o.put("y", e.getY()); o.put("z", e.getZ());
-            o.put("distance", (double) e.distanceTo(mc.player));
-            if (e instanceof LivingEntity le) { o.put("health", (double) le.getHealth()); o.put("maxHealth", (double) le.getMaxHealth()); }
-            r.list.add(o);
+            r.list.add(entityObj(in, e));
         }
         return r;
+    }
+
+    /** Описание существа для скрипта (события attack и список entities). */
+    static JSObject entityObj(Interp in, Entity e) {
+        JSObject o = in.obj();
+        o.put("type", Registries.ENTITY_TYPE.getId(e.getType()).getPath());
+        o.put("name", e.getName().getString());
+        o.put("player", e instanceof net.minecraft.entity.player.PlayerEntity);
+        o.put("x", e.getX()); o.put("y", e.getY()); o.put("z", e.getZ());
+        o.put("pos", vec(in, e.getX(), e.getY(), e.getZ()));
+        o.put("velocity", vec(in, e.getVelocity().x, e.getVelocity().y, e.getVelocity().z));
+        o.put("speed", Math.sqrt(e.getVelocity().lengthSquared()) * 20.0);
+        o.put("distance", mc.player == null ? 0.0 : (double) e.distanceTo(mc.player));
+        o.put("health", 0.0); o.put("maxHealth", 0.0); o.put("armor", 0.0);
+        o.put("blocking", false); o.put("shield", false);
+        o.put("mainHand", stackObj(in, null)); o.put("offHand", stackObj(in, null));
+        o.put("effects", in.arr());
+        if (e instanceof LivingEntity le) {
+            o.put("health", (double) le.getHealth()); o.put("maxHealth", (double) le.getMaxHealth());
+            o.put("armor", (double) le.getArmor());
+            o.put("mainHand", stackObj(in, le.getMainHandStack())); o.put("offHand", stackObj(in, le.getOffHandStack()));
+            o.put("blocking", le.isBlocking());
+            o.put("shield", le.getMainHandStack().isOf(net.minecraft.item.Items.SHIELD) || le.getOffHandStack().isOf(net.minecraft.item.Items.SHIELD));
+            o.put("effects", effectsOf(in, le));
+        }
+        return o;
     }
 
     private static Object world(Interp in) {
@@ -296,8 +415,15 @@ final class ScriptApi {
         return Registries.BLOCK.getId(mc.world.getBlockState(pos).getBlock()).toString();
     }
 
+    private static int ch(Object v) { return v instanceof Double d ? Math.max(0, Math.min(255, (int) Math.round(d))) : 0; }
+
     // ---------------- рисование ----------------
     private static int argb(Object v, int dflt) {
+        if (v instanceof JSObject o && o.has("r")) {
+            int r = ch(o.get("r")), g = ch(o.get("g")), b = ch(o.get("b"));
+            int al = o.has("a") ? ch(o.get("a")) : 255;
+            return al << 24 | r << 16 | g << 8 | b;
+        }
         if (v instanceof String s) {
             String h = s.startsWith("#") ? s.substring(1) : s;
             try {
