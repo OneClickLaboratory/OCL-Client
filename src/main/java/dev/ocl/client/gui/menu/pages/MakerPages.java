@@ -297,7 +297,7 @@ public final class MakerPages {
 
     // ------------------------------------------------------------------ ресурспаки
 
-    public static final class Packs extends Hub {
+    private static final class PackProjects extends Hub {
         @Override MakerScreen.Mode mode() { return MakerScreen.Mode.TEXTURE; }
         @Override String kind() { return MakerStore.TEXTURES; }
         @Override String heading() { return "Ресурспаки"; }
@@ -333,6 +333,81 @@ public final class MakerPages {
             button(c, x + c.w() - 100, y, 100, 14, on ? "Перезагрузить" : "Включить пак", mx, my, !on, () -> MakerPack.enable());
             y += 20;
             return y;
+        }
+    }
+
+    // ------------------------------------------------------------------ ресурспаки: вкладки «Текстуры» и «Перенос под версию»
+
+    /** Категория «Ресурспаки»: сверху две вкладки, под ними либо проекты текстур, либо перенос пака под версию. */
+    public static final class Packs extends MenuModel.Page {
+        private static final String[] TABS = {"Текстуры", "Перенос под версию"};
+        private static final int BAR = 24;
+
+        private final PackProjects projects = new PackProjects();
+        private final PackMigratePage migrate = new PackMigratePage();
+        private final List<Hit> hits = new ArrayList<>();
+        private int tab;
+
+        private MenuModel.Page active() { return tab == 1 ? migrate : projects; }
+
+        private PageContext sub(PageContext c) {
+            return new PageContext(c.ctx(), c.tr(), c.x(), c.y() + BAR, c.w(), c.h() - BAR);
+        }
+
+        private void setTab(int t) {
+            if (t == tab) return;
+            active().blur();
+            tab = t;
+        }
+
+        @Override
+        public void render(PageContext c, int mx, int my) {
+            DrawContext ctx = c.ctx();
+            TextRenderer tr = c.tr();
+            hits.clear();
+            int x = c.x();
+            for (int i = 0; i < TABS.length; i++) {
+                final int idx = i;
+                int w = tr.getWidth(TABS[i]) + 20;
+                boolean on = i == tab;
+                boolean hov = mx >= x && mx < x + w && my >= c.y() && my < c.y() + 18;
+                ctx.fill(x, c.y(), x + w, c.y() + 18, on ? Theme.CARD_HI : hov ? Theme.CARD_HI : Theme.CARD);
+                if (on) ctx.fill(x, c.y() + 16, x + w, c.y() + 18, Theme.ACCENT);
+                ctx.drawText(tr, TABS[i], x + 10, c.y() + 5, on ? Theme.TEXT : Theme.TEXT_DIM, false);
+                hits.add(new Hit(x, c.y(), w, 18, () -> setTab(idx)));
+                x += w + 4;
+            }
+            active().render(sub(c), mx, my);
+        }
+
+        @Override
+        public boolean mouseClicked(PageContext c, double mx, double my, int button) {
+            if (button == 0 && my >= c.y() && my < c.y() + BAR) {
+                for (Hit h : hits) {
+                    if (h.in(mx, my)) { h.action().run(); return true; }
+                }
+                return false;
+            }
+            return active().mouseClicked(sub(c), mx, my, button);
+        }
+
+        @Override public boolean keyPressed(int key, int scan, int mods) { return active().keyPressed(key, scan, mods); }
+        @Override public boolean charTyped(char chr, int mods) { return active().charTyped(chr, mods); }
+        @Override public boolean scrolled(double amount) { return active().scrolled(amount); }
+        @Override public boolean mouseDragged(double mx) { return active().mouseDragged(mx); }
+        @Override public void mouseReleased() { active().mouseReleased(); }
+
+        @Override
+        public void filesDropped(List<java.nio.file.Path> paths) {
+            // перетащили пак в окно — это всегда про перенос
+            setTab(1);
+            migrate.filesDropped(paths);
+        }
+
+        @Override
+        public void blur() {
+            projects.blur();
+            migrate.blur();
         }
     }
 }
