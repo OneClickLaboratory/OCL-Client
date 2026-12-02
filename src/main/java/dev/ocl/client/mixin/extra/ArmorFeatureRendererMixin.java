@@ -1,6 +1,7 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.render.ArmorVisibilityModule;
+import dev.ocl.client.module.render.PulseTrimsModule;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.feature.ArmorFeatureRenderer;
 import net.minecraft.client.util.math.MatrixStack;
@@ -21,11 +22,15 @@ public class ArmorFeatureRendererMixin {
             return;
         }
         ArmorVisibilityModule.translucent = ArmorVisibilityModule.fades(state);
+        PulseTrimsModule.active = PulseTrimsModule.applies(state);
+        dev.ocl.client.module.render.FakeTrimModule.local = state instanceof dev.ocl.client.cosmetics.LocalFlag lf && lf.oclIsLocal();
     }
 
     @Inject(method = "render", at = @At("RETURN"), require = 0)
     private void ocl$armorTail(MatrixStack matrices, VertexConsumerProvider vcp, int light, @Coerce Object state,
                                float limbAngle, float limbDistance, CallbackInfo ci) {
         ArmorVisibilityModule.translucent = false;
+        PulseTrimsModule.active = false;
+        dev.ocl.client.module.render.FakeTrimModule.local = false;
     }
 }

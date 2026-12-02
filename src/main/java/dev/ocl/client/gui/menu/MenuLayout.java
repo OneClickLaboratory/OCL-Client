@@ -7,6 +7,7 @@ import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
+import dev.ocl.client.gui.menu.pages.SoundsPage;
 import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
 import dev.ocl.client.gui.menu.pages.MakerPages;
 import dev.ocl.client.gui.menu.pages.ModuleCreatorPage;
@@ -116,7 +117,10 @@ public final class MenuLayout {
         picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed), m("Optimization", placed));
         Tab hands = visual.tab("Прицел и руки");
         hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed));
-        visual.tab("Броня").add(m("Броня игроков", placed));
+        visual.tab("Броня").add(m("Броня игроков", placed), m("Fake Trim", placed), m("Пульсирующая отделка", placed));
+        visual.tab("Свет и руды").add(m("Свечение источников света", placed), m("Светящиеся руды", placed));
+        visual.tab("Мир и небо").add(m("Небо, солнце и луна", placed), m("Облачка чата", placed));
+        visual.tab("Предметы и анимации").add(m("Инструменты на спине", placed), m("Осмотр предмета", placed));
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
@@ -152,7 +156,7 @@ public final class MenuLayout {
         info.sub("Позиция").add(m("Координаты", placed), m("Скорость", placed));
         Tab gear = hud.tab("Экипировка");
         gear.add(m("Броня", placed), m("Эффекты", placed), m("Счётчик предметов", placed));
-        hud.tab("Оформление").add(m("Watermark", placed), m("Звуки меню", placed), m("Прозрачность интерфейса", placed));
+        hud.tab("Оформление").add(m("Watermark", placed), m("Прозрачность интерфейса", placed));
 
         Module assetEditor = m("Asset Editor", placed);
         List<Module> scriptMods = take(Category.SCRIPTS, placed);
@@ -178,6 +182,13 @@ public final class MenuLayout {
         main.cat("settings", "Настройки", "settings").page(SettingsPage::new);
 
         all.add(main);
+
+        // ---------------- Меню «Sounds»: студия звуков и все функции про звук ----------------
+        Menu sounds = new Menu("sounds", "Sounds");
+        sounds.cat("studio", "Студия звуков", "sounds").page(SoundsPage::new);
+        sounds.cat("sound_modules", "Функции звука", "settings")
+                .add(m("Звуки меню", placed), m("Микшер звуков", placed), m("Звуки действий", placed), m("Звуки клавиш", placed));
+        all.add(sounds);
 
         // ---------------- Меню «Graphs»: песочница и модули, созданные пользователем ----------------
         Menu graphs = new Menu("graphs", "Graphs");

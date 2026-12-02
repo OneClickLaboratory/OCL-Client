@@ -92,4 +92,21 @@ public class KeySoundsModule extends Module {
         if (mc.getWindow() == null || window != mc.getWindow().getHandle() || !m.allowed()) return;
         m.play(m.mouse, 1.1f);
     }
+
+    // ---- для страницы Sounds ----
+    public java.util.LinkedHashMap<String, ModeSetting> slotMap() {
+        java.util.LinkedHashMap<String, ModeSetting> m = new java.util.LinkedHashMap<>();
+        m.put("Обычные клавиши", normal);
+        m.put("Пробел", space);
+        m.put("Enter", enter);
+        m.put("Backspace / Delete", back);
+        m.put("Shift / Ctrl / Alt", mods);
+        m.put("Отпускание клавиши", release);
+        m.put("Клик мыши", mouse);
+        return m;
+    }
+    public ModeSetting whereSetting() { return where; }
+    public NumberSetting volumeSetting() { return volume; }
+    public BoolSetting randomSetting() { return random; }
+    public BoolSetting repeatSetting() { return repeat; }
 }

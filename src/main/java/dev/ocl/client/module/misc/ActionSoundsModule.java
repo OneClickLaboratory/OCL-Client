@@ -110,4 +110,9 @@ public class ActionSoundsModule extends Module {
         wasDead = dead;
         wasLevel = p.experienceLevel;
     }
+
+    // ---- для страницы Sounds ----
+    public ModeSetting choiceOf(Act a) { return choice.get(a); }
+    public NumberSetting volOf(Act a) { return vol.get(a); }
+    public NumberSetting masterSetting() { return master; }
 }

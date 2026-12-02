@@ -27,7 +27,7 @@ public final class CosmeticsPage extends MenuModel.Page {
     private static final int LEFT_W = 130, CARD_W = 72, CARD_H = 96, GAP = 8;
 
     private final List<Hit> hits = new ArrayList<>();
-    private int tab; // 0 плащи, 1 банданы
+    private int tab; // 0 плащи, 1 банданы, 2 щиты
 
     @Override
     public void render(PageContext c, int mx, int my) {
@@ -49,14 +49,15 @@ public final class CosmeticsPage extends MenuModel.Page {
             ctx.drawText(tr, "Превью — в игре", bx1 + 10, by1 + 50, Theme.TEXT_DIM, false);
         }
         int ry = by2 + 8;
-        Cosmetics.Item cape = Cosmetics.cape(), band = Cosmetics.bandana();
+        Cosmetics.Item cape = Cosmetics.cape(), band = Cosmetics.bandana(), shield = Cosmetics.shield();
         equippedRow(ctx, tr, x + 8, ry, LEFT_W - 16, "Плащ", cape, mx, my, () -> Cosmetics.setCape(""));
         equippedRow(ctx, tr, x + 8, ry + 20, LEFT_W - 16, "Бандана", band, mx, my, () -> Cosmetics.setBandana(""));
+        equippedRow(ctx, tr, x + 8, ry + 40, LEFT_W - 16, "Щит", shield, mx, my, () -> Cosmetics.setShield(""));
         ctx.drawText(tr, "Видно только тебе", x + 8, y + ph - 14, 0xFF6E6E78, false);
 
         // ---------- правая часть: выбор ----------
         int rx = x + LEFT_W + 10, rw = w - LEFT_W - 10;
-        String[] tabs = {"Плащи", "Банданы"};
+        String[] tabs = {"Плащи", "Банданы", "Щиты"};
         int tx = rx;
         for (int i = 0; i < tabs.length; i++) {
             int tw = tr.getWidth(tabs[i]) + 20;
@@ -70,8 +71,8 @@ public final class CosmeticsPage extends MenuModel.Page {
             tx += tw + 4;
         }
 
-        List<Cosmetics.Item> items = tab == 0 ? Cosmetics.CAPES : Cosmetics.BANDANAS;
-        Cosmetics.Item cur = tab == 0 ? cape : band;
+        List<Cosmetics.Item> items = tab == 0 ? Cosmetics.CAPES : tab == 1 ? Cosmetics.BANDANAS : Cosmetics.SHIELDS;
+        Cosmetics.Item cur = tab == 0 ? cape : tab == 1 ? band : shield;
         int perRow = Math.max(1, (rw + GAP) / (CARD_W + GAP));
         int gy = y + 28;
         for (int i = -1; i < items.size(); i++) {
@@ -87,12 +88,12 @@ public final class CosmeticsPage extends MenuModel.Page {
                 ctx.drawText(tr, "—", cx + CARD_W / 2 - tr.getWidth("—") / 2, cy + 38, Theme.TEXT_DIM, false);
                 center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
             } else {
-                drawIcon(ctx, it, cx + CARD_W / 2, cy + 10, tab == 0 ? 0.5f : 0.5f, tab == 0 ? 64 : 32);
+                drawIcon(ctx, it, cx + CARD_W / 2, cy + 10, 0.5f, tab == 1 ? 32 : 64);
                 center(ctx, tr, it.title(), cx, cy + CARD_H - 14, sel ? Theme.TEXT : 0xFFB4B4BE);
             }
             hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
                 String id = it == null ? "" : it.id();
-                if (tab == 0) Cosmetics.setCape(sel ? "" : id); else Cosmetics.setBandana(sel ? "" : id);
+                if (tab == 0) Cosmetics.setCape(sel ? "" : id); else if (tab == 1) Cosmetics.setBandana(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
             }));
         }
     }

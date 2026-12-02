@@ -1,6 +1,8 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.render.EnchantGlintModule;
+import dev.ocl.client.module.render.GlowItemsModule;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.item.HeldItemRenderer;
@@ -20,6 +22,7 @@ public class HeldItemGlintMixin {
                                 float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices,
                                 VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
         EnchantGlintModule.beginHeld(item);
+        GlowItemsModule.heldBegin(item);
     }
 
     @Inject(method = "renderFirstPersonItem", at = @At("RETURN"), require = 0)
@@ -27,5 +30,12 @@ public class HeldItemGlintMixin {
                               float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices,
                               VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
         EnchantGlintModule.endHeld(vertexConsumers);
+        GlowItemsModule.heldEnd();
+    }
+
+    /** Источники света в руке: буферы рисуются с подсветкой (GlowItemsModule). */
+    @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true, require = 0)
+    private VertexConsumerProvider ocl$heldLight(VertexConsumerProvider p) {
+        return GlowItemsModule.wrapHeld(p);
     }
 }

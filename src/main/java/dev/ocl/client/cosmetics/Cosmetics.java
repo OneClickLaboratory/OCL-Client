@@ -7,7 +7,7 @@ import net.minecraft.util.Identifier;
 
 import java.util.List;
 
-/** Косметика: каталог плащей и бандан и то, что сейчас надето (config/oclclient/cosmetics.json). Видна только у тебя. */
+/** Косметика: каталог плащей, бандан и щитов и то, что сейчас надето (config/oclclient/cosmetics.json). Видна только у тебя. */
 public final class Cosmetics {
     /** texture — текстура на модель; icon — картинка для меню (iconW×iconH пикселей). */
     public record Item(String id, String title, Identifier texture, Identifier icon, int iconW, int iconH) {}
@@ -22,9 +22,14 @@ public final class Cosmetics {
             new Item("usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64),
             new Item("white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64));
 
+    public static final List<Item> SHIELDS = List.of(
+            new Item("white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128),
+            new Item("usa", "Флаг США", tex("shield_usa.png"), tex("icons/shield_usa.png"), 80, 128));
+
     private static final class State {
         String cape = "";
         String bandana = "";
+        String shield = "";
     }
 
     private static State state;
@@ -36,6 +41,7 @@ public final class Cosmetics {
             state = DataStore.load("cosmetics.json", State.class, new State());
             if (state.cape == null) state.cape = "";
             if (state.bandana == null) state.bandana = "";
+            if (state.shield == null) state.shield = "";
         }
         return state;
     }
@@ -47,8 +53,10 @@ public final class Cosmetics {
 
     public static Item cape() { return find(CAPES, st().cape); }
     public static Item bandana() { return find(BANDANAS, st().bandana); }
+    public static Item shield() { return find(SHIELDS, st().shield); }
 
     public static void setCape(String id) { st().cape = id == null ? "" : id; DataStore.save("cosmetics.json", st()); }
+    public static void setShield(String id) { st().shield = id == null ? "" : id; DataStore.save("cosmetics.json", st()); }
     public static void setBandana(String id) { st().bandana = id == null ? "" : id; DataStore.save("cosmetics.json", st()); }
 
     /** Плащ для подмены в SkinTextures: только для своего игрока. */

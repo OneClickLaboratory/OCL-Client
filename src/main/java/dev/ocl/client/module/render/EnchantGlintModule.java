@@ -168,7 +168,9 @@ public class EnchantGlintModule extends Module {
         ItemStack s = current;
         if (s == null) return;
         try {
-            if (!s.isEmpty() && s.hasGlint() && vcp instanceof VertexConsumerProvider.Immediate imm) imm.draw();
+            Object v = vcp;
+            while (v instanceof dev.ocl.client.util.Wrapped w) v = w.inner();
+            if (!s.isEmpty() && s.hasGlint() && v instanceof VertexConsumerProvider.Immediate imm) imm.draw();
         } catch (Throwable ignored) {}
         current = null;
     }

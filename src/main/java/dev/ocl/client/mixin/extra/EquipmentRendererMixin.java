@@ -2,6 +2,7 @@ package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.render.ArmorDamageModule;
 import dev.ocl.client.module.render.ArmorVisibilityModule;
+import dev.ocl.client.module.render.PulseTrimsModule;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.equipment.EquipmentRenderer;
 import net.minecraft.item.ItemStack;
@@ -24,13 +25,13 @@ public class EquipmentRendererMixin {
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, require = 0)
     private ItemStack ocl$captureStack(ItemStack stack) {
         ArmorDamageModule.currentWorn = stack;
-        return stack;
+        return dev.ocl.client.module.render.FakeTrimModule.apply(stack);
     }
 
     /** Прозрачная броня игрока: слои брони рисуются полупрозрачным слоем (см. ArmorVisibilityModule). */
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, require = 0)
     private VertexConsumerProvider ocl$fadeProvider(VertexConsumerProvider p) {
-        return ArmorVisibilityModule.wrap(p);
+        return PulseTrimsModule.wrapProvider(ArmorVisibilityModule.wrap(p));
     }
 
     /** Цвет слоя умножается на цвет прочности. Нулевой цвет (слой пропускается) не трогаем. */

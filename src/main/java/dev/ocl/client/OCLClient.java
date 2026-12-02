@@ -28,6 +28,7 @@ import dev.ocl.client.util.Toasts;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
+import dev.ocl.client.cosmetics.BackToolsFeatureRenderer;
 import dev.ocl.client.cosmetics.BandanaFeatureRenderer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -58,7 +59,10 @@ public class OCLClient implements ClientModInitializer {
 
         // Косметика: бандана рисуется слоем на модели игрока
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, renderer, helper, ctx) -> {
-            if (renderer instanceof PlayerEntityRenderer per) helper.register(new BandanaFeatureRenderer(per));
+            if (renderer instanceof PlayerEntityRenderer per) {
+                helper.register(new BandanaFeatureRenderer(per));
+                helper.register(new BackToolsFeatureRenderer(per));
+            }
         });
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
@@ -109,6 +113,7 @@ public class OCLClient implements ClientModInitializer {
 
         WorldRenderEvents.START.register(c -> ModuleManager.frame());
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
+        WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.CustomSkyboxModule::render);
         WorldRenderEvents.END.register(c -> {
             if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();
             if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply();

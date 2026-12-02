@@ -52,4 +52,9 @@ public class MenuSoundsModule extends Module {
     public static void refreshIfOpened() {
         if (INSTANCE != null) INSTANCE.refresh();
     }
+
+    // ---- для страницы Sounds ----
+    public ModeSetting choiceOf(MenuSounds.Action a) { return choice.get(a); }
+    public NumberSetting volOf(MenuSounds.Action a) { return actionVolume.get(a); }
+    public NumberSetting volumeSetting() { return volume; }
 }
