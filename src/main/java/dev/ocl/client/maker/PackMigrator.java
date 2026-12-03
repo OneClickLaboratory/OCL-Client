@@ -327,9 +327,11 @@ public final class PackMigrator {
             int srcFormat = formatOf(metaObj);
             if (srcFormat < 0) throw new IOException("В pack.mcmeta нет pack_format");
             if (srcFormat < 4) throw new IOException("Паки старше 1.13 не поддерживаются (формат " + srcFormat + ")");
-            if (srcFormat >= target.format()) {
-                throw new IOException("Пак уже под эту версию или новее (" + labelOf(srcFormat) + ")");
+            if (srcFormat == target.format()) {
+                throw new IOException("Пак уже под эту версию (" + labelOf(srcFormat) + ")");
             }
+            // можно и в обратную сторону — на более старую версию
+            final boolean down = target.format() < srcFormat;
 
             List<String> warns = new ArrayList<>();
 
@@ -345,12 +347,19 @@ public final class PackMigrator {
 
             int renamed = 0;
             List<String[]> refs = new ArrayList<>();
-            for (Rule r : RULES) {
-                if (r.since() <= srcFormat || r.since() > target.format()) continue;
-                String from = NS + r.from();
-                String to = NS + r.to();
-                if (!r.keepOld() && !r.from().endsWith(".mcmeta")) {
-                    String a = refOf(r.from()), b = refOf(r.to());
+            // вверх правила идут по возрастанию версии, вниз — в обратном порядке (цепочки переименований разворачиваются назад)
+            List<Rule> ordered = new ArrayList<>(RULES);
+            if (down) java.util.Collections.reverse(ordered);
+            for (Rule r : ordered) {
+                boolean applies = down ? (r.since() > target.format() && r.since() <= srcFormat)
+                                       : (r.since() > srcFormat && r.since() <= target.format());
+                if (!applies) continue;
+                String fromP = down ? r.to() : r.from();
+                String toP = down ? r.from() : r.to();
+                String from = NS + fromP;
+                String to = NS + toP;
+                if (!r.keepOld() && !fromP.endsWith(".mcmeta")) {
+                    String a = refOf(fromP), b = refOf(toP);
                     if (a != null && b != null) refs.add(new String[]{a, b});
                 }
                 Out o = byOut.get(from);
@@ -371,6 +380,25 @@ public final class PackMigrator {
                 if (!from.endsWith(".mcmeta")) renamed++;
             }
 
+            // лунный лист при понижении ниже 1.21.11: 8 файлов склеиваются обратно в moon_phases.png
+            List<Out> moonParts = null;
+            if (down && srcFormat >= 75 && target.format() < 75) {
+                List<Out> found = new ArrayList<>();
+                for (String ph : MOON) {
+                    Out part = byOut.get(NS + "textures/environment/celestial/moon/" + ph + ".png");
+                    if (part == null) { found = null; break; }
+                    found.add(part);
+                }
+                if (found != null && !byOut.containsKey(MOON_SHEET)) {
+                    moonParts = found;
+                    for (Out part : found) { byOut.remove(part.out); outs.remove(part); }
+                    for (String ph : MOON) {
+                        Out mm = byOut.remove(NS + "textures/environment/celestial/moon/" + ph + ".png.mcmeta");
+                        if (mm != null) outs.remove(mm);
+                    }
+                }
+            }
+
             // лунный лист (1.21.11): 8 отдельных файлов
             Out moon = null;
             if (srcFormat < 75 && target.format() >= 75) {
@@ -380,7 +408,8 @@ public final class PackMigrator {
                 if (moonMeta != null) outs.remove(moonMeta);
             }
 
-            addWarnings(warns, names, byOut, srcFormat, target.format());
+            if (down) addDownWarnings(warns, names, srcFormat, target.format());
+            else addWarnings(warns, names, byOut, srcFormat, target.format());
 
             // ---- запись
             Files.createDirectories(outDir);
@@ -393,7 +422,7 @@ public final class PackMigrator {
             Set<String> written = new HashSet<>();
 
             try (ZipOutputStream zo = new ZipOutputStream(Files.newOutputStream(tmp))) {
-                int total = outs.size() + (moon != null ? 1 : 0), i = 0;
+                int total = outs.size() + (moon != null || moonParts != null ? 1 : 0), i = 0;
                 for (Out o : outs) {
                     if (++i % 50 == 0) pr.update(0.1f + 0.85f * i / Math.max(1, total), "Переношу файлы… " + i + "/" + total);
                     if (!written.add(o.out)) continue;
@@ -445,6 +474,11 @@ public final class PackMigrator {
                     } else {
                         renamed++;
                     }
+                }
+                if (moonParts != null) {
+                    pr.update(0.96f, "Склеиваю лунный лист…");
+                    if (mergeMoon(zo, written, s, moonParts)) renamed++;
+                    else warns.add("Фазы луны не удалось склеить в moon_phases.png (разный размер или не png) — собери лист 4×2 вручную");
                 }
             } catch (IOException | RuntimeException e) {
                 try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
@@ -505,6 +539,53 @@ public final class PackMigrator {
         }
         if (to >= 84 && from < 84) {
             w.add("С 26.1 тип прозрачности выбирается по текстуре: случайные полупрозрачные пиксели в «твёрдых» блоках станут просвечивать");
+        }
+    }
+
+    private static void addDownWarnings(List<String> w, List<String> names, int from, int to) {
+        w.add("Пак переносится на более СТАРУЮ версию: известные переименования развёрнуты назад, а то, чего в старой версии нет (новые блоки, предметы, мобы), останется в паке неиспользованным");
+        boolean items = false, equipment = false, sprites = false, shaders = false;
+        for (String n : names) {
+            if (n.startsWith(NS + "items/") && n.endsWith(".json")) items = true;
+            if (n.startsWith(NS + "equipment/")) equipment = true;
+            if (n.startsWith(NS + "textures/gui/sprites/")) sprites = true;
+            if (n.startsWith(NS + "shaders/")) shaders = true;
+        }
+        if (from >= 46 && to < 46 && items) {
+            w.add("Файлы items/*.json (с 1.21.4) старые версии не читают — кастомные модели предметов нужно вернуть в models/item через overrides вручную");
+        }
+        if (from >= 42 && to < 42 && equipment) {
+            w.add("Описания брони equipment/*.json (с 1.21.2) старые версии не читают — ванильные текстуры брони я вернул в models/armor, свои комплекты настрой вручную");
+        }
+        if (from >= 18 && to < 18 && sprites) {
+            w.add("Спрайты интерфейса gui/sprites появились в 1.20.2 — в более старых версиях интерфейс берётся из gui/icons.png и gui/widgets.png, автоматически я их не собираю");
+        }
+        if (from >= 55 && to < 55) {
+            w.add("В 1.21.5 корова, свинья и курица перерисованы — в старой версии их текстуры могут выглядеть иначе");
+        }
+        if (shaders) {
+            w.add("В паке есть шейдеры: между версиями они менялись — проверь их вручную, я их не трогал");
+        }
+    }
+
+    private static boolean mergeMoon(ZipOutputStream zo, Set<String> written, Source s, List<Out> parts) {
+        try {
+            BufferedImage[] im = new BufferedImage[8];
+            int tw = 0, th = 0;
+            for (int i = 0; i < 8; i++) {
+                try (InputStream in = s.open(parts.get(i).src)) { im[i] = ImageIO.read(in); }
+                if (im[i] == null) return false;
+                if (i == 0) { tw = im[0].getWidth(); th = im[0].getHeight(); }
+                else if (im[i].getWidth() != tw || im[i].getHeight() != th) return false;
+            }
+            BufferedImage sheet = new BufferedImage(tw * 4, th * 2, BufferedImage.TYPE_INT_ARGB);
+            for (int i = 0; i < 8; i++) sheet.getGraphics().drawImage(im[i], (i % 4) * tw, (i / 4) * th, null);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            ImageIO.write(sheet, "png", bo);
+            if (written.add(MOON_SHEET)) put(zo, MOON_SHEET, bo.toByteArray());
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

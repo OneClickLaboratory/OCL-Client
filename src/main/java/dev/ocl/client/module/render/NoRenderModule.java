@@ -24,11 +24,12 @@ public class NoRenderModule extends Module {
     private final BoolSetting hurtTilt = add(new BoolSetting("Тряска камеры при уроне", false));
     private final BoolSetting totem = add(new BoolSetting("Анимация тотема", false));
     private final BoolSetting spyglass = add(new BoolSetting("Оверлей подзорной трубы", false));
+    private final BoolSetting bobber = add(new BoolSetting("Поплавок удочки (и леска)", false));
 
     private final Double[] saved = new Double[3];
 
     public NoRenderModule() {
-        super("NoRender", "Отключает экранные эффекты: тошноту, огонь, затемнение Хранителя и др.", Category.RENDER);
+        super("NoRender", "Отключает экранные эффекты: тошноту, огонь, затемнение Хранителя, поплавок удочки и др.", Category.RENDER);
         INSTANCE = this;
     }
 
@@ -75,4 +76,5 @@ public class NoRenderModule extends Module {
     public static boolean noHurtTilt() { return INSTANCE != null && on(INSTANCE.hurtTilt); }
     public static boolean noTotem()    { return INSTANCE != null && on(INSTANCE.totem); }
     public static boolean noSpyglass() { return INSTANCE != null && on(INSTANCE.spyglass); }
+    public static boolean noBobber()   { return INSTANCE != null && on(INSTANCE.bobber); }
 }

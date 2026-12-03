@@ -85,7 +85,7 @@ public final class PackMigratePage extends MenuModel.Page {
 
         ctx.enableScissor(x, viewTop, x + w, viewBottom);
 
-        ctx.drawText(tr, "Перенос ресурспака под новую версию", x + 2, y + 2, Theme.TEXT, true);
+        ctx.drawText(tr, "Перенос ресурспака на любую версию (новее или старше)", x + 2, y + 2, Theme.TEXT, true);
         ctx.drawText(tr, tr.trimToWidth("Меняет pack.mcmeta и названия текстур, которые Mojang переименовала.", w - 6), x + 2, y + 14, Theme.TEXT_DIM, false);
         y += 30;
 
@@ -137,7 +137,7 @@ public final class PackMigratePage extends MenuModel.Page {
         for (PackMigrator.Target t : PackMigrator.TARGETS) {
             int cw = tr.getWidth(t.label()) + 12;
             if (cx + cw > x + w) { cx = x; y += 19; }
-            boolean ok = selFormat < 0 || t.format() > selFormat;
+            boolean ok = selFormat < 0 || t.format() != selFormat;
             boolean on = t.equals(target);
             boolean hov = ok && mx >= cx && mx < cx + cw && my >= y && my < y + 15 && my >= viewTop && my < viewBottom;
             int bg = on ? Theme.ACCENT : !ok ? 0xFF18181D : hov ? Theme.CARD_HI : Theme.CARD;
@@ -312,7 +312,7 @@ public final class PackMigratePage extends MenuModel.Page {
         selName = n;
         path = p.toString();
         selFormat = PackMigrator.detectFormat(p);
-        if (target != null && selFormat >= 0 && target.format() <= selFormat) target = null;
+        if (target != null && selFormat >= 0 && target.format() == selFormat) target = null;
         typing = false;
         resetOutput();
     }

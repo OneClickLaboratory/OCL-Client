@@ -209,6 +209,11 @@ public final class ModuleManager {
         register(new AutoSethomeModule());
         register(new QuickReportModule());
         register(new TrapAlertModule());
+        register(new dev.ocl.client.module.misc.MultiHotbarModule());
+        register(new dev.ocl.client.module.misc.HotbarDragModule());
+        register(new dev.ocl.client.module.misc.FastXpModule());
+        register(new dev.ocl.client.module.misc.DeathSorterModule());
+        register(new dev.ocl.client.module.misc.HighlighterModule());
     }
 
     public static void register(Module m) { MODULES.add(m); }

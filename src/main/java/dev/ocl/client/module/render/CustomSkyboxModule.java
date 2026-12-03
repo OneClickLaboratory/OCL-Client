@@ -119,17 +119,26 @@ public class CustomSkyboxModule extends Module {
         if (m == null || !m.isEnabled()) return;
         try {
             m.draw(c);
-        } catch (Throwable ignored) {
-            // небо не должно ронять игру
+        } catch (Throwable t) {
+            // небо не должно ронять игру, но ошибку покажем один раз в лог
+            if (!errorLogged) {
+                errorLogged = true;
+                t.printStackTrace();
+            }
         }
     }
+
+    private static boolean errorLogged;
 
     private void draw(WorldRenderContext c) {
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientWorld w = mc.world;
         MatrixStack ms = c.matrixStack();
         VertexConsumerProvider vcp = c.consumers();
-        if (w == null || ms == null || !(vcp instanceof VertexConsumerProvider.Immediate imm)) return;
+        if (w == null) return;
+        // запасные пути: если Fabric не отдал стек матриц или буфер — берём свои (камера вращается матрицей вида в RenderSystem)
+        VertexConsumerProvider.Immediate imm = vcp instanceof VertexConsumerProvider.Immediate i0 ? i0
+                : mc.getBufferBuilders().getEntityVertexConsumers();
         if (where.is("Только Верхний мир") && w.getRegistryKey() != World.OVERWORLD) return;
         sync();
         if (sky == null && sun == null && moon == null) return;
@@ -137,7 +146,7 @@ public class CustomSkyboxModule extends Module {
         long now = System.currentTimeMillis();
         float far = mc.gameRenderer.getFarPlaneDistance();
         float R = far * 0.9f;
-        Matrix4f mat = new Matrix4f(ms.peek().getPositionMatrix());
+        Matrix4f mat = ms != null ? new Matrix4f(ms.peek().getPositionMatrix()) : new Matrix4f();
 
         Fog prev = RenderSystem.getShaderFog();
         RenderSystem.setShaderFog(Fog.DUMMY);
@@ -174,6 +183,11 @@ public class CustomSkyboxModule extends Module {
                 sv(vc, mat, R, u1, p0, v0, flip, c);
                 sv(vc, mat, R, u1, p1, v1, flip, c);
                 sv(vc, mat, R, u0, p1, v1, flip, c);
+                // обратный обход: если у слоя включено отсечение граней, внутренняя сторона сферы всё равно видна
+                sv(vc, mat, R, u0, p1, v1, flip, c);
+                sv(vc, mat, R, u1, p1, v1, flip, c);
+                sv(vc, mat, R, u1, p0, v0, flip, c);
+                sv(vc, mat, R, u0, p0, v0, flip, c);
             }
         }
         imm.draw(layer);

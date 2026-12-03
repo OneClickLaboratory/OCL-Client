@@ -1,6 +1,7 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.misc.ContainerPreviewModule;
+import dev.ocl.client.module.misc.HighlighterModule;
 import dev.ocl.client.module.render.ArmorDamageModule;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -42,6 +43,7 @@ public abstract class HandledScreenMixin {
     /** ArmorDamage: цветная подсветка слота с бронёй под иконкой. */
     @Inject(method = "drawSlot", at = @At("HEAD"), require = 0)
     private void ocl$armorTint(DrawContext context, Slot slot, CallbackInfo ci) {
+        HighlighterModule.drawSlot(context, slot);
         ArmorDamageModule.drawSlotTint(context, slot);
     }
 }

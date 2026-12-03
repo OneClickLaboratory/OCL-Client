@@ -5,6 +5,7 @@ import dev.ocl.client.gui.menu.MenuModel.Group;
 import dev.ocl.client.gui.menu.MenuModel.Menu;
 import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.pages.AccountPage;
+import dev.ocl.client.gui.menu.pages.BuilderPalettePage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
 import dev.ocl.client.gui.menu.pages.SoundsPage;
@@ -28,6 +29,18 @@ import java.util.Set;
  */
 public final class MenuLayout {
     private static List<Menu> menus;
+
+    /** Функции про звук: показываются только в меню «Sounds». */
+    public static final String[] SOUND_MODULES = {"Звуки меню", "Микшер звуков", "Звуки действий", "Звуки клавиш"};
+    /** Функции «Builder studio»: показываются только в своём меню. */
+    public static final String[] BUILDER_MODULES = {"Несколько хотбаров"};
+
+    /** Относится ли функция к отдельным меню (Sounds / Builder studio) и не должна попадать в обычное. */
+    public static boolean isSeparate(Module m) {
+        for (String n : SOUND_MODULES) if (n.equals(m.name)) return true;
+        for (String n : BUILDER_MODULES) if (n.equals(m.name)) return true;
+        return false;
+    }
 
     private MenuLayout() {}
 
@@ -62,7 +75,8 @@ public final class MenuLayout {
         Group g = home.group("");
         for (Category c : Category.values()) {
             if (c == Category.CONFIGS) continue;
-            List<Module> list = ModuleManager.byCategory(c);
+            List<Module> list = new ArrayList<>();
+            for (Module x : ModuleManager.byCategory(c)) if (!isSeparate(x)) list.add(x);
             if (!list.isEmpty()) g.tab(c.title).addAll(list);
         }
         for (Menu src : menus()) for (Cat c : src.cats) if (!c.id.equals("home")) m.cats.add(c);
@@ -124,7 +138,8 @@ public final class MenuLayout {
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
-        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed), m("Автосортировка", placed));
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed));
+        items.sub("Опыт").add(m("Fast XP", placed));
         items.sub("Выброс").add(m("Защита выброса", placed), m("Мусор", placed));
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
         player.tab("Предупреждения").add(m("Алерты", placed));
@@ -161,6 +176,19 @@ public final class MenuLayout {
         Module assetEditor = m("Asset Editor", placed);
         List<Module> scriptMods = take(Category.SCRIPTS, placed);
 
+        // функции звука живут только в меню «Sounds» — резервируем их до сбора «Прочее»
+        List<Module> soundMods = new ArrayList<>();
+        for (String n : SOUND_MODULES) {
+            Module sm = m(n, placed);
+            if (sm != null) soundMods.add(sm);
+        }
+        // функции «Builder studio» тоже живут только в своём меню
+        List<Module> builderMods = new ArrayList<>();
+        for (String n : BUILDER_MODULES) {
+            Module bm = m(n, placed);
+            if (bm != null) builderMods.add(bm);
+        }
+
         // всё, что не поставили вручную
         List<Module> rest = new ArrayList<>();
         for (Module m : ModuleManager.all()) if (placed.add(m)) rest.add(m);
@@ -186,8 +214,7 @@ public final class MenuLayout {
         // ---------------- Меню «Sounds»: студия звуков и все функции про звук ----------------
         Menu sounds = new Menu("sounds", "Sounds");
         sounds.cat("studio", "Студия звуков", "sounds").page(SoundsPage::new);
-        sounds.cat("sound_modules", "Функции звука", "settings")
-                .add(m("Звуки меню", placed), m("Микшер звуков", placed), m("Звуки действий", placed), m("Звуки клавиш", placed));
+        sounds.cat("sound_modules", "Функции звука", "settings").add(soundMods.toArray(new Module[0]));
         all.add(sounds);
 
         // ---------------- Меню «Graphs»: песочница и модули, созданные пользователем ----------------
@@ -209,6 +236,12 @@ public final class MenuLayout {
         maker.cat("crosshairs", "Прицелы", "gamepad").page(MakerPages.Crosshairs::new);
         maker.cat("packs", "Ресурспаки", "assets").page(MakerPages.Packs::new);
         all.add(maker);
+
+        // ---------------- Меню «Builder studio»: помощники строителя ----------------
+        Menu builder = new Menu("builder", "Builder studio");
+        builder.cat("palette", "Блоки по цвету", "builder").page(BuilderPalettePage::new);
+        builder.cat("builder_modules", "Функции строителя", "settings").add(builderMods.toArray(new Module[0]));
+        all.add(builder);
 
         return all;
     }

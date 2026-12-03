@@ -7,6 +7,13 @@ import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.projectile.ProjectileUtil;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.client.option.SimpleOption;
 import org.lwjgl.glfw.GLFW;
 
@@ -21,14 +28,20 @@ public class ZoomModule extends Module {
     private final BoolSetting scroll = add(new BoolSetting("Колесо меняет зум", true));
     private final BoolSetting overlay = add(new BoolSetting("Круглая виньетка (труба)", true));
     private final BoolSetting lowerSens = add(new BoolSetting("Снижать чувствительность", true));
+    private final BoolSetting distance = add(new BoolSetting("Показывать расстояние до цели", true));
 
-    private boolean wasDown, toggled, active;
+    /** Предел безлимитного зума (колесом): дальше float-проекция всё равно не растёт. */
+    private static final double MAX_ZOOM = 1_000_000.0;
+
+    private boolean wasDown, toggled, active, wasActive;
+    /** Текущий уровень зума: стартует с настройки «Приближение», колесом меняется без верхнего предела. */
+    private double userLevel = 4;
     private double current = 1.0;
     private long last = System.nanoTime();
     private double savedSens = -1;
 
     public ZoomModule() {
-        super("Zoom", "Подзорная труба: приближение по нажатию клавиши", Category.RENDER);
+        super("Zoom", "Подзорная труба: безлимитное приближение колесом и расстояние до цели", Category.RENDER);
         INSTANCE = this;
         setEnabled(true);
     }
@@ -53,7 +66,10 @@ public class ZoomModule extends Module {
         double dt = Math.min(0.1, (now - last) / 1e9);
         last = now;
 
-        double target = active ? level.get() : 1.0;
+        if (active && !wasActive) userLevel = level.get();
+        wasActive = active;
+
+        double target = active ? userLevel : 1.0;
         if (smooth.get()) current += (target - current) * Math.min(1.0, dt * 12.0);
         else current = target;
         if (Math.abs(current - target) < 0.002) current = target;
@@ -69,7 +85,9 @@ public class ZoomModule extends Module {
     /** Колесо мыши во время зума. true — событие поглощено (хотбар не листается). */
     public boolean onScroll(double vertical) {
         if (!isEnabled() || !scroll.get() || !active || mc.currentScreen != null) return false;
-        level.set(level.get() + vertical);
+        // множитель вместо сложения: приближать можно бесконечно, и чем сильнее зум, тем быстрее колесо
+        double f = Math.pow(1.18, vertical);
+        userLevel = Math.max(1.05, Math.min(MAX_ZOOM, userLevel * f));
         return true;
     }
 
@@ -95,8 +113,10 @@ public class ZoomModule extends Module {
 
     /** Чёрная рамка с круглым окном, как у подзорной трубы. */
     public void renderOverlay(DrawContext ctx) {
-        if (!isEnabled() || !overlay.get()) return;
-        double t = (current - 1.0) / Math.max(0.01, level.get() - 1.0);
+        if (!isEnabled()) return;
+        if (distance.get() && current > 1.01) renderDistance(ctx);
+        if (!overlay.get()) return;
+        double t = (current - 1.0) / Math.max(0.01, Math.max(level.get(), userLevel) - 1.0);
         t = Math.max(0, Math.min(1, t));
         if (current <= 1.01) return;
 
@@ -120,5 +140,53 @@ public class ZoomModule extends Module {
             ctx.fill(cx - (int) r, cy, cx + (int) r, cy + 1, line);
             ctx.fill(cx, cy - (int) r, cx + 1, cy + (int) r, line);
         }
+    }
+
+    // ---------- расстояние до блока / сущности под прицелом ----------
+
+    private void renderDistance(DrawContext ctx) {
+        Entity cam = mc.getCameraEntity();
+        if (cam == null || mc.world == null || mc.options == null) return;
+        float td = mc.getRenderTickCounter().getTickDelta(false);
+        double maxDist = Math.max(32, mc.options.getClampedViewDistance() * 16.0);
+
+        Vec3d eye = cam.getCameraPosVec(td);
+        Vec3d look = cam.getRotationVec(td);
+        Vec3d end = eye.add(look.multiply(maxDist));
+
+        String label = null;
+        double blockDist = Double.MAX_VALUE;
+        try {
+            HitResult hr = cam.raycast(maxDist, td, false);
+            if (hr instanceof BlockHitResult bhr && hr.getType() == HitResult.Type.BLOCK) {
+                blockDist = eye.distanceTo(hr.getPos());
+                label = mc.world.getBlockState(bhr.getBlockPos()).getBlock().getName().getString();
+            }
+        } catch (Throwable ignored) {}
+
+        double entDist = Double.MAX_VALUE;
+        String entLabel = null;
+        try {
+            Box box = cam.getBoundingBox().stretch(look.multiply(maxDist)).expand(1.0);
+            EntityHitResult ehr = ProjectileUtil.raycast(cam, eye, end, box, e -> !e.isSpectator() && e.canHit(), maxDist * maxDist);
+            if (ehr != null) {
+                entDist = eye.distanceTo(ehr.getPos());
+                entLabel = ehr.getEntity().getName().getString();
+            }
+        } catch (Throwable ignored) {}
+
+        double d;
+        if (entLabel != null && entDist <= blockDist) { d = entDist; label = entLabel; }
+        else if (label != null) d = blockDist;
+        else return;
+
+        String text = label + " — " + String.format(java.util.Locale.ROOT, d >= 100 ? "%.0f" : "%.1f", d) + " бл.";
+        int w = mc.getWindow().getScaledWidth(), h = mc.getWindow().getScaledHeight();
+        int tw = mc.textRenderer.getWidth(text);
+        int x = w / 2 - tw / 2, y = h / 2 + 14;
+        ctx.fill(x - 3, y - 2, x + tw + 3, y + 10, 0xA0000000);
+        ctx.drawText(mc.textRenderer, text, x, y, 0xFFFFFFFF, true);
+        String zt = "x" + (userLevel >= 100 ? String.valueOf(Math.round(userLevel)) : String.format(java.util.Locale.ROOT, "%.1f", userLevel));
+        ctx.drawText(mc.textRenderer, zt, w / 2 - mc.textRenderer.getWidth(zt) / 2, y + 14, 0xFFB0B0C0, true);
     }
 }
