@@ -50,6 +50,15 @@ public final class Interp {
 
     void leave() { if (depth > 0) depth--; }
 
+    /** Списать n шагов бюджета (тяжёлые встроенные операции, например вызовы Java). */
+    public void charge(int n) {
+        steps += Math.max(0, n - 1);
+        tick();
+    }
+
+    /** true, если сейчас не выполняется ни один вызов скрипта (колбэк пришёл «со стороны» и бюджет надо выдать заново). */
+    public boolean idle() { return depth == 0; }
+
     // ---------------- создание значений ----------------
     public JSObject obj() { return new JSObject(objectProto); }
     public JSArray arr() { return new JSArray(arrayProto); }
@@ -113,7 +122,11 @@ public final class Interp {
             for (Object[] kv : m.data.values()) r.add(m.isSet ? kv[0] : arr(List.of(kv[0], kv[1])));
             return r;
         }
-        throw error("TypeError", JS.toStr(v) + " нельзя перебрать (ожидался массив, строка, Map или Set)");
+        if (v instanceof HostObject h) {
+            List<Object> l = h.hostIterate(this);
+            if (l != null) return l;
+        }
+        throw error("TypeError", JS.toStr(v) + " нельзя перебрать (ожидался массив, строка, Map, Set или список Java)");
     }
 
     // ---------------- вызовы ----------------

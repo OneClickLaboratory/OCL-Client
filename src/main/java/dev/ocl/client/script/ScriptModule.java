@@ -145,7 +145,7 @@ public final class ScriptModule extends Module {
             for (ScriptInstance.Timer t : new ArrayList<>(inst.timers)) {
                 if (tickCount < t.dueTick) continue;
                 if (t.periodTicks > 0) t.dueTick = tickCount + t.periodTicks; else inst.timers.remove(t);
-                inst.call(t.fn, ScriptInstance.EVENT_STEPS, ScriptInstance.EVENT_MS);
+                inst.call(t.fn, inst.eventSteps(), inst.eventMs());
             }
         }
         inst.emit("tick", (double) tickCount);
@@ -159,7 +159,13 @@ public final class ScriptModule extends Module {
         ScriptApi.drawHud(inst, ctx);
     }
 
-    @Override public void renderWorld(WorldRenderContext ctx) {}
+    /** Событие on("world", ctx => …): контекст рендера мира как объект Java. Только для скриптов с разрешением «java». */
+    @Override public void renderWorld(WorldRenderContext ctx) {
+        if (!inst.handlers.containsKey("world") || !inst.has("java") || inst.bridge == null) return;
+        Object w;
+        try { w = inst.bridge.wrap(ctx); } catch (RuntimeException e) { return; }
+        inst.emit("world", w);
+    }
 
     // ---------------- помощники ----------------
     public static int parseColor(Object v, int dflt) {

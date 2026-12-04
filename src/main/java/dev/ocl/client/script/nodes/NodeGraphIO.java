@@ -2,6 +2,7 @@ package dev.ocl.client.script.nodes;
 
 import com.google.gson.*;
 import dev.ocl.client.script.ScriptManager;
+import dev.ocl.client.script.ScriptPerms;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -84,6 +85,12 @@ public final class NodeGraphIO {
         Files.writeString(dir().resolve(base + SUFFIX), GSON.toJson(o), StandardCharsets.UTF_8);
         NodeGraph.Result r = g.generate();
         Files.writeString(ScriptManager.dir().resolve(base + ".js"), r.code, StandardCharsets.UTF_8);
+        // Граф сохраняют в редакторе, где видны все блоки, поэтому запрошенные им права выдаём сразу.
+        // Чужой готовый .js такого не получает: ему нужен явный /ocl allow.
+        if (!r.permissions.isEmpty()) {
+            ScriptPerms.grant(base + ".js", ScriptPerms.sha256(r.code), r.permissions);
+            ScriptManager.print("§e[" + base + "] §7выданы права: " + String.join(", ", r.permissions));
+        }
         return r.warnings;
     }
 

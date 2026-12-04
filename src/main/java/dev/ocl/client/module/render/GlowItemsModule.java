@@ -63,7 +63,8 @@ public class GlowItemsModule extends Module {
         return extras;
     }
 
-    private int luminance(Item item) {
+    /** Базовая сила света предмета (0 — не светит). Используется и меню Game engine → Light. */
+    public static int luminance(Item item) {
         Integer c = CACHE.get(item);
         if (c == null) {
             int v = 0;
@@ -82,23 +83,33 @@ public class GlowItemsModule extends Module {
         if (stack == null || stack.isEmpty()) return 0;
         Item it = stack.getItem();
         int lum = luminance(it);
+        if (!dev.ocl.client.util.LightConfig.enabled(it)) return 0;
         if (lum <= 0 || lum < minSource.getInt()) return 0;
         if (!(it instanceof BlockItem) && !extra.get()) return 0;
         return lum;
     }
 
-    /** Свет вокруг игрока от предмета в руке: клиентский блок «свет» у головы (DynLight). */
+    /** Свет вокруг игрока и в мире (рука, инвентарь, выброшенные предметы, рамки) делает LightRuntime по настройкам Game engine → Light. */
     @Override
     public void onTick() {
         if (mc.player == null) return;
-        int lvl = 0;
-        if (around.get()) lvl = Math.max(levelOf(mc.player.getMainHandStack()), levelOf(mc.player.getOffHandStack()));
-        DynLight.update("held", lvl);
+        if (around.get()) dev.ocl.client.util.LightRuntime.tick(mc);
+        else dev.ocl.client.util.LightRuntime.clear();
+    }
+
+    @Override
+    public void renderHud(net.minecraft.client.gui.DrawContext ctx) {
+        dev.ocl.client.util.LightRuntime.renderHud(ctx);
+    }
+
+    @Override
+    public void renderWorld(net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext c) {
+        dev.ocl.client.util.ColoredLight.render(c);
     }
 
     @Override
     public void onDisable() {
-        DynLight.update("held", 0);
+        dev.ocl.client.util.LightRuntime.clear();
         heldLevel = 0;
     }
 

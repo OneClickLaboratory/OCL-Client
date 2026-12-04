@@ -10,6 +10,8 @@ public final class ScriptInstance {
     public static final long LOAD_STEPS = 2_000_000, LOAD_MS = 1500;
     public static final long EVENT_STEPS = 60_000, EVENT_MS = 15;
     public static final long HUD_STEPS = 40_000, HUD_MS = 8;
+    /** Скрипты с разрешением «java» делают больше работы за событие (поиск по миру, обход списков), поэтому бюджет у них выше. */
+    public static final long JAVA_EVENT_STEPS = 2_000_000, JAVA_EVENT_MS = 40, JAVA_HUD_STEPS = 400_000, JAVA_HUD_MS = 16;
 
     public final String file;           // имя файла без пути
     public final Path path;
@@ -25,6 +27,10 @@ public final class ScriptInstance {
     public JSObject settings;
     public boolean storageDirty;
     public boolean loading;
+    public String hash = "";            // SHA-256 текста файла: к нему привязаны разрешения
+    public final Set<String> requested = new LinkedHashSet<>(); // что скрипт просит в module({permissions})
+    public final Set<String> granted = new HashSet<>();         // что из этого пользователь разрешил
+    public dev.ocl.client.script.interop.JavaBridge bridge;
     public String error;                // последняя фатальная ошибка (модуль выключен)
     public int errorCount;
     public long lastModified;
@@ -42,6 +48,12 @@ public final class ScriptInstance {
         this.path = path;
         this.file = path.getFileName().toString();
     }
+
+    public boolean has(String perm) { return granted.contains(perm); }
+    public long eventSteps() { return has("java") ? JAVA_EVENT_STEPS : EVENT_STEPS; }
+    public long eventMs() { return has("java") ? JAVA_EVENT_MS : EVENT_MS; }
+    public long hudSteps() { return has("java") ? JAVA_HUD_STEPS : HUD_STEPS; }
+    public long hudMs() { return has("java") ? JAVA_HUD_MS : HUD_MS; }
 
     public void addLog(String s) {
         synchronized (log) {
@@ -74,7 +86,7 @@ public final class ScriptInstance {
         List<JSFunction> l = handlers.get(event);
         if (l == null) return;
         boolean hud = event.equals("hud");
-        for (JSFunction f : new ArrayList<>(l)) call(f, hud ? HUD_STEPS : EVENT_STEPS, hud ? HUD_MS : EVENT_MS, args);
+        for (JSFunction f : new ArrayList<>(l)) call(f, hud ? hudSteps() : eventSteps(), hud ? hudMs() : eventMs(), args);
     }
 
     /** Ошибка выполнения: показываем в чате не чаще раза в 5 секунд, после 25 ошибок выключаем модуль. */

@@ -20,10 +20,10 @@ public final class NodeTypes {
     public static final String EVENT = "Событие", FLOW = "Поток", FUNC = "Функции", VAR = "Переменные", LOGIC = "Логика",
             MATH = "Математика", TEXT = "Текст", LIST = "Списки", MAP = "Словари", GAME = "Игра", ITEM = "Предмет",
             ENTITY = "Существо", VEC = "Вектор / позиция", COLOR = "Цвет", CONT = "Контейнер", ACTION = "Действие",
-            DRAW = "Рисование", SETTING = "Настройки", VALUE = "Значения", CODE = "Код";
+            DRAW = "Рисование", SETTING = "Настройки", VALUE = "Значения", JAVA = "Java", CODE = "Код";
 
     /** Порядок групп в меню. */
-    public static final String[] CATS = {EVENT, FLOW, FUNC, VAR, LOGIC, MATH, TEXT, LIST, MAP, GAME, ITEM, ENTITY, VEC, COLOR, CONT, ACTION, DRAW, SETTING, VALUE, CODE};
+    public static final String[] CATS = {EVENT, FLOW, FUNC, VAR, LOGIC, MATH, TEXT, LIST, MAP, GAME, ITEM, ENTITY, VEC, COLOR, CONT, ACTION, DRAW, SETTING, VALUE, JAVA, CODE};
 
     public static final class Port {
         public final String id, label;
@@ -66,6 +66,8 @@ public final class NodeTypes {
         public final List<Port> in = new ArrayList<>(), out = new ArrayList<>();
         public final List<Param> params = new ArrayList<>();
         public String tpl = "", expr = "", decl = "", kw = "";
+        /** Какое разрешение скрипта нужно блоку (например, «java»); пусто — никакого. */
+        public String perm = "";
         public boolean needsHud, hasFlowIn = true, entry;
         /** Настройка модуля: kind = number/bool/text/key/mode/color. */
         public String settingKind;
@@ -141,6 +143,7 @@ public final class NodeTypes {
         Type setting(String kind) { settingKind = kind; return this; }
         Type decl(String d) { decl = d; return this; }
         Type kw(String k) { kw = k; return this; }
+        Type perm(String p) { perm = p; return this; }
     }
 
     private static final LinkedHashMap<String, Type> ALL = new LinkedHashMap<>();
@@ -207,7 +210,7 @@ public final class NodeTypes {
                 .tpl("if (!o{id}) {\no{id} = true;\n{flow:then}\n}");
         t("repeat", "Повторить N раз", FLOW).flowIn().inp("n", "Раз", "number", "3").flowOut("then", "тело").flowOut("next", "потом")
                 .outv("i", "№", "i{id}").scope("then").kw("цикл repeat")
-                .tpl("for (let i{id} = 0; i{id} < Math.min({in:n}, 1000); i{id}++) {\n{flow:then}\n}\n{flow:next}");
+                .tpl("for (let i{id} = 0; i{id} < Math.min({in:n}, 1000000); i{id}++) {\n{flow:then}\n}\n{flow:next}");
         t("flow.for", "Цикл от … до …", FLOW).flowIn().inp("from", "От", "number", "1").inp("to", "До", "number", "10").inp("step", "Шаг", "number", "1")
                 .flowOut("body", "тело").flowOut("next", "потом").outv("i", "№", "i{id}").scope("body").kw("for счётчик цикл")
                 .tpl("for (let i{id} = {in:from}; ({in:step} >= 0 ? i{id} <= {in:to} : i{id} >= {in:to}); i{id} += ({in:step} || 1)) {\n{flow:body}\n}\n{flow:next}");
@@ -244,13 +247,32 @@ public final class NodeTypes {
 
         // ======================= ФУНКЦИИ =======================
         t("fn.def", "Функция (определение)", FUNC).entry().text("name", "Имя", "моя_функция").flowOut("body", "▶")
-                .outv("a1", "Аргумент 1", "arg1").outv("a2", "Аргумент 2", "arg2").outv("a3", "Аргумент 3", "arg3").kw("function процедура")
-                .tpl("function {fn:name}(arg1, arg2, arg3) {\n{flow:body}\n}");
+                .outv("a1", "Аргумент 1", "arg1").outv("a2", "Аргумент 2", "arg2").outv("a3", "Аргумент 3", "arg3").outv("a4", "Аргумент 4", "arg4")
+                .outv("a5", "Аргумент 5", "arg5").outv("a6", "Аргумент 6", "arg6").outv("a7", "Аргумент 7", "arg7").outv("a8", "Аргумент 8", "arg8")
+                .outv("more", "Остальные аргументы (список)", "more").kw("function процедура")
+                .tpl("function {fn:name}(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, ...more) {\n{flow:body}\n}");
         t("fn.call", "Вызвать функцию", FUNC).flowIn().fnp("name", "Функция").inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "")
+                .inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "").inpAny("a7", "Арг 7", "").inpAny("a8", "Арг 8", "")
                 .flowOut("next", "▶").outv("r", "Результат", "r{id}").kw("call")
-                .tpl("const r{id} = {fn:name}({in:a1}, {in:a2}, {in:a3});\n{flow:next}");
+                .tpl("const r{id} = {fn:name}({args:a1,a2,a3,a4,a5,a6,a7,a8});\n{flow:next}");
         value("fn.callv", "Результат функции", FUNC).fnp("name", "Функция").inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "")
-                .kw("call вызвать значение").expr("{fn:name}({in:a1}, {in:a2}, {in:a3})");
+                .inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "").inpAny("a7", "Арг 7", "").inpAny("a8", "Арг 8", "")
+                .kw("call вызвать значение").expr("{fn:name}({args:a1,a2,a3,a4,a5,a6,a7,a8})");
+        value("fn.applyv", "Результат функции (аргументы списком)", FUNC).fnp("name", "Функция").inv("args", "Список аргументов")
+                .kw("apply spread сколько угодно аргументов переменное число").expr("{fn:name}(...({in:args} || []))");
+        value("fn.ref", "Функция как значение", FUNC).fnp("name", "Функция").kw("ссылка callback обратный вызов передать функцию").expr("{fn:name}");
+        t("fn.lambda", "Безымянная функция (лямбда)", FUNC).flowIn().flowOut("body", "тело").flowOut("next", "потом")
+                .outv("a1", "Арг 1", "p1_{id}").scope("body").outv("a2", "Арг 2", "p2_{id}").scope("body")
+                .outv("a3", "Арг 3", "p3_{id}").scope("body").outv("a4", "Арг 4", "p4_{id}").scope("body")
+                .outv("f", "Функция", "f{id}").kw("lambda closure замыкание callback обратный вызов безымянная")
+                .tpl("const f{id} = (p1_{id}, p2_{id}, p3_{id}, p4_{id}) => {\n{flow:body}\n};\n{flow:next}");
+        t("fn.callref", "Вызвать функцию-значение", FUNC).flowIn().inv("f", "Функция").inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "")
+                .inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "")
+                .flowOut("next", "▶").outv("r", "Результат", "r{id}").kw("call callback вызвать лямбду")
+                .tpl("const r{id} = ({in:f})({args:a1,a2,a3,a4,a5,a6});\n{flow:next}");
+        value("fn.callrefv", "Результат функции-значения", FUNC).inv("f", "Функция").inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "")
+                .inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "").kw("call callback вызвать лямбду значение")
+                .expr("({in:f})({args:a1,a2,a3,a4,a5,a6})");
 
         // ======================= ПЕРЕМЕННЫЕ =======================
         t("var.set", "Записать переменную", VAR).flowIn().varp("name", "Переменная", "счёт").inpAny("value", "Значение", "0").flowOut("next", "▶").kw("set присвоить")
@@ -373,7 +395,7 @@ public final class NodeTypes {
                 .expr("({in:list} || []).slice({in:from}, {in:to})");
         value("li.copy", "Копия списка", LIST).inv("list", "Список").kw("clone").expr("({in:list} || []).slice()");
         value("li.range", "Числа от … до …", LIST).inp("a", "От", "number", "1").inp("b", "До", "number", "10").kw("range последовательность")
-                .expr("(() => { const r = []; for (let i = {in:a}; i <= {in:b} && r.length < 1000; i++) r.push(i); return r; })()");
+                .expr("(() => { const r = []; for (let i = {in:a}; i <= {in:b} && r.length < 100000; i++) r.push(i); return r; })()");
         value("li.random", "Случайный элемент списка", LIST).inv("list", "Список").kw("random рандом")
                 .expr("(l => l[Math.floor(Math.random() * l.length)])({in:list} || [])");
         value("li.agg", "Итог по списку чисел", LIST).inv("list", "Список")
@@ -627,17 +649,83 @@ public final class NodeTypes {
 
         // ======================= СВОЙ КОД =======================
         t("js.stmt", "Свой код JavaScript", CODE).flowIn().code("code", "Код", "console.log($a);").invOpt("a", "$a").invOpt("b", "$b").invOpt("c", "$c")
+                .invOpt("d", "$d").invOpt("e", "$e").invOpt("f", "$f").invOpt("g", "$g").invOpt("h", "$h")
                 .flowOut("next", "▶").kw("javascript js скрипт вставка")
                 .tpl("{js:code}\n{flow:next}");
         value("js.expr", "Своё выражение JavaScript", CODE).code("code", "Выражение", "$a + $b").invOpt("a", "$a").invOpt("b", "$b").invOpt("c", "$c")
+                .invOpt("d", "$d").invOpt("e", "$e").invOpt("f", "$f").invOpt("g", "$g").invOpt("h", "$h")
                 .kw("javascript js формула").expr("({js:code})");
+
+        t("js.top", "Код верхнего уровня (вспомогательные функции, константы)", CODE).entry()
+                .code("code", "Код", "function helper(x) {\n  return x * 2;\n}").kw("javascript js глобальный функция объявление")
+                .tpl("{js:code}");
+
+        // ======================= JAVA (мост к классам игры; нужно разрешение «java») =======================
+        // Имена классов, методов и полей — те же, что в исходниках мода (Yarn): net.minecraft.client.MinecraftClient, getHealth, player.
+        value("jv.mc", "MinecraftClient", JAVA).perm("java").kw("minecraft client mc клиент игра").expr("Java.mc()");
+        value("jv.player", "Игрок (объект Java)", JAVA).perm("java").kw("player ClientPlayerEntity я").expr("Java.player()");
+        value("jv.world", "Мир (объект Java)", JAVA).perm("java").kw("world ClientWorld").expr("Java.world()");
+        value("jv.screen", "Открытый экран (объект Java)", JAVA).perm("java").kw("screen currentScreen экран окно").expr("Java.screen()");
+        value("jv.entity", "Существо по номеру (объект Java)", JAVA).perm("java").inp("id", "Номер (id)", "number", "0").kw("entity getEntityById").expr("Java.entity({in:id})");
+        value("jv.new", "Создать объект Java", JAVA).perm("java").text("cls", "Класс", "net.minecraft.util.math.BlockPos")
+                .inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "").inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "")
+                .kw("new конструктор создать объект класс").expr("new (Java.type({p:cls}))({args:a1,a2,a3,a4,a5,a6})");
+        value("jv.sget", "Статическое поле / константа", JAVA).perm("java").text("cls", "Класс", "net.minecraft.util.Hand").text("name", "Поле", "MAIN_HAND")
+                .kw("static константа enum значение перечисления").expr("Java.type({p:cls})[{p:name}]");
+        value("jv.scallv", "Статический метод (значение)", JAVA).perm("java").text("cls", "Класс", "java.lang.Math").text("m", "Метод", "floor")
+                .inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "").inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "")
+                .kw("static метод вызвать класс").expr("Java.type({p:cls})[{p:m}]({args:a1,a2,a3,a4,a5,a6})");
+        t("jv.scall", "Статический метод (действие)", JAVA).perm("java").flowIn().text("cls", "Класс", "net.minecraft.client.MinecraftClient").text("m", "Метод", "getInstance")
+                .inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "").inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "")
+                .flowOut("next", "▶").outv("r", "Результат", "r{id}").kw("static метод вызвать класс действие")
+                .tpl("const r{id} = Java.type({p:cls})[{p:m}]({args:a1,a2,a3,a4,a5,a6});\n{flow:next}");
+        value("jv.callv", "Метод объекта (значение)", JAVA).perm("java").inv("obj", "Объект").text("m", "Метод", "getHealth")
+                .inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "").inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "")
+                .kw("method метод вызвать объект").expr("({in:obj})[{p:m}]({args:a1,a2,a3,a4,a5,a6})");
+        t("jv.call", "Метод объекта (действие)", JAVA).perm("java").flowIn().inv("obj", "Объект").text("m", "Метод", "swingHand")
+                .inpAny("a1", "Арг 1", "").inpAny("a2", "Арг 2", "").inpAny("a3", "Арг 3", "").inpAny("a4", "Арг 4", "").inpAny("a5", "Арг 5", "").inpAny("a6", "Арг 6", "")
+                .flowOut("next", "▶").outv("r", "Результат", "r{id}").kw("method метод вызвать объект действие")
+                .tpl("const r{id} = ({in:obj})[{p:m}]({args:a1,a2,a3,a4,a5,a6});\n{flow:next}");
+        value("jv.get", "Поле объекта", JAVA).perm("java").inv("obj", "Объект").text("f", "Поле", "player").kw("field поле свойство прочитать")
+                .expr("({in:obj})[{p:f}]");
+        t("jv.set", "Записать поле объекта", JAVA).perm("java").flowIn().inv("obj", "Объект").text("f", "Поле", "itemUseCooldown").inpAny("v", "Значение", "0")
+                .flowOut("next", "▶").kw("field поле записать присвоить")
+                .tpl("({in:obj})[{p:f}] = {in:v};\n{flow:next}");
+        value("jv.private", "Закрытое поле объекта", JAVA).perm("java").inv("obj", "Объект").text("f", "Поле", "itemUseCooldown").kw("private приватное поле accessor")
+                .expr("({in:obj}).$get({p:f})");
+        t("jv.setprivate", "Записать закрытое поле", JAVA).perm("java").flowIn().inv("obj", "Объект").text("f", "Поле", "itemUseCooldown").inpAny("v", "Значение", "0")
+                .flowOut("next", "▶").kw("private приватное поле accessor записать")
+                .tpl("({in:obj}).$set({p:f}, {in:v});\n{flow:next}");
+        value("jv.is", "Объект — экземпляр класса", JAVA).perm("java").inv("obj", "Объект").text("cls", "Класс", "net.minecraft.entity.LivingEntity").kw("instanceof проверка типа")
+                .expr("Java.isInstance({in:obj}, {p:cls})");
+        value("jv.list", "Список Java → список", JAVA).perm("java").inv("x", "Массив / список Java").kw("array iterable массив перебрать преобразовать")
+                .expr("Java.list({in:x})");
+        value("jv.array", "Массив Java из списка", JAVA).perm("java").text("type", "Тип элемента", "int").inv("x", "Список").kw("array массив int double")
+                .expr("Java.array({p:type}, {in:x})");
+        value("jv.num", "Число определённого типа Java", JAVA).perm("java").enm("kind", "Тип", "int", "int", "long", "float", "double", "short", "byte")
+                .inp("a", "Число", "number", "0").kw("int float long double приведение тип число").expr("Java.{raw:kind}({in:a})");
+        value("jv.proxy", "Функция → интерфейс Java", JAVA).perm("java").text("cls", "Интерфейс", "java.lang.Runnable").inv("f", "Функция")
+                .kw("proxy callback интерфейс Runnable Consumer обратный вызов").expr("Java.proxy({p:cls}, {in:f})");
+        value("jv.str", "Объект Java → текст", JAVA).perm("java").inv("x", "Объект").kw("toString строка текст").expr("Java.str({in:x})");
+
+        // ======================= СОБЫТИЯ ИГРЫ (нужны разрешения только там, где они дают доступ к объектам Java или отмену) =======================
+        event("ev.useblock", "ПКМ по блоку").flowOut("next", "▶").outv("pos", "Позиция", "pos").outv("block", "Блок", "block")
+                .kw("use block клик правая кнопка поставить открыть").tpl("on(\"use_block\", (pos, block) => {\n{flow:next}\n});");
+        event("ev.attackblock", "ЛКМ по блоку (начал ломать)").flowOut("next", "▶").outv("pos", "Позиция", "pos").outv("block", "Блок", "block")
+                .kw("attack block ломать удар").tpl("on(\"attack_block\", (pos, block) => {\n{flow:next}\n});");
+        event("ev.screen", "Открыт экран").flowOut("next", "▶").outv("title", "Заголовок", "title").outv("screen", "Экран (объект Java)", "screen")
+                .kw("screen gui окно инвентарь меню").tpl("on(\"screen\", (title, screen) => {\n{flow:next}\n});");
+        event("ev.world", "Рисование в мире (3D)").perm("java").flowOut("next", "▶").outv("ctx", "Контекст рендера (объект Java)", "ctx")
+                .kw("world render 3d мир рисовать WorldRenderContext").tpl("on(\"world\", (ctx) => {\n{flow:next}\n});");
+        t("flow.cancel", "Отменить действие (в событиях клика)", FLOW).perm("java").flowIn().kw("cancel отмена запретить клик")
+                .tpl("return true;");
 
         // --- типы выходов ---
         ret("number", "li.len", "li.index", "mp.size", "val.math", "m.fn", "val.round", "m.pow", "m.atan2", "m.clamp", "m.lerp", "m.remap", "m.dist", "m.const", "m.bit", "m.tonum",
                 "val.rand", "t.len", "t.find", "li.agg", "g.ticks", "val.time", "val.num", "g.enchant", "g.findslot", "en.effect", "vec.len", "vec.dist", "vec.dot", "ct.count", "val.sw", "val.sh", "draw.width");
         ret("text", "val.join", "t.join4", "t.sub", "t.replace", "t.case", "t.pad", "t.char", "t.repeat", "t.tostr", "t.fixed", "t.json", "val.text", "g.block", "bp.block", "ct.title", "col.tohex", "val.hand");
         ret("bool", "val.cmp", "l.eq", "val.and", "val.or", "val.not", "l.isnull", "l.type", "li.has", "mp.has", "val.contains", "t.test", "val.bool", "it.tag", "it.comp", "it.is", "en.holds");
-        ret("list", "li.new", "li.of", "li.range", "li.pluck", "t.split", "mp.keys", "mp.values", "store.keys", "ct.slots");
+        ret("list", "jv.list", "li.new", "li.of", "li.range", "li.pluck", "t.split", "mp.keys", "mp.values", "store.keys", "ct.slots");
         ret("list:item", "g.inv", "ct.hotbar", "ct.find");
         ret("list:entity", "g.ent");
         ret("=list", "li.slice", "li.copy", "li.filter", "li.filterby", "li.sortby", "li.head", "li.concat", "li.unique");

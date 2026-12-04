@@ -806,6 +806,7 @@ public class NodeEditorScreen extends Screen {
             case NodeTypes.CONT: return 0xFF9AA7C0;
             case NodeTypes.SETTING: return 0xFF9AA0B0;
             case NodeTypes.CODE: return 0xFFFF6B6B;
+            case NodeTypes.JAVA: return 0xFFE8A33D;
             default: return 0xFF7C8190;
         }
     }

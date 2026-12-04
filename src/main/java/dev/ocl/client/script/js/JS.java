@@ -84,6 +84,7 @@ public final class JS {
             }
             return sb.toString();
         }
+        if (v instanceof HostObject h) return h.hostString();
         if (v instanceof JSFunction) return "function";
         if (v instanceof JSObject o) {
             Object n = o.get("message");
@@ -107,6 +108,7 @@ public final class JS {
 
     public static boolean strictEq(Object a, Object b) {
         if (a == b) return !(a instanceof Double d) || !d.isNaN();
+        if (a instanceof HostObject x && b instanceof HostObject) return x.hostSame(b);
         if (a instanceof Double x && b instanceof Double y) return x.doubleValue() == y.doubleValue();
         if (a instanceof String x && b instanceof String y) return x.equals(y);
         if (a instanceof Boolean x && b instanceof Boolean y) return x.equals(y);
@@ -116,6 +118,7 @@ public final class JS {
     public static boolean looseEq(Object a, Object b) {
         if (nullish(a) && nullish(b)) return true;
         if (nullish(a) || nullish(b)) return false;
+        if (a instanceof HostObject x && b instanceof HostObject) return x.hostSame(b);
         if (a instanceof JSObject && b instanceof JSObject) return a == b;
         if (a instanceof String && b instanceof String) return a.equals(b);
         if (a instanceof JSObject || b instanceof JSObject) {

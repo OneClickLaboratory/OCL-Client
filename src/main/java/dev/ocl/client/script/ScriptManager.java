@@ -7,9 +7,17 @@ import dev.ocl.client.script.js.*;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +58,9 @@ public final class ScriptManager {
         scan(false);
 
         ClientTickEvents.END_CLIENT_TICK.register(c -> tick());
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> blockEvent("use_block", world, hit.getBlockPos()));
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, dir) -> blockEvent("attack_block", world, pos));
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> screenEvent(screen));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
                 ClientCommandManager.literal("ocl")
                         .executes(ctx -> { help(); return 1; })
@@ -61,6 +72,39 @@ public final class ScriptManager {
 
     public static void shutdown() {
         for (ScriptInstance s : SCRIPTS.values()) s.saveStorageIfDirty();
+    }
+
+    /**
+     * Клик по блоку: обработчик on("use_block" / "attack_block", (pos, block) => …) может вернуть true и отменить действие.
+     * Отмена работает только у скриптов с разрешением «java».
+     */
+    private static ActionResult blockEvent(String event, World world, BlockPos pos) {
+        if (!world.isClient()) return ActionResult.PASS;
+        boolean cancel = false;
+        for (ScriptInstance s : new ArrayList<>(SCRIPTS.values())) {
+            List<JSFunction> l = s.handlers.get(event);
+            if (l == null || s.module == null || !s.module.isEnabled() || s.in == null) continue;
+            JSObject p = s.in.obj();
+            p.put("x", (double) pos.getX()); p.put("y", (double) pos.getY()); p.put("z", (double) pos.getZ());
+            String block = Registries.BLOCK.getId(world.getBlockState(pos).getBlock()).toString();
+            for (JSFunction f : new ArrayList<>(l)) {
+                Object r = s.call(f, s.eventSteps(), s.eventMs(), p, block);
+                if (s.has("java") && (Boolean.TRUE.equals(r) || "cancel".equals(r))) cancel = true;
+            }
+        }
+        return cancel ? ActionResult.FAIL : ActionResult.PASS;
+    }
+
+    /** Открыт экран: on("screen", (title, screen) => …); сам объект экрана получают только скрипты с разрешением «java». */
+    private static void screenEvent(Screen screen) {
+        for (ScriptInstance s : new ArrayList<>(SCRIPTS.values())) {
+            if (!s.handlers.containsKey("screen") || s.module == null || !s.module.isEnabled() || s.in == null) continue;
+            Object raw = null;
+            if (s.has("java") && s.bridge != null) {
+                try { raw = s.bridge.wrap(screen); } catch (RuntimeException ignored) {}
+            }
+            s.emit("screen", screen.getTitle().getString(), raw);
+        }
     }
 
     private static void tick() {
@@ -125,6 +169,7 @@ public final class ScriptManager {
             return;
         }
 
+        inst.hash = ScriptPerms.sha256(src);
         inst.in = new Interp(ScriptInstance.LOAD_STEPS, ScriptInstance.LOAD_MS);
         ScriptApi.install(inst);
         inst.loading = true;
@@ -139,6 +184,12 @@ public final class ScriptManager {
             inst.error = "Внутренняя ошибка: " + e;
         } finally {
             inst.loading = false;
+        }
+
+        if (!inst.requested.isEmpty() && !inst.granted.containsAll(inst.requested)) {
+            String msg = "просит доступ: " + String.join(", ", inst.requested) + ". Проверь код и разреши: /ocl allow " + inst.file;
+            inst.addLog("[права] " + msg);
+            print("§e[" + inst.file + "] §7" + msg);
         }
 
         // модуль создаём всегда, даже при ошибке — чтобы скрипт был виден в меню и показывал причину
@@ -165,6 +216,26 @@ public final class ScriptManager {
             if (inst.error == null) print("§a[" + inst.file + "] §7перезагружен");
             else print("§c[" + inst.file + "] §7ошибка: " + inst.error);
         }
+    }
+
+    /** Читает module({permissions: [...]}) и сверяет с выданным: вызывается из module() сразу, чтобы права действовали уже на верхнем уровне. */
+    static void resolvePerms(ScriptInstance inst, JSObject decl) {
+        inst.requested.clear();
+        inst.granted.clear();
+        if (decl.get("permissions") instanceof JSArray arr) {
+            for (Object o : arr.list) {
+                String p = JS.toStr(o).strip().toLowerCase();
+                if (ScriptPerms.KNOWN.contains(p)) inst.requested.add(p);
+                else inst.addLog("[права] неизвестное разрешение «" + p + "» (есть: " + String.join(", ", ScriptPerms.KNOWN) + ")");
+            }
+        }
+        Set<String> ok = ScriptPerms.granted(inst.file, inst.hash);
+        for (String p : inst.requested) if (ok.contains(p)) inst.granted.add(p);
+    }
+
+    private static ScriptInstance byName(String name) {
+        ScriptInstance s = SCRIPTS.get(name);
+        return s != null ? s : SCRIPTS.get(name + ".js");
     }
 
     /** Список функций в меню: категория «Модули» (меню Graphs) показывает актуальные модули. */
@@ -231,7 +302,7 @@ public final class ScriptManager {
             }
         }
         if (!any) print("§7  (пока нет ни одной)");
-        print("§7Служебные: §f/ocl reload§7 — перезагрузить скрипты, §f/ocl scripts§7 — список");
+        print("§7Служебные: §f/ocl reload§7 — перезагрузить скрипты, §f/ocl scripts§7 — список, §f/ocl perms§7 — кто что просит, §f/ocl allow <файл>§7 / §f/ocl revoke <файл>§7 — права");
     }
 
     private static void runCommand(String line) {
@@ -239,6 +310,34 @@ public final class ScriptManager {
         String cmd = parts[0].toLowerCase();
         String rest = parts.length > 1 ? parts[1] : "";
         if (cmd.equals("reload")) { reloadAll(); print("§a[Скрипты] перезагружены: " + SCRIPTS.size()); return; }
+        if (cmd.equals("allow") || cmd.equals("revoke")) {
+            ScriptInstance s = byName(rest.trim());
+            if (s == null) { print("§c/ocl " + cmd + " <файл скрипта>§7: такого скрипта нет. Список: /ocl scripts"); return; }
+            if (cmd.equals("revoke")) {
+                ScriptPerms.revoke(s.file);
+                print("§e[" + s.file + "] §7права сброшены");
+            } else if (s.requested.isEmpty()) {
+                print("§7[" + s.file + "] ничего не просит — разрешать нечего");
+                return;
+            } else {
+                ScriptPerms.grant(s.file, s.hash, s.requested);
+                print("§a[" + s.file + "] §7разрешено: " + String.join(", ", s.requested));
+            }
+            s.lastModified = -1;
+            scan(true);
+            return;
+        }
+        if (cmd.equals("perms")) {
+            boolean any = false;
+            for (ScriptInstance s : SCRIPTS.values()) {
+                if (s.requested.isEmpty()) continue;
+                any = true;
+                print((s.granted.containsAll(s.requested) ? "§a" : "§e") + s.file + " §7просит: " + String.join(", ", s.requested)
+                        + (s.granted.containsAll(s.requested) ? " §8(разрешено)" : " §8(не разрешено: /ocl allow " + s.file + ")"));
+            }
+            if (!any) print("§7Ни один скрипт не просит особых прав");
+            return;
+        }
         if (cmd.equals("scripts")) {
             for (ScriptInstance s : SCRIPTS.values())
                 print((s.error != null ? "§c" : s.module != null && s.module.isEnabled() ? "§a" : "§7") + s.file + (s.error != null ? " §7— " + s.error : ""));
@@ -249,7 +348,7 @@ public final class ScriptManager {
             if (f == null || s.module == null || !s.module.isEnabled()) continue;
             JSArray args = s.in.arr();
             if (!rest.isBlank()) for (String a : rest.split("\\s+")) args.list.add(a);
-            s.call(f, ScriptInstance.EVENT_STEPS, ScriptInstance.EVENT_MS, args, rest);
+            s.call(f, s.eventSteps(), s.eventMs(), args, rest);
             return;
         }
         print("§cНет такой команды (или скрипт выключен): " + cmd + "§7. /ocl — список.");

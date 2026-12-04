@@ -302,11 +302,13 @@ public final class NodeGraph {
     public static final class Result {
         public String code;
         public final List<String> warnings = new ArrayList<>();
+        /** Разрешения, которые понадобятся готовому скрипту (например, «java»). */
+        public final List<String> permissions = new ArrayList<>();
         void warn(String w) { if (!warnings.contains(w)) warnings.add(w); }
     }
 
-    private static final Pattern PH = Pattern.compile("\\{(p|in|flow|var|raw|fn|js):([^{}]*)\\}|\\{(id|setting|math)\\}");
-    private static final Pattern JS_ARG = Pattern.compile("\\$([abc])(?![A-Za-z0-9_])");
+    private static final Pattern PH = Pattern.compile("\\{(p|in|flow|var|raw|fn|js|args):([^{}]*)\\}|\\{(id|setting|math)\\}");
+    private static final Pattern JS_ARG = Pattern.compile("\\$([a-h])(?![A-Za-z0-9_])");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+([.,]\\d+)?");
 
     private Result res;
@@ -333,9 +335,12 @@ public final class NodeGraph {
             declared.add("let " + varName(v.name) + " = " + initCode(v) + ";");
             known.add(v.name);
         }
+        Set<String> perms = new TreeSet<>();
         for (Node n : nodes) {
             Type t = n.def();
             if (t == null) continue;
+            if (!t.perm.isEmpty()) perms.add(t.perm);
+            for (Param p : t.params) if (p.type.equals("code") && n.param(p.id).contains("Java.")) perms.add("java");
             for (String s : varRefs(n)) if (known.add(s)) declared.add("let " + varName(s) + " = 0;");
             if (!t.decl.isEmpty()) declared.add(t.decl.replace("{id}", Integer.toString(n.id)));
             if (t.settingKind != null) appendSetting(settings, n, t);
@@ -377,7 +382,13 @@ public final class NodeGraph {
 
         StringBuilder out = new StringBuilder();
         out.append("// Создано редактором нод. Правь блоки в редакторе: при сохранении этот файл пересоздаётся.\n");
+        res.permissions.addAll(perms);
         out.append("module({\n  name: ").append(quote(name)).append(",\n  description: ").append(quote(description));
+        if (!perms.isEmpty()) {
+            StringBuilder pa = new StringBuilder();
+            for (String p : perms) { if (pa.length() > 0) pa.append(", "); pa.append(quote(p)); }
+            out.append(",\n  permissions: [").append(pa).append("]");
+        }
         if (settings.length() > 0) out.append(",\n  settings: {\n").append(settings.substring(0, settings.length() - 2)).append("\n  }");
         out.append("\n});\n\n");
         for (String d : declared) out.append(d).append('\n');
@@ -461,6 +472,7 @@ public final class NodeGraph {
                     case "var": rep = varRef(n, name); break;
                     case "fn": rep = fnRef(n, name); break;
                     case "js": rep = js(n, name); break;
+                    case "args": rep = args(n, name); break;
                     case "in": rep = input(n, name); break;
                     default: rep = flow(n, name);
                 }
@@ -598,9 +610,22 @@ public final class NodeGraph {
         String code = n.param(key);
         Matcher m = JS_ARG.matcher(code);
         StringBuilder sb = new StringBuilder();
-        while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement("(" + input(n, m.group(1)) + ")"));
+        while (m.find()) {
+            // $d…$h заменяем только у блоков, у которых есть такой вход: иначе это просто имя в коде пользователя
+            if (n.def().inPort(m.group(1)) == null) m.appendReplacement(sb, Matcher.quoteReplacement(m.group()));
+            else m.appendReplacement(sb, Matcher.quoteReplacement("(" + input(n, m.group(1)) + ")"));
+        }
         m.appendTail(sb);
         return sb.toString();
+    }
+
+    /** Список входов через запятую для вызова: пустые входы в конце отбрасываются, чтобы Java видел ровно столько аргументов, сколько задано. */
+    private String args(Node n, String ports) {
+        List<String> parts = new ArrayList<>();
+        for (String p : ports.split(",")) parts.add(input(n, p.strip()));
+        int end = parts.size();
+        while (end > 0 && parts.get(end - 1).equals("undefined")) end--;
+        return String.join(", ", parts.subList(0, end));
     }
 
     private static String num(String s, double dflt) {

@@ -471,6 +471,7 @@ final class Builtins {
             sb.append(nlEnd).append(']');
             return true;
         }
+        if (v instanceof HostObject h) { quote(h.hostString(), sb); return true; }
         if (v instanceof JSMap m) {
             sb.append("{}");
             return true;

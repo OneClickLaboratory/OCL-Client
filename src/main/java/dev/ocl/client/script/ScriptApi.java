@@ -23,7 +23,8 @@ import java.util.List;
 
 /**
  * API, доступное скрипту: чтение состояния игры, вывод на экран, сообщения в чат и ограниченное управление
- * (selectSlot, use). Нет атак, установки блоков, работы с пакетами и доступа к файлам.
+ * (selectSlot, use). Всё остальное (атаки, блоки, пакеты, любые классы игры) даёт только мост Java (см. JavaApi),
+ * и только скриптам с разрешением «java». Доступа к файлам, сети и процессам нет ни у кого.
  */
 final class ScriptApi {
     private ScriptApi() {}
@@ -44,7 +45,10 @@ final class ScriptApi {
         // ----- объявление модуля и события -----
         in.global("module", in.fn("module", (i, s, a) -> {
             if (!inst.loading) throw i.error("Error", "module() можно вызывать только на верхнем уровне скрипта");
-            if (arg(a, 0) instanceof JSObject o) inst.declared = o;
+            if (arg(a, 0) instanceof JSObject o) {
+                inst.declared = o;
+                ScriptManager.resolvePerms(inst, o); // сразу: верхний уровень скрипта может уже пользоваться Java
+            }
             return JS.UNDEF;
         }));
         in.global("on", in.fn("on", (i, s, a) -> {
@@ -60,6 +64,8 @@ final class ScriptApi {
             if (a.length > 2) inst.commandHelp.put(name, str(a, 2));
             return JS.UNDEF;
         }));
+
+        JavaApi.install(inst);
 
         // ----- консоль -----
         JSObject console = in.obj();
@@ -277,6 +283,7 @@ final class ScriptApi {
         if (p == null) return null;
         JSObject o = in.obj();
         o.put("name", p.getName().getString());
+        o.put("id", (double) p.getId());
         o.put("x", p.getX()); o.put("y", p.getY()); o.put("z", p.getZ());
         o.put("pos", vec(in, p.getX(), p.getY(), p.getZ()));
         o.put("velocity", vec(in, p.getVelocity().x, p.getVelocity().y, p.getVelocity().z));
@@ -364,6 +371,7 @@ final class ScriptApi {
         JSObject o = in.obj();
         o.put("type", Registries.ENTITY_TYPE.getId(e.getType()).getPath());
         o.put("name", e.getName().getString());
+        o.put("id", (double) e.getId());
         o.put("player", e instanceof net.minecraft.entity.player.PlayerEntity);
         o.put("x", e.getX()); o.put("y", e.getY()); o.put("z", e.getZ());
         o.put("pos", vec(in, e.getX(), e.getY(), e.getZ()));

@@ -8,6 +8,7 @@ import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.BuilderPalettePage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
+import dev.ocl.client.gui.menu.pages.LightPage;
 import dev.ocl.client.gui.menu.pages.SoundsPage;
 import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
 import dev.ocl.client.gui.menu.pages.MakerPages;
@@ -211,11 +212,12 @@ public final class MenuLayout {
 
         all.add(main);
 
-        // ---------------- Меню «Sounds»: студия звуков и все функции про звук ----------------
-        Menu sounds = new Menu("sounds", "Sounds");
-        sounds.cat("studio", "Студия звуков", "sounds").page(SoundsPage::new);
-        sounds.cat("sound_modules", "Функции звука", "settings").add(soundMods.toArray(new Module[0]));
-        all.add(sounds);
+        // ---------------- Меню «Game engine»: Sounds (студия звуков + функции звука) и Light (динамический свет) ----------------
+        Menu engine = new Menu("engine", "Game engine");
+        engine.cat("studio", "Sounds", "sounds").page(SoundsPage::new);
+        engine.cat("light", "Light", "light").page(LightPage::new);
+        engine.cat("sound_modules", "Функции звука", "settings").add(soundMods.toArray(new Module[0]));
+        all.add(engine);
 
         // ---------------- Меню «Graphs»: песочница и модули, созданные пользователем ----------------
         Menu graphs = new Menu("graphs", "Graphs");

@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 /** Кладёт примеры и справку в пустую папку скриптов при первом запуске. */
 final class ScriptExamples {
     private static final List<String> FILES = List.of(
-            "01_info_hud.js", "02_low_hp_alert.js", "03_chat_responder.js", "04_death_point.js", "05_session_stats.js", "README.txt");
+            "01_info_hud.js", "02_low_hp_alert.js", "03_chat_responder.js", "04_death_point.js", "05_session_stats.js", "06_java_bridge.js", "README.txt");
 
     private ScriptExamples() {}
 
