@@ -1,5 +1,8 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -222,8 +225,7 @@ public class EnchantGlintModule extends Module {
                 b = (float) Math.sqrt(Math.min(1.0, (rgb & 255) / 255.0 * k));
             }
             if (tex == null) return;
-            RenderSystem.setShaderTexture(0, tex);
-            RenderSystem.setShaderColor(r, g, b, 1f);
+            WorldCompat.glintBegin(tex, r, g, b);
             tinted = true;
         } catch (Throwable ignored) {
             // блеск остаётся ванильным
@@ -234,7 +236,7 @@ public class EnchantGlintModule extends Module {
     public static void onEnd(Object phase) {
         if (!tinted || !(phase instanceof RenderLayer)) return;
         tinted = false;
-        try { RenderSystem.setShaderColor(1f, 1f, 1f, 1f); } catch (Throwable ignored) {}
+        try { WorldCompat.glintEnd(); } catch (Throwable ignored) {}
     }
 
     private static int cycle(int[] cols, double speed) {
@@ -315,8 +317,7 @@ public class EnchantGlintModule extends Module {
                     img.setColorArgb(x, y, 0xFF000000 | (r << 16) | (g << 8) | bl);
                 }
             }
-            NativeImageBackedTexture tex = new NativeImageBackedTexture(img);
-            tex.setFilter(true, false);
+            NativeImageBackedTexture tex = Compat.nativeTex(img, true);
             Identifier id = Identifier.of("oclclient", path);
             mc.getTextureManager().registerTexture(id, tex);
             tex.upload();

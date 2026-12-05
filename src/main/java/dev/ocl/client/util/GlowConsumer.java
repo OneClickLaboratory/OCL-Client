@@ -36,4 +36,7 @@ public final class GlowConsumer implements VertexConsumer {
     }
 
     @Override public VertexConsumer normal(float x, float y, float z) { d.normal(x, y, z); return this; }
+
+    /** 1.21.11: VertexConsumer получил abstract lineWidth(float). В старых версиях метода нет — @Override не ставим. */
+    public VertexConsumer lineWidth(float w) { return this; }
 }

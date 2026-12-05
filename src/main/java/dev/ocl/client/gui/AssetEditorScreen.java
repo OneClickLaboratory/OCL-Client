@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import com.google.gson.reflect.TypeToken;
 import dev.ocl.client.util.AssetLib;
 import dev.ocl.client.util.AssetLib.Collection;
@@ -34,7 +36,7 @@ import java.util.Set;
  * справа инспектор и темы. Выбранные стили собираются в новый пак кнопкой «Сохранить как пак».
  * Управление: ЛКМ — выбрать стиль, ПКМ — увеличить, F — в избранное, / — поиск.
  */
-public class AssetEditorScreen extends Screen {
+public class AssetEditorScreen extends OclScreen {
     // ---- общее состояние на сессию ----
     private static final Map<String, String> SELECTION = new LinkedHashMap<>();
     private static final Set<String> FAVS = new LinkedHashSet<>();
@@ -445,12 +447,11 @@ public class AssetEditorScreen extends Screen {
         if (rh > rw && rh % rw == 0) rh = rw;
         float s = (float) size / Math.max(rw, rh);
         float ox = x + (size - rw * s) / 2f, oy = y + (size - rh * s) / 2f;
-        var ms = ctx.getMatrices();
-        ms.push();
-        ms.translate(ox, oy, 0f);
-        ms.scale(s, s, 1f);
-        ctx.drawTexture(RenderLayer::getGuiTextured, t.id(), 0, 0, 0f, 0f, rw, rh, t.w(), t.h(), 0xFFFFFFFF);
-        ms.pop();
+        Compat.push(ctx);
+        Compat.translate(ctx, ox, oy, 0f);
+        Compat.scale(ctx, s, s, 1f);
+        Compat.tex(ctx, t.id(), 0, 0, 0f, 0f, rw, rh, t.w(), t.h(), 0xFFFFFFFF);
+        Compat.pop(ctx);
     }
 
     private void drawPreview(DrawContext ctx, Collection c, Source s, int x, int y, int size) {
@@ -1088,7 +1089,7 @@ public class AssetEditorScreen extends Screen {
         else if (modal == Modal.SAVE || modal == Modal.PRESETS) f = nameField;
         if (f != null && f.isMouseOver(mx, my)) {
             setFocused(f);
-            f.mouseClicked(mx, my, button);
+            Compat.widgetClick(f, mx, my, button);
             return true;
         }
 
@@ -1131,7 +1132,7 @@ public class AssetEditorScreen extends Screen {
         if (enter && modal == Modal.SAVE) { doSave(); return true; }
         if (enter && modal == Modal.PRESETS) { savePreset(); return true; }
         if (getFocused() instanceof TextFieldWidget f) {
-            f.keyPressed(key, scan, mods);
+            Compat.widgetKey(f, key, scan, mods);
             return true;
         }
         if (modal == Modal.NONE) {
@@ -1156,7 +1157,7 @@ public class AssetEditorScreen extends Screen {
             swallowAt = 0;
             if (fresh) return true;
         }
-        if (getFocused() instanceof TextFieldWidget f) return f.charTyped(chr, mods);
+        if (getFocused() instanceof TextFieldWidget f) return Compat.widgetChar(f, chr, mods);
         return false;
     }
 }

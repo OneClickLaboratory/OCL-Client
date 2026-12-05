@@ -205,7 +205,7 @@ public final class SoundStudio {
                     boolean was = replacing;
                     replacing = true; // проба не должна подменяться правилами
                     try {
-                        MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.master(SoundEvent.of(id), pitch, volume));
+                        MinecraftClient.getInstance().getSoundManager().play(Compat.uiSound(SoundEvent.of(id), pitch, volume));
                     } finally {
                         replacing = was;
                     }

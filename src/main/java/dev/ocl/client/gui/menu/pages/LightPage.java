@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu.pages;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
@@ -269,11 +271,11 @@ public final class LightPage extends MenuModel.Page {
         int ix = x + pad;
 
         // шапка (не прокручивается)
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(ix, y + 8, 0);
-        ctx.getMatrices().scale(2f, 2f, 1f);
+        Compat.push(ctx);
+        Compat.translate(ctx, ix, y + 8, 0);
+        Compat.scale(ctx, 2f, 2f, 1f);
         ctx.drawItem(new ItemStack(it), 0, 0);
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
         ctx.drawText(tr, tr.trimToWidth(it.getName().getString(), iw - 50), ix + 40, y + 12, Theme.TEXT, false);
         ctx.drawText(tr, "Сила света: " + GlowItemsModule.luminance(it), ix + 40, y + 24, Theme.TEXT_DIM, false);
         toggle(ctx, tr, ix + iw - 60, y + 8, 60, "", s.enabled, () -> { s.enabled = !s.enabled; LightConfig.save(); });

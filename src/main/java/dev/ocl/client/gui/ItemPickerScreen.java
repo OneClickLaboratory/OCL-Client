@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /** Выбор предметов кликом из полного списка с поиском (используется для списка мусора). */
-public class ItemPickerScreen extends Screen {
+public class ItemPickerScreen extends OclScreen {
     private static final int CELL = 20;
 
     private final Screen parent;

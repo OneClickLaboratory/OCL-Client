@@ -1,5 +1,8 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.HitBoxScreen;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -67,16 +70,16 @@ public class HitBoxModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Vec3d cp = c.camera().getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Vec3d cp = Compat.cameraPos(WorldCompat.camera(c));
+        float td = Compat.tickDelta(mc);
         Entity aimed = null;
         if (mc.crosshairTarget != null && mc.crosshairTarget.getType() == HitResult.Type.ENTITY) {
             aimed = ((EntityHitResult) mc.crosshairTarget).getEntity();
         }
-        VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
+        VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
         double r2 = range.get() * range.get();
         float a = (float) opacity.get();
         int ai = Math.round(a * 255f);
@@ -96,7 +99,7 @@ public class HitBoxModule extends Module {
             Box box = e.getBoundingBox().offset(lp.x - e.getX(), lp.y - e.getY(), lp.z - e.getZ());
             if (margin.get()) box = box.expand(e.getTargetingMargin());
             box = box.offset(-cp.x, -cp.y, -cp.z);
-            VertexRendering.drawBox(m, lines, box, ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);
+            WorldCompat.drawBox(m, lines, box, ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);
 
             if (eyeLine.get() && e instanceof LivingEntity le) {
                 Vec3d eye = new Vec3d(lp.x, lp.y + le.getStandingEyeHeight(), lp.z);

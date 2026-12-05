@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.mixin.extra.HandledScreenAccessor;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -48,7 +50,7 @@ public class ItemScrollerModule extends Module {
             return;
         }
         long w = mc.getWindow().getHandle();
-        boolean shift = InputUtil.isKeyPressed(w, GLFW.GLFW_KEY_LEFT_SHIFT) || InputUtil.isKeyPressed(w, GLFW.GLFW_KEY_RIGHT_SHIFT);
+        boolean shift = Compat.shiftDown();
         boolean button = GLFW.glfwGetMouseButton(w, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS
                 || GLFW.glfwGetMouseButton(w, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
         boolean hover = mode.is("Shift (наведение)");

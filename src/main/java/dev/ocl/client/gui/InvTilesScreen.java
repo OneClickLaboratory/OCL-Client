@@ -16,7 +16,7 @@ import java.util.List;
  * use = true (Creative helper): ЛКМ — заменить текущий инвентарь, ПКМ — меню (заменить / добавить / изменить / копия / удалить).
  * use = false (шаблоны сортировки): ЛКМ — изменить, ПКМ — меню (изменить / копия / удалить).
  */
-public class InvTilesScreen extends Screen {
+public class InvTilesScreen extends OclScreen {
     private static final int TW = 80, TH = 60, GAP = 6, CELL = 8;
 
     private final InvTemplates.Store store;

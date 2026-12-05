@@ -31,7 +31,7 @@ public class PvpSafeModule extends Module {
         super("PvpSafe", "Не даёт отправить команды побега вроде /hub, пока ты в бою", Category.PVP);
         INSTANCE = this;
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (isEnabled() && world.isClient && player == mc.player && entity instanceof PlayerEntity) startFight();
+            if (isEnabled() && world.isClient() && player == mc.player && entity instanceof PlayerEntity) startFight();
             return ActionResult.PASS;
         });
     }

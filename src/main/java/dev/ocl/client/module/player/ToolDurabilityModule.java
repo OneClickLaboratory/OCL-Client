@@ -23,7 +23,7 @@ public class ToolDurabilityModule extends Module {
         super("Прочность инструмента", "Предупреждение о почти сломанном инструменте", Category.PLAYER);
         setEnabled(true);
         AttackBlockCallback.EVENT.register((player, world, hand, pos, dir) -> {
-            if (!world.isClient || !isEnabled() || !block.get() || player.isCreative() || player.isSneaking()) {
+            if (!world.isClient() || !isEnabled() || !block.get() || player.isCreative() || player.isSneaking()) {
                 return ActionResult.PASS;
             }
             ItemStack s = player.getMainHandStack();

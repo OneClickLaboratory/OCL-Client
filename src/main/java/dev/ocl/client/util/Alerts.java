@@ -27,7 +27,7 @@ public final class Alerts {
         ACTIVE.put(key, new Entry(text, color, now + 3000));
         if (sound) {
             MinecraftClient.getInstance().getSoundManager()
-                    .play(PositionedSoundInstance.master(SoundEvents.ENTITY_VILLAGER_NO, 1.0f, 1.0f));
+                    .play(Compat.uiSound(SoundEvents.ENTITY_VILLAGER_NO, 1.0f, 1.0f));
         }
     }
 
@@ -40,10 +40,10 @@ public final class Alerts {
         int cx = Hud.sw() / 2;
         int y = Hud.sh() / 2 - 70;
         for (Entry e : ACTIVE.values()) {
-            ctx.getMatrices().push();
-            ctx.getMatrices().scale(s, s, 1f);
+            Compat.push(ctx);
+            Compat.scale(ctx, s, s, 1f);
             ctx.drawCenteredTextWithShadow(tr, e.text, (int) (cx / s), (int) (y / s), e.color);
-            ctx.getMatrices().pop();
+            Compat.pop(ctx);
             y += 16;
         }
     }

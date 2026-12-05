@@ -1,5 +1,8 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -13,7 +16,6 @@ import net.minecraft.client.render.item.ItemRenderState;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.item.ModelTransformationMode;
 import net.minecraft.registry.tag.ItemTags;
 
 /**
@@ -87,7 +89,7 @@ public class BackToolsModule extends Module {
             if (s == null) continue;
             if (n >= limit) break;
             if (POOL[n] == null) POOL[n] = new ItemRenderState();
-            mc.getItemModelManager().update(POOL[n], s, ModelTransformationMode.NONE, false, mc.world, player, player.getId() + n);
+            WorldCompat.updateItem(mc, POOL[n], s, player, player.getId() + n);
             n++;
         }
 
@@ -97,7 +99,7 @@ public class BackToolsModule extends Module {
         if (chest.isOf(Items.ELYTRA)) z += 0.09f;
         else if (!chest.isEmpty()) z += 0.04f;
         try {
-            if (player.getSkinTextures().capeTexture() != null) z += 0.04f;
+            if (Compat.hasCape(player)) z += 0.04f;
         } catch (Throwable ignored) {}
         holder.oclSetBack(POOL, n, z);
     }

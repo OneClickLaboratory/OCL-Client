@@ -1,5 +1,8 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -237,7 +240,7 @@ public class ReplayModModule extends Module {
     /** После отрисовки HUD (режим «Игра + интерфейс»). Уведомления и индикатор рисуются уже после захвата. */
     public void captureHud(DrawContext ctx) {
         if (recorder == null || !isEnabled() || !source.is(SRC_HUD)) return;
-        ctx.draw(); // сбрасываем накопленные GUI-примитивы в фреймбуфер
+        Compat.flush(ctx); // сбрасываем накопленные GUI-примитивы в фреймбуфер
         capture();
     }
 
@@ -257,8 +260,9 @@ public class ReplayModModule extends Module {
         Recorder r = recorder;
         if (r == null) return;
         try {
-            mc.getFramebuffer().beginWrite(false);
-            r.capture(mc.getWindow().getFramebufferWidth(), mc.getWindow().getFramebufferHeight(), mc.getFramebuffer().fbo);
+            int fbo = WorldCompat.captureFbo(mc);
+            if (fbo < 0) throw new IllegalStateException("захват кадра недоступен в этой версии Minecraft");
+            r.capture(mc.getWindow().getFramebufferWidth(), mc.getWindow().getFramebufferHeight(), fbo);
         } catch (Throwable t) {
             t.printStackTrace();
             stop("Запись остановлена: ошибка захвата");

@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu.pages;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
@@ -205,11 +207,11 @@ public final class SoundsPage extends MenuModel.Page {
             }
             String lab = SoundStudio.refLabel(dragRef);
             int cw = Math.min(180, tr.getWidth(lab) + 22);
-            ctx.getMatrices().push();
-            ctx.getMatrices().translate(0f, 0f, 300f);
+            Compat.push(ctx);
+            Compat.translate(ctx, 0f, 0f, 300f);
             Render2D.round(ctx, mx + 8, my + 6, cw, 16, 0xF0262E3E);
             ctx.drawText(tr, "♪ " + tr.trimToWidth(lab, cw - 20), mx + 14, my + 10, Theme.TEXT, false);
-            ctx.getMatrices().pop();
+            Compat.pop(ctx);
         }
     }
 
@@ -385,7 +387,7 @@ public final class SoundsPage extends MenuModel.Page {
         if (ident == null) return;
         try {
             net.minecraft.client.MinecraftClient.getInstance().getSoundManager().play(
-                    net.minecraft.client.sound.PositionedSoundInstance.master(net.minecraft.sound.SoundEvent.of(ident), 1f, 1f));
+                    Compat.uiSound(net.minecraft.sound.SoundEvent.of(ident), 1f, 1f));
         } catch (Throwable ignored) {}
     }
 
@@ -580,8 +582,8 @@ public final class SoundsPage extends MenuModel.Page {
 
     private void renderEditor(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h) {
         WaveEdit e = edit;
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 200f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 200f);
         // поглощаем клики по всему, что под редактором
         hits.add(new Hit(x, y, w, h, 0, 100000, () -> {}));
 
@@ -676,7 +678,7 @@ public final class SoundsPage extends MenuModel.Page {
                 else Toasts.push("Не удалось перезаписать");
             });
         }
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 
     // ------------------------------------------------------------------ ввод

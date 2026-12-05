@@ -1,5 +1,8 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -99,13 +102,13 @@ public class HealthBarModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
 
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
+        float td = Compat.tickDelta(mc);
         long now = System.nanoTime();
         double dt = Math.min(0.1, (now - last) / 1e9);
         last = now;
@@ -164,7 +167,7 @@ public class HealthBarModule extends Module {
         float trailRatio = clamp01(trailHp / max);
         float absRatio = clamp01(abs / max);
 
-        VertexConsumer vc = vcp.getBuffer(RenderLayer.getTextBackgroundSeeThrough());
+        VertexConsumer vc = vcp.getBuffer(WorldCompat.textBgSeeThrough());
         quad(vc, mat, x - 1, y - 1, x + BAR_W + 1, y + BAR_H + 1, 0xC0000000);
         quad(vc, mat, x, y, x + BAR_W, y + BAR_H, 0xFF22222A);
         if (trailRatio > ratio) quad(vc, mat, x, y, x + BAR_W * trailRatio, y + BAR_H, 0xFFE0A030);

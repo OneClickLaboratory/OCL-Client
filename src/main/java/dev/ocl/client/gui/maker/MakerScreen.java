@@ -1,5 +1,8 @@
 package dev.ocl.client.gui.maker;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.gui.OclScreen;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -43,7 +46,7 @@ import java.util.Set;
  * Клавиши: B кисть, E ластик, G заливка, I пипетка, L линия, R рамка, P части, M зеркало, H сетка,
  * Ctrl+Z / Ctrl+Y отмена, Ctrl+S сохранить, колесо — масштаб, средняя кнопка — двигать холст.
  */
-public class MakerScreen extends Screen {
+public class MakerScreen extends OclScreen {
     public enum Mode {
         SKIN("Скин"), CROSSHAIR("Прицел"), TEXTURE("Текстура ресурспака");
         final String title;
@@ -1182,11 +1185,11 @@ public class MakerScreen extends Screen {
         box(ctx, x, y, w, bs, PREVIEW_BG[previewBg], LINE);
         int sc = Math.max(1, Math.min(4, 62 / dw));
         float sz = dw * sc;
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(x + (w - sz) / 2f, y + (bs - sz) / 2f, 0f);
-        ctx.getMatrices().scale((float) sc, (float) sc, 1f);
+        Compat.push(ctx);
+        Compat.translate(ctx, x + (w - sz) / 2f, y + (bs - sz) / 2f, 0f);
+        Compat.scale(ctx, (float) sc, (float) sc, 1f);
         built.render(ctx, 0, 0, forced);
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
         y += bs + 4;
         button(ctx, x, y, hw, 14, "Фон превью", mx, my, false, () -> previewBg = (previewBg + 1) % PREVIEW_BG.length);
         button(ctx, x + hw + 4, y, hw, 14, invert ? "Инверсия: да" : "Инверсия: нет", mx, my, invert, () -> { invert = !invert; touch(); syncDef(); });
@@ -1581,7 +1584,7 @@ public class MakerScreen extends Screen {
         if (modal == Modal.PICK) {
             if (searchField.isMouseOver(mx, my)) {
                 setFocused(searchField);
-                searchField.mouseClicked(mx, my, button);
+                Compat.widgetClick(searchField, mx, my, button);
                 return true;
             }
             clickHits(mx, my, button);
@@ -1591,7 +1594,7 @@ public class MakerScreen extends Screen {
             if (f != nameField && !in(mx, my, rx0, ry0, rx1 - rx0, ry1 - ry0)) continue;
             if (f.isMouseOver(mx, my)) {
                 setFocused(f);
-                f.mouseClicked(mx, my, button);
+                Compat.widgetClick(f, mx, my, button);
                 return true;
             }
         }
@@ -1665,7 +1668,7 @@ public class MakerScreen extends Screen {
                 setFocused(null);
                 return true;
             }
-            f.keyPressed(key, scan, mods);
+            Compat.widgetKey(f, key, scan, mods);
             return true;
         }
         if (ctrl && key == GLFW.GLFW_KEY_Z) { if (shift) doRedo(); else doUndo(); return true; }
@@ -1688,7 +1691,7 @@ public class MakerScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int mods) {
-        if (getFocused() instanceof TextFieldWidget f) return f.charTyped(chr, mods);
+        if (getFocused() instanceof TextFieldWidget f) return Compat.widgetChar(f, chr, mods);
         return false;
     }
 }

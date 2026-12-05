@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.misc.MenuSoundsModule;
 import dev.ocl.client.module.Module;
@@ -396,7 +398,7 @@ public final class ModuleListView {
             } else if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
                 String v = editingText.get();
                 if (!v.isEmpty()) editingText.set(v.substring(0, v.length() - 1));
-            } else if (keyCode == GLFW.GLFW_KEY_V && net.minecraft.client.gui.screen.Screen.hasControlDown()) {
+            } else if (keyCode == GLFW.GLFW_KEY_V && Compat.ctrlDown()) {
                 String clip = net.minecraft.client.MinecraftClient.getInstance().keyboard.getClipboard();
                 if (clip != null) editingText.set(editingText.get() + clip.replaceAll("[\\r\\n]", ""));
             }

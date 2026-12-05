@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu.pages;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.cosmetics.Cosmetics;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
@@ -118,11 +120,11 @@ public final class CosmeticsPage extends MenuModel.Page {
     /** Рисует иконку по центру cx со сдвигом y; scale уменьшает исходную картинку (80×128 → 40×64, 128×64 → 64×32). */
     private static void drawIcon(DrawContext ctx, Cosmetics.Item it, int cx, int y, float scale, int boxH) {
         int w = Math.round(it.iconW() * scale), h = Math.round(it.iconH() * scale);
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate((float) (cx - w / 2), (float) (y + (boxH - h) / 2 + (boxH == 32 ? 16 : 0)), 0f);
-        ctx.getMatrices().scale(scale, scale, 1f);
-        ctx.drawTexture(RenderLayer::getGuiTextured, it.icon(), 0, 0, 0f, 0f, it.iconW(), it.iconH(), it.iconW(), it.iconH());
-        ctx.getMatrices().pop();
+        Compat.push(ctx);
+        Compat.translate(ctx, (float) (cx - w / 2), (float) (y + (boxH - h) / 2 + (boxH == 32 ? 16 : 0)), 0f);
+        Compat.scale(ctx, scale, scale, 1f);
+        Compat.tex(ctx, it.icon(), 0, 0, 0f, 0f, it.iconW(), it.iconH(), it.iconW(), it.iconH());
+        Compat.pop(ctx);
     }
 
     @Override

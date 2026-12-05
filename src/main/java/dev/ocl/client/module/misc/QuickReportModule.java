@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -39,8 +41,8 @@ public class QuickReportModule extends Module {
 
         MutableText button = Text.literal("[Пожаловаться]").setStyle(net.minecraft.text.Style.EMPTY
                 .withColor(Formatting.RED).withBold(true)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, cmd))
-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.literal(cmd))));
+                .withClickEvent(Compat.runCommand(cmd))
+                .withHoverEvent(Compat.showText(Text.literal(cmd))));
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.inGameHud != null) {
             mc.inGameHud.getChatHud().addMessage(Text.literal("Вас убил " + killer + " ").formatted(Formatting.GRAY).append(button));

@@ -49,12 +49,12 @@ public final class KeyConflicts {
         }
         for (KeyBinding kb : mc.options.allKeys) {
             if (kb.isUnbound() || !kb.getBoundKeyTranslationKey().equals(tk)) continue;
-            String cat = kb.getCategory();
+            String cat = Compat.keyCategory(kb);
             String owner;
             if (cat.startsWith("key.categories.")) owner = "Minecraft";
             else if (cat.contains("oclclient")) owner = "OCL-Client";
             else owner = "мод «" + I18n.translate(cat) + "»";
-            return owner + ": " + I18n.translate(kb.getTranslationKey());
+            return owner + ": " + I18n.translate(Compat.keyId(kb));
         }
         return null;
     }

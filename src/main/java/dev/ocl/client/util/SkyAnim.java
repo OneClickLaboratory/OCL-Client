@@ -91,7 +91,7 @@ public final class SkyAnim {
                 NativeImage ni = new NativeImage(NativeImage.Format.RGBA, w, h, false);
                 for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) ni.setColorArgb(x, y, out.getRGB(x, y));
                 Identifier id = Identifier.of("oclclient", "skybox/" + kind + "/" + (counter++));
-                mc.getTextureManager().registerTexture(id, new NativeImageBackedTexture(ni));
+                mc.getTextureManager().registerTexture(id, Compat.nativeTex(ni, false));
                 a.frames.add(id);
                 a.delays.add(Math.max(20, acc));
                 a.total += Math.max(20, acc);

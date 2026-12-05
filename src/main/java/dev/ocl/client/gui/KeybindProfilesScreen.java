@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.util.KeybindProfiles;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -10,7 +12,7 @@ import net.minecraft.text.Text;
 import java.util.List;
 
 /** Экран пресетов клавиш: сохранить текущие бинды, применить или удалить пресет. */
-public class KeybindProfilesScreen extends Screen {
+public class KeybindProfilesScreen extends OclScreen {
     private static final int PER_PAGE = 6;
     private final Screen parent;
     private TextFieldWidget nameField;
@@ -70,7 +72,7 @@ public class KeybindProfilesScreen extends Screen {
     @Override
     public void close() {
         if (client != null) {
-            parent.init(client, parent.width, parent.height); // обновить список клавиш
+            Compat.reinit(parent, client, parent.width, parent.height); // обновить список клавиш
             client.setScreen(parent);
         }
     }

@@ -32,7 +32,7 @@ public final class KeybindProfiles {
         if (name.isEmpty()) return false;
         Map<String, String> m = new LinkedHashMap<>();
         for (KeyBinding kb : MinecraftClient.getInstance().options.allKeys) {
-            m.put(kb.getTranslationKey(), kb.getBoundKeyTranslationKey());
+            m.put(Compat.keyId(kb), kb.getBoundKeyTranslationKey());
         }
         data().put(name, m);
         DataStore.save(FILE, data());
@@ -44,7 +44,7 @@ public final class KeybindProfiles {
         if (m == null) return false;
         MinecraftClient mc = MinecraftClient.getInstance();
         for (KeyBinding kb : mc.options.allKeys) {
-            String v = m.get(kb.getTranslationKey());
+            String v = m.get(Compat.keyId(kb));
             if (v == null) continue;
             try {
                 kb.setBoundKey(InputUtil.fromTranslationKey(v));

@@ -1,5 +1,7 @@
 package dev.ocl.client.script;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.script.js.*;
 import dev.ocl.client.util.Alerts;
@@ -105,7 +107,7 @@ final class ScriptApi {
                 if (!id.contains(":")) id = "minecraft:" + id;
                 Identifier ident = Identifier.tryParse(id);
                 SoundEvent ev = ident == null ? null : Registries.SOUND_EVENT.get(ident);
-                if (ev != null) mc.getSoundManager().play(PositionedSoundInstance.master(ev,
+                if (ev != null) mc.getSoundManager().play(Compat.uiSound(ev,
                         a.length > 2 ? (float) num(a, 2) : 1f, a.length > 1 ? (float) Math.max(0, Math.min(2, num(a, 1))) : 1f));
             } catch (Throwable ignored) {}
             return JS.UNDEF;
@@ -309,7 +311,7 @@ final class ScriptApi {
         o.put("burning", p.isOnFire());
         o.put("speed", Math.sqrt(p.getVelocity().x * p.getVelocity().x + p.getVelocity().z * p.getVelocity().z) * 20.0);
         o.put("dimension", mc.world == null ? "" : mc.world.getRegistryKey().getValue().toString());
-        o.put("gamemode", mc.interactionManager == null ? "" : mc.interactionManager.getCurrentGameMode().getName());
+        o.put("gamemode", mc.interactionManager == null ? "" : Compat.gameModeId(mc.interactionManager.getCurrentGameMode()));
         o.put("slot", (double) p.getInventory().selectedSlot);
         o.put("hand", stackObj(in, p.getMainHandStack()));
         o.put("offhand", stackObj(in, p.getOffHandStack()));
@@ -419,7 +421,7 @@ final class ScriptApi {
         if (tick != blockReadTick) { blockReadTick = tick; blockReads = 0; }
         if (++blockReads > 100) return null;
         BlockPos pos = BlockPos.ofFloored(num(a, 0), num(a, 1), num(a, 2));
-        if (pos.getSquaredDistance(mc.player.getPos()) > 64) return null;
+        if (pos.getSquaredDistance(Compat.pos(mc.player)) > 64) return null;
         return Registries.BLOCK.getId(mc.world.getBlockState(pos).getBlock()).toString();
     }
 

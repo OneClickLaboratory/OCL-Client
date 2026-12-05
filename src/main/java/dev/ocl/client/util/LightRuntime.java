@@ -83,18 +83,18 @@ public final class LightRuntime {
     private static void scanWorld(MinecraftClient mc, ClientPlayerEntity p, ClientWorld w, Global g) {
         double r = g.quality >= 3 ? 40 : g.quality == 2 ? 24 : 12;
         Box box = p.getBoundingBox().expand(r);
-        Vec3d pp = p.getPos();
+        Vec3d pp = Compat.pos(p);
         List<Cand> list = new ArrayList<>();
         for (ItemEntity ie : w.getEntitiesByClass(ItemEntity.class, box, e -> true)) {
             int l = LightConfig.target(ie.getStack(), LightConfig.GROUND);
             if (l <= 0) continue;
-            list.add(new Cand("i" + ie.getId(), ie.getBlockPos(), l, LightConfig.peek(ie.getStack().getItem()), ie.getPos().squaredDistanceTo(pp), ie.getId(), ie.getPos().add(0, 0.2, 0)));
+            list.add(new Cand("i" + ie.getId(), ie.getBlockPos(), l, LightConfig.peek(ie.getStack().getItem()), Compat.pos(ie).squaredDistanceTo(pp), ie.getId(), Compat.pos(ie).add(0, 0.2, 0)));
         }
         for (ItemFrameEntity fr : w.getEntitiesByClass(ItemFrameEntity.class, box, e -> true)) {
             ItemStack s = fr.getHeldItemStack();
             int l = LightConfig.target(s, LightConfig.FRAME);
             if (l <= 0) continue;
-            list.add(new Cand("f" + fr.getId(), fr.getBlockPos(), l, LightConfig.peek(s.getItem()), fr.getPos().squaredDistanceTo(pp), fr.getId(), fr.getPos()));
+            list.add(new Cand("f" + fr.getId(), fr.getBlockPos(), l, LightConfig.peek(s.getItem()), Compat.pos(fr).squaredDistanceTo(pp), fr.getId(), Compat.pos(fr)));
         }
         list.sort((a, b) -> Double.compare(a.dist2(), b.dist2()));
 
@@ -120,7 +120,7 @@ public final class LightRuntime {
             Vec3d base = p.getEyePos().add(look.multiply(0.7)).add(right.multiply(0.35)).add(0, -0.35, 0);
             int col = LightConfig.lastColor() & 0xFFFFFF;
             for (int i = 0; i < 2; i++) {
-                w.addParticle(new DustParticleEffect(col, 0.7f),
+                Compat.addParticle(w, new DustParticleEffect(col, 0.7f),
                         base.x + (RND.nextDouble() - 0.5) * 0.3, base.y + (RND.nextDouble() - 0.2) * 0.3, base.z + (RND.nextDouble() - 0.5) * 0.3,
                         0, 0.01, 0);
             }

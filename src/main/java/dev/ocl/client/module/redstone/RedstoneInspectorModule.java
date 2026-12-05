@@ -1,5 +1,8 @@
 package dev.ocl.client.module.redstone;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -162,13 +165,13 @@ public class RedstoneInspectorModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null || (!dust.get() && !arrows.get())) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
         TextRenderer tr = mc.textRenderer;
-        VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
+        VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
 
         int r = radius.getInt();
         BlockPos center = mc.player.getBlockPos();

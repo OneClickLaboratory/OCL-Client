@@ -1,5 +1,7 @@
 package dev.ocl.client.module.player;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -205,6 +207,6 @@ public class AdvancedMinecraftModule extends Module {
     }
 
     private static void sprite(DrawContext ctx, Identifier id, int x, int y, int argb) {
-        ctx.drawGuiTexture(RenderLayer::getGuiTextured, id, x, y, 9, 9, argb);
+        Compat.sprite(ctx, id, x, y, 9, 9, argb);
     }
 }

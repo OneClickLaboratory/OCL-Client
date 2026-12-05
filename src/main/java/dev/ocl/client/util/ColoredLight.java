@@ -112,7 +112,7 @@ public final class ColoredLight {
     private static void buildTasks(MinecraftClient mc, ClientWorld w, Global g) {
         List<Emitter> all = new ArrayList<>(world);
         if (held != null) all.add(held);
-        Vec3d pp = mc.player.getPos();
+        Vec3d pp = Compat.pos(mc.player);
         all.removeIf(e -> e.level() <= 0 || e.pos().squaredDistanceTo(pp) > 48 * 48);
         all.sort(Comparator.comparingDouble(e -> e.pos().squaredDistanceTo(pp)));
         if (all.size() > maxEmitters(g)) all = new ArrayList<>(all.subList(0, maxEmitters(g)));
@@ -218,12 +218,12 @@ public final class ColoredLight {
         boolean doWorld = g.worldColor && !front.isEmpty();
         boolean doHalo = g.bloom && !world.isEmpty();
         if (!doWorld && !doHalo) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
-        Camera cam = c.camera();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
+        Camera cam = WorldCompat.camera(c);
         if (m == null || vcp == null || cam == null) return;
-        VertexConsumer vc = vcp.getBuffer(RenderLayer.getLightning());
-        Vec3d cp = cam.getPos();
+        VertexConsumer vc = vcp.getBuffer(WorldCompat.lightning());
+        Vec3d cp = Compat.cameraPos(cam);
         MatrixStack.Entry en = m.peek();
 
         if (doWorld) {

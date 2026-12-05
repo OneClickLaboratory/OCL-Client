@@ -19,7 +19,7 @@ import java.util.List;
  * Настройка Highlighter: список групп (цвет + предметы). Клик по цвету — палитра справа,
  * «Предметы» — выбор предметов из полного списка, ✕ — удалить группу.
  */
-public class HighlighterScreen extends Screen {
+public class HighlighterScreen extends OclScreen {
     private static final int ROW = 26;
 
     private final Screen parent;

@@ -48,10 +48,9 @@ public final class CoordsMenu {
 
     /** Координаты из стиля (если это наш кликабельный кусок). */
     public static int[] fromStyle(Style s) {
-        if (s == null || s.getClickEvent() == null) return null;
-        ClickEvent ce = s.getClickEvent();
-        if (ce.getAction() != ClickEvent.Action.COPY_TO_CLIPBOARD) return null;
-        Matcher m = VALUE.matcher(ce.getValue());
+        String val = Compat.copyValue(s);
+        if (val == null) return null;
+        Matcher m = VALUE.matcher(val);
         if (!m.matches()) return null;
         return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))};
     }
@@ -106,8 +105,8 @@ public final class CoordsMenu {
         MinecraftClient mc = MinecraftClient.getInstance();
         int[] p = pos(s);
         int x = p[0], y = p[1];
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 600f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 600f);
         Render2D.round(ctx, x - 1, y - 1, W + 2, menuH() + 2, Theme.ACCENT);
         Render2D.round(ctx, x, y, W, menuH(), Theme.bg() | 0xFF000000);
         double dist = 0;
@@ -121,7 +120,7 @@ public final class CoordsMenu {
             ctx.drawText(mc.textRenderer, it.label, x + 8, iy + 3, hov ? Theme.TEXT : 0xFFC8CCD4, false);
             iy += ROW;
         }
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 
     /** @return true — клик поглощён меню. */

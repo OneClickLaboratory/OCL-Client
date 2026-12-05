@@ -1,5 +1,7 @@
 package dev.ocl.client.maker;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.render.CrosshairModule;
 import dev.ocl.client.util.DataStore;
 import net.minecraft.client.MinecraftClient;
@@ -185,14 +187,14 @@ public final class CrosshairEngine {
                 }
             }
 
-            Function<Identifier, RenderLayer> layer = def.invert ? RenderLayer::getCrosshair : RenderLayer::getGuiTextured;
+            boolean invertLayer = def.invert;
             for (int p = 0; p <= n; p++) {
                 if (ids == null || ids[p] == null) continue;
                 if (p < n && (hidden[p] || (hasShow[p] && !shown[p]))) continue;
                 int a = Math.round(alpha[p] * 255f);
                 if (a <= 0) continue;
                 int argb = (a << 24) | (tint[p] & 0xFFFFFF);
-                ctx.drawTexture(layer, ids[p], x0 + dirX[p] * off[p], y0 + dirY[p] * off[p], 0f, 0f, size, size, size, size, argb);
+                Compat.crosshairTex(ctx, invertLayer, ids[p], x0 + dirX[p] * off[p], y0 + dirY[p] * off[p], 0f, 0f, size, size, size, size, argb);
             }
         }
     }

@@ -1,5 +1,8 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -94,17 +97,17 @@ public class EmissiveOresModule extends Module {
     public void renderWorld(WorldRenderContext c) {
         List<BlockPos> list = ores;
         if (list.isEmpty() || mc.world == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Vec3d cp = c.camera().getPos();
+        Vec3d cp = Compat.cameraPos(WorldCompat.camera(c));
         int lv = level.getInt();
         int light = (lv << 4) | (lv << 20);
         for (BlockPos p : list) {
             BlockState s = mc.world.getBlockState(p);
             if (!isOre(s.getBlock())) continue;
             try {
-                if (c.frustum() != null && !c.frustum().isVisible(new Box(p))) continue;
+                if (!WorldCompat.visible(c, new Box(p))) continue;
             } catch (Throwable ignored) {}
             m.push();
             m.translate(p.getX() - cp.x, p.getY() - cp.y, p.getZ() - cp.z);

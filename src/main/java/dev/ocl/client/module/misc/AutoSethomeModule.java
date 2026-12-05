@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -101,7 +103,7 @@ public class AutoSethomeModule extends Module {
     public AutoSethomeModule() {
         super("AutoSethome", "Сам вводит /sethome после установки кровати или сундука, по клавише или после телепорта; команду и имя дома можно менять", Category.UTIL);
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (isEnabled() && world.isClient && player == mc.player) onUse(player.getStackInHand(hand), hit.getBlockPos(), hit.getSide(), world);
+            if (isEnabled() && world.isClient() && player == mc.player) onUse(player.getStackInHand(hand), hit.getBlockPos(), hit.getSide(), world);
             return ActionResult.PASS;
         });
         // кнопка в чате запускает эту клиентскую команду (на сервер она не уходит)
@@ -171,7 +173,7 @@ public class AutoSethomeModule extends Module {
         }
 
         // телепорт: за один тик сместились больше чем на 8 блоков (или сменился мир)
-        Vec3d pos = mc.player.getPos();
+        Vec3d pos = Compat.pos(mc.player);
         if (lastWorld != mc.world) { lastWorld = mc.world; lastPos = null; }
         if (onTeleport.get() && lastPos != null && pos.squaredDistanceTo(lastPos) > 64.0) schedule(false);
         lastPos = pos;
@@ -208,8 +210,8 @@ public class AutoSethomeModule extends Module {
         if (chatOffer() && mc.inGameHud != null) {
             MutableText button = Text.literal("[Поставить дом здесь]").setStyle(Style.EMPTY
                     .withColor(Formatting.GREEN).withBold(true)
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/oclhome"))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.literal("/" + offerCmd))));
+                    .withClickEvent(Compat.runCommand("/oclhome"))
+                    .withHoverEvent(Compat.showText(Text.literal("/" + offerCmd))));
             mc.inGameHud.getChatHud().addMessage(Text.literal("Вы поставили: " + label + ". ").formatted(Formatting.GRAY).append(button));
         }
     }
@@ -248,7 +250,7 @@ public class AutoSethomeModule extends Module {
         double r = radius.get();
         if (r <= 0 || lastHome == null || mc.player == null || mc.world == null) return false;
         if (lastHomeWorld != mc.world.getRegistryKey()) return false;
-        return mc.player.getPos().squaredDistanceTo(lastHome) < r * r;
+        return Compat.pos(mc.player).squaredDistanceTo(lastHome) < r * r;
     }
 
     // ------------------------------------------------------------------ команда
@@ -281,7 +283,7 @@ public class AutoSethomeModule extends Module {
         if (mc.player == null || mc.getNetworkHandler() == null) return;
         mc.getNetworkHandler().sendChatCommand(full);
         lastSent = tick;
-        lastHome = mc.player.getPos();
+        lastHome = Compat.pos(mc.player);
         lastHomeWorld = mc.world == null ? null : mc.world.getRegistryKey();
         if (waypoint.get()) {
             String[] parts = full.split(" ", 2);

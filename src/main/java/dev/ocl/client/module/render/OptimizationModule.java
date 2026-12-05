@@ -1,5 +1,7 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -82,8 +84,8 @@ public class OptimizationModule extends Module {
 
     private boolean cull(Entity e) {
         if (mc.player == null || mc.world == null || e == mc.player || e == mc.getCameraEntity()) return false;
-        Vec3d cam = mc.gameRenderer.getCamera().getPos();
-        double d2 = e.getPos().squaredDistanceTo(cam);
+        Vec3d cam = Compat.cameraPos(mc.gameRenderer.getCamera());
+        double d2 = Compat.pos(e).squaredDistanceTo(cam);
 
         double limit = limitFor(e);
         if (limit > 0 && d2 > limit * limit) { culled++; return true; }
@@ -149,7 +151,7 @@ public class OptimizationModule extends Module {
     }
 
     private double distSq(BlockPos p) {
-        Vec3d cam = mc.gameRenderer.getCamera().getPos();
+        Vec3d cam = Compat.cameraPos(mc.gameRenderer.getCamera());
         return p.toCenterPos().squaredDistanceTo(cam);
     }
 

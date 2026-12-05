@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.util.InvTemplates;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -56,11 +58,11 @@ public final class InvPreview {
             int bg = idx == hoverIndex ? 0xFF3C3C48 : (!s.isEmpty() ? 0xFF2C2C36 : 0xFF202028);
             ctx.fill(cx, cy, cx + cell - 1, cy + cell - 1, bg);
             if (s.isEmpty()) {
-                ctx.getMatrices().push();
-                ctx.getMatrices().translate((float) cx + 2f, (float) cy + cell / 2f - 3f, 0f);
-                ctx.getMatrices().scale(0.6f, 0.6f, 1f);
+                Compat.push(ctx);
+                Compat.translate(ctx, (float) cx + 2f, (float) cy + cell / 2f - 3f, 0f);
+                Compat.scale(ctx, 0.6f, 0.6f, 1f);
                 ctx.drawText(tr, EXTRA_LABEL[k], 0, 0, 0xFF6E6E78, false);
-                ctx.getMatrices().pop();
+                Compat.pop(ctx);
             } else {
                 int ix = cx + (cell - 1 - 16) / 2, iy = cy + (cell - 1 - 16) / 2;
                 ctx.drawItem(s, ix, iy);
@@ -95,11 +97,11 @@ public final class InvPreview {
                     if (overlay) ctx.drawStackOverlay(tr, s, ix, iy);
                 } else {
                     float sc = (cell - 1) / 16f;
-                    ctx.getMatrices().push();
-                    ctx.getMatrices().translate((float) cx, (float) cy, 0f);
-                    ctx.getMatrices().scale(sc, sc, 1f);
+                    Compat.push(ctx);
+                    Compat.translate(ctx, (float) cx, (float) cy, 0f);
+                    Compat.scale(ctx, sc, sc, 1f);
                     ctx.drawItem(s, 0, 0);
-                    ctx.getMatrices().pop();
+                    Compat.pop(ctx);
                 }
             }
         }

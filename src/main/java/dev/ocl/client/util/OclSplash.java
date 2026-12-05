@@ -86,7 +86,7 @@ public final class OclSplash {
 
         progress = MathHelper.clamp(progress * 0.95f + reload.getProgress() * 0.050000012f, 0f, 1f);
 
-        ctx.fill(RenderLayer.getGuiOverlay(), 0, 0, w, h, (bgAlpha << 24) | BG);
+        Compat.fillOverlay(ctx, 0, 0, w, h, (bgAlpha << 24) | BG);
 
         ensureTextures();
         if (logo != null && text != null && dot != null && content > 0f) {
@@ -113,7 +113,7 @@ public final class OclSplash {
             }
             completeTime = Util.getMeasuringTimeMs();
             if (client.currentScreen != null) {
-                client.currentScreen.init(client, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
+                Compat.reinit(client.currentScreen, client, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
             }
         }
     }
@@ -154,8 +154,8 @@ public final class OclSplash {
 
         // тонкий индикатор прогресса
         float bw = tw, bx = cx - bw / 2f, by = ty + th + s * 0.16f, bh = Math.max(2f, s * 0.028f);
-        ctx.fill(RenderLayer.getGuiOverlay(), (int) bx, (int) by, (int) (bx + bw), (int) (by + bh), ((int) (a * 80f) << 24) | 0xFFFFFF);
-        ctx.fill(RenderLayer.getGuiOverlay(), (int) bx, (int) by, (int) (bx + bw * progress), (int) (by + bh), col);
+        Compat.fillOverlay(ctx, (int) bx, (int) by, (int) (bx + bw), (int) (by + bh), ((int) (a * 80f) << 24) | 0xFFFFFF);
+        Compat.fillOverlay(ctx, (int) bx, (int) by, (int) (bx + bw * progress), (int) (by + bh), col);
     }
 
     /** 1.0 -> 0.78 -> 1.10 -> 1.0 за 450 мс. */
@@ -173,14 +173,13 @@ public final class OclSplash {
     private static float smooth(float x) { return x * x * (3f - 2f * x); }
 
     private void drawTex(DrawContext ctx, Tex t, float x, float y, float w, float h, int color) {
-        MatrixStack ms = ctx.getMatrices();
-        ms.push();
+        Compat.push(ctx);
         try {
-            ms.translate(x, y, 0f);
-            ms.scale(w / t.w(), h / t.h(), 1f);
-            ctx.drawTexture(RenderLayer::getGuiTextured, t.id(), 0, 0, 0f, 0f, t.w(), t.h(), t.w(), t.h(), color);
+            Compat.translate(ctx, x, y, 0f);
+            Compat.scale(ctx, w / t.w(), h / t.h(), 1f);
+            Compat.tex(ctx, t.id(), 0, 0, 0f, 0f, t.w(), t.h(), t.w(), t.h(), color);
         } finally {
-            ms.pop();
+            Compat.pop(ctx);
         }
     }
 
@@ -197,10 +196,9 @@ public final class OclSplash {
         try (InputStream in = OclSplash.class.getResourceAsStream("/assets/oclclient/textures/gui/splash/" + file)) {
             if (in == null) return null;
             NativeImage img = NativeImage.read(in);
-            NativeImageBackedTexture tex = new NativeImageBackedTexture(img);
+            NativeImageBackedTexture tex = Compat.nativeTex(img, true);
             Identifier id = Identifier.of("oclclient", "splash/" + name);
             client.getTextureManager().registerTexture(id, tex);
-            tex.setFilter(true, false);
             return new Tex(id, img.getWidth(), img.getHeight());
         } catch (Exception e) {
             e.printStackTrace();

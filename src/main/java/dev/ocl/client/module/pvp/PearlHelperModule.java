@@ -1,5 +1,8 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -120,7 +123,7 @@ public class PearlHelperModule extends Module {
                 if (d < best) { best = d; bestE = p; }
             }
         }
-        if (bestE != null) mineFlying = simulate(bestE.getPos(), bestE.getVelocity(), bestE, candidates());
+        if (bestE != null) mineFlying = simulate(Compat.pos(bestE), bestE.getVelocity(), bestE, candidates());
     }
 
     private boolean holdingPearl() {
@@ -141,21 +144,21 @@ public class PearlHelperModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Vec3d cp = c.camera().getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Vec3d cp = Compat.cameraPos(WorldCompat.camera(c));
+        float td = Compat.tickDelta(mc);
 
         held = holdingPearl() ? computeHeld(td) : null;
-        VertexConsumer vc = vcp.getBuffer(RenderLayer.getLines());
+        VertexConsumer vc = vcp.getBuffer(WorldCompat.lines());
 
         if (held != null) draw(m, vc, cp, held, color.get());
         if (thrown.get()) {
             for (EnderPearlEntity p : mc.world.getEntitiesByClass(EnderPearlEntity.class, mc.player.getBoundingBox().expand(160), e -> true)) {
                 boolean mine = p.getOwner() == mc.player;
                 if (!mine && !foreign.get()) continue;
-                draw(m, vc, cp, simulate(p.getPos(), p.getVelocity(), p, candidates()), colorThrown.get());
+                draw(m, vc, cp, simulate(Compat.pos(p), p.getVelocity(), p, candidates()), colorThrown.get());
             }
         }
     }
@@ -171,7 +174,7 @@ public class PearlHelperModule extends Module {
             Vec3d l = r.landing;
             double s = 0.25;
             Box b = new Box(l.x - s - cp.x, l.y - 0.02 - cp.y, l.z - s - cp.z, l.x + s - cp.x, l.y + 0.3 - cp.y, l.z + s - cp.z);
-            VertexRendering.drawBox(m, vc, b, ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1f);
+            WorldCompat.drawBox(m, vc, b, ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1f);
         }
     }
 
@@ -185,7 +188,7 @@ public class PearlHelperModule extends Module {
         if (r == null) return new String[0];
         if (r.landing == null) return new String[]{"Pearl Helper", "Не приземлится"};
         Vec3d l = r.landing;
-        double dist = mc.player.getPos().distanceTo(l);
+        double dist = Compat.pos(mc.player).distanceTo(l);
         double dx = l.x - mc.player.getX(), dz = l.z - mc.player.getZ();
         // направление относительно взгляда
         double ang = Math.toDegrees(Math.atan2(-dx, dz)) - mc.player.getYaw();

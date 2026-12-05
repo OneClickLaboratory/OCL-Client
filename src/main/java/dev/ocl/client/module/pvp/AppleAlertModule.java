@@ -1,5 +1,8 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -15,7 +18,6 @@ import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.item.ModelTransformationMode;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
@@ -68,12 +70,12 @@ public class AppleAlertModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
+        float td = Compat.tickDelta(mc);
         float t = mc.world.getTime() + td;
         double r2 = range.get() * range.get();
         boolean drew = false;
@@ -122,7 +124,7 @@ public class AppleAlertModule extends Module {
                 }
             }
             m.scale(scale, scale, scale);
-            mc.getItemRenderer().renderItem(stack, ModelTransformationMode.GUI, LIGHT, OverlayTexture.DEFAULT_UV, m, vcp, mc.world, 0);
+            WorldCompat.renderItemGui(mc, stack, LIGHT, m, vcp);
             m.pop();
             drew = true;
 

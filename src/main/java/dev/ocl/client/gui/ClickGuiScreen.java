@@ -42,7 +42,7 @@ import java.util.function.IntConsumer;
  * (панель «Меню», группы со стрелкой, вкладки, подвкладки), справа функции или страница категории.
  * Структура меню описана в {@link MenuLayout}.
  */
-public class ClickGuiScreen extends Screen {
+public class ClickGuiScreen extends OclScreen {
     private static final int W = 540, H = 316, STRIP = 26, COL = 124;
     private static final int GROUP_H = 18, TAB_H = 18, SUB_H = 16, ICON = 20, ICON_STEP = 24;
     private static final int PAGE_BG = 0xFF0A0A0D;

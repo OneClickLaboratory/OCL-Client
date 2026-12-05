@@ -13,7 +13,7 @@ import net.minecraft.util.Hand;
  * Редактор рук: тяни руку мышью (ЛКМ), колесо над рукой меняет размер, ПКМ — сброс этой руки.
  * Правая половина экрана — рука справа, левая — слева.
  */
-public class HandEditorScreen extends Screen {
+public class HandEditorScreen extends OclScreen {
     private Hand dragging;
     private int btnY;
 

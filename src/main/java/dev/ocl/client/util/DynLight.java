@@ -131,7 +131,7 @@ public final class DynLight {
             if (want <= 0) { release(HEAD); return; }
             Spot cur = SPOTS.get(HEAD);
             BlockPos target = null;
-            if (cur != null && sticky && cur.pos.getSquaredDistance(p.getPos()) <= 16 && free(w, cur.pos, cur)) target = cur.pos;
+            if (cur != null && sticky && cur.pos.getSquaredDistance(Compat.pos(p)) <= 16 && free(w, cur.pos, cur)) target = cur.pos;
             if (target == null) {
                 BlockPos feet = p.getBlockPos();
                 List<BlockPos> cand = new ArrayList<>();

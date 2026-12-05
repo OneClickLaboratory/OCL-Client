@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.util.DataStore;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
@@ -284,8 +286,7 @@ public final class MenuBackground {
             MinecraftClient mc = MinecraftClient.getInstance();
             if (tex != null) mc.getTextureManager().destroyTexture(ID);
             NativeImage img = new NativeImage(NativeImage.Format.RGBA, l.w, l.h, false);
-            tex = new NativeImageBackedTexture(img);
-            tex.setFilter(true, false);
+            tex = Compat.nativeTex(img, true);
             mc.getTextureManager().registerTexture(ID, tex);
             frames = l.frames;
             delays = l.delays;
@@ -331,7 +332,7 @@ public final class MenuBackground {
             }
             if (cur != frame) upload(cur);
         }
-        ctx.drawTexture(RenderLayer::getGuiTextured, ID, x, y, 0f, 0f, w, h, w, h);
+        Compat.tex(ctx, ID, x, y, 0f, 0f, w, h, w, h);
         int a = Math.round(st().dim * 255f);
         if (a > 0) ctx.fill(x, y, x + w, y + h, a << 24);
         return true;

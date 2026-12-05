@@ -1,5 +1,8 @@
 package dev.ocl.client.module.util;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.WaypointScreen;
 import dev.ocl.client.module.Category;
@@ -84,12 +87,12 @@ public class WaypointsModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (!inWorld.get() || mc.player == null || mc.world == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
 
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
         String dim = WaypointManager.dimId();
 
         for (Waypoint w : WaypointManager.current()) {
@@ -101,14 +104,14 @@ public class WaypointsModule extends Module {
             float r = ((w.color >> 16) & 255) / 255f, g = ((w.color >> 8) & 255) / 255f, b = (w.color & 255) / 255f;
 
             if (box.get()) {
-                VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
-                VertexRendering.drawBox(m, lines,
+                VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
+                WorldCompat.drawBox(m, lines,
                         new Box(w.x - cp.x, w.y - cp.y, w.z - cp.z, w.x + 1 - cp.x, w.y + 1 - cp.y, w.z + 1 - cp.z),
                         r, g, b, 1f);
             }
             if (beam.get()) {
-                VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
-                VertexRendering.drawBox(m, lines,
+                VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
+                WorldCompat.drawBox(m, lines,
                         new Box(w.x + 0.4 - cp.x, w.y + 1 - cp.y, w.z + 0.4 - cp.z,
                                 w.x + 0.6 - cp.x, w.y + 1 + beamHeight.get() - cp.y, w.z + 0.6 - cp.z),
                         r, g, b, 0.8f);

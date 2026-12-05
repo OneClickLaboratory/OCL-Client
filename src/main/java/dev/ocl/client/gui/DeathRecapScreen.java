@@ -8,7 +8,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 /** Окно с разбором последней смерти (открывается по клавише после респавна). */
-public class DeathRecapScreen extends Screen {
+public class DeathRecapScreen extends OclScreen {
     public DeathRecapScreen() { super(Text.literal("Death Recap")); }
 
     @Override public boolean shouldPause() { return false; }

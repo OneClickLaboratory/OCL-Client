@@ -17,7 +17,7 @@ import org.lwjgl.glfw.GLFW;
  * Обмен идёт через левую руку тремя SWAP-кликами, так что инвентарь открывать не нужно.
  * Пока экран открыт, клавиши движения продолжают работать — можно бежать.
  */
-public class HotbarDragScreen extends Screen {
+public class HotbarDragScreen extends OclScreen {
     private static final int CELL = 26;
     private int dragFrom = -1;
 

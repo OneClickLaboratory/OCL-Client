@@ -1,5 +1,7 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.cosmetics.LocalFlag;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -75,7 +77,7 @@ public class ArmorVisibilityModule extends Module {
                 Matcher mt = TEX.matcher(s);
                 if (mt.find()) {
                     Identifier id = Identifier.tryParse(mt.group());
-                    if (id != null) r = RenderLayer.getEntityTranslucent(id);
+                    if (id != null) r = WorldCompat.entityTranslucent(id, layer);
                 }
             }
         } catch (Throwable ignored) {}

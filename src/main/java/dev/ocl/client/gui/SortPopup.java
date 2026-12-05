@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.misc.AutoSortModule;
 import dev.ocl.client.util.InvTemplates;
 import dev.ocl.client.util.Render2D;
@@ -38,13 +40,13 @@ public final class SortPopup {
     public static SortPopup attach(HandledScreen<?> hs) {
         SortPopup p = new SortPopup(hs);
         ScreenEvents.afterRender(hs).register((s, ctx, mx, my, delta) -> p.render(ctx, mx, my));
-        ScreenMouseEvents.allowMouseClick(hs).register((s, mx, my, button) -> !p.open || !p.click(mx, my, button));
+        Compat.allowMouseClick(hs, (s, mx, my, button) -> !p.open || !p.click(mx, my, button));
         ScreenMouseEvents.allowMouseScroll(hs).register((s, mx, my, h, v) -> {
             if (!p.open) return true;
             p.scroll -= v * 20;
             return false;
         });
-        ScreenKeyboardEvents.allowKeyPress(hs).register((s, key, scan, mods) -> {
+        Compat.allowKeyPress(hs, (s, key, scan, mods) -> {
             if (p.open && key == GLFW.GLFW_KEY_ESCAPE) { p.open = false; return false; }
             return true;
         });
@@ -107,8 +109,8 @@ public final class SortPopup {
         double max = Math.max(0, rows * (TH + GAP) + GAP - listH);
         scroll = Math.max(0, Math.min(max, scroll));
 
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 500f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 500f);
         ctx.fill(0, 0, screen.width, screen.height, 0x90000000);
         Render2D.round(ctx, px - 1, py - 1, pw + 2, ph + 2, Theme.ACCENT);
         Render2D.round(ctx, px, py, pw, ph, Theme.bg());
@@ -141,7 +143,7 @@ public final class SortPopup {
         if (hover >= 0 && tiles.get(hover).settings) {
             ctx.drawTooltip(mc.textRenderer, Text.literal("Создать и изменить свои шаблоны"), mx, my);
         }
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 
     /** true — клик обработан окном (в инвентарь он не попадает). */

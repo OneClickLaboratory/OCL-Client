@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.module.render.FakeTrimModule;
 import dev.ocl.client.util.Render2D;
@@ -18,7 +20,7 @@ import java.util.List;
  * Окно Fake Trim: слева превью твоего персонажа в броне (если брони нет — временно показывается алмазная),
  * справа выбор детали (Все / шлем / нагрудник / поножи / ботинки), узора и материала. Изменения видны сразу.
  */
-public class FakeTrimScreen extends Screen {
+public class FakeTrimScreen extends OclScreen {
     private record Hit(int x, int y, int w, int h, Runnable run) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
@@ -46,10 +48,10 @@ public class FakeTrimScreen extends Screen {
         ItemStack[] demo = {new ItemStack(Items.DIAMOND_BOOTS), new ItemStack(Items.DIAMOND_LEGGINGS),
                 new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.DIAMOND_HELMET)};
         for (int i = 0; i < 4; i++) {
-            if (p.getInventory().armor.get(i).isEmpty()) {
+            if (Compat.armorGet(p, i).isEmpty()) {
                 backup[i] = ItemStack.EMPTY;
                 temp[i] = true;
-                p.getInventory().armor.set(i, demo[i]);
+                Compat.armorSet(p, i, demo[i]);
             }
         }
     }
@@ -57,7 +59,7 @@ public class FakeTrimScreen extends Screen {
     @Override
     public void removed() {
         ClientPlayerEntity p = client == null ? null : client.player;
-        if (p != null) for (int i = 0; i < 4; i++) if (temp[i]) p.getInventory().armor.set(i, ItemStack.EMPTY);
+        if (p != null) for (int i = 0; i < 4; i++) if (temp[i]) Compat.armorSet(p, i, ItemStack.EMPTY);
         ConfigManager.save();
     }
 

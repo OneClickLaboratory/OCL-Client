@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.util.DataStore;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
@@ -160,7 +162,7 @@ public final class MenuSounds {
             if (id == null) return;
             Identifier ident = Identifier.tryParse(id.contains(":") ? id : "minecraft:" + id);
             if (ident == null) return;
-            mc.getSoundManager().play(PositionedSoundInstance.master(SoundEvent.of(ident), pitch, volume));
+            mc.getSoundManager().play(Compat.uiSound(SoundEvent.of(ident), pitch, volume));
         } catch (Throwable t) {
             // звук интерфейса не должен ронять игру
         }

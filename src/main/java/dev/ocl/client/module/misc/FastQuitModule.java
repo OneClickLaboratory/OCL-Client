@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -42,9 +44,7 @@ public class FastQuitModule extends Module {
     /** Та же последовательность, что у кнопки «Выйти» в меню паузы, но без подтверждений. */
     public void quit() {
         boolean singleplayer = mc.isInSingleplayer();
-        if (mc.world != null) mc.world.disconnect();
-        if (singleplayer) mc.disconnect(new MessageScreen(Text.translatable("menu.savingLevel")));
-        else mc.disconnect();
+        Compat.disconnect(mc, singleplayer);
 
         TitleScreen title = new TitleScreen();
         mc.setScreen(singleplayer ? title : new MultiplayerScreen(title));

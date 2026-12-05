@@ -26,11 +26,11 @@ public final class Render2D {
         int w = tr.getWidth(text) + 10;
         int x = Math.max(2, Math.min(mx + 10, screenW - w - 2));
         int y = Math.max(2, my - 22);
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 400f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 400f);
         round(ctx, x, y, w, 16, 0xF0100014);
         outline(ctx, x, y, w, 16, 0xFF3A3A55);
         ctx.drawText(tr, text, x + 5, y + 4, 0xFFFFFFFF, false);
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 }

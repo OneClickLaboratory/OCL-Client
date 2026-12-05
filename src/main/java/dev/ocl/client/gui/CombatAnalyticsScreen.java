@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** История боёв: таблица последних боёв и график нанесённого/полученного урона. */
-public class CombatAnalyticsScreen extends Screen {
+public class CombatAnalyticsScreen extends OclScreen {
     private static final int ROWS = 10;
     private static final SimpleDateFormat TIME = new SimpleDateFormat("HH:mm");
 

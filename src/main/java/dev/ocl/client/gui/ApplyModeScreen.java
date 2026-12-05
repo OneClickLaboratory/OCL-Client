@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /** Вопрос: просто применить паки из папки или заменить текущие и перенести файлы. */
-public class ApplyModeScreen extends Screen {
+public class ApplyModeScreen extends OclScreen {
     private final Screen parent;
     private final List<Path> packs;
 

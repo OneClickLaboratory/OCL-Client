@@ -1,5 +1,8 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -156,13 +159,13 @@ public class HitRadiusModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
 
         PlayerEntity me = mc.player;
-        Vec3d cp = c.camera().getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Vec3d cp = Compat.cameraPos(WorldCompat.camera(c));
+        float td = Compat.tickDelta(mc);
         Vec3d pos = me.getLerpedPos(td);
         Vec3d eye = me.getEyePos();
         double r = radius();
@@ -187,7 +190,7 @@ public class HitRadiusModule extends Module {
         MatrixStack.Entry en = m.peek();
 
         // ---- залитые части (один слой: заливка, следы целей, лента границы)
-        VertexConsumer vc = vcp.getBuffer(RenderLayer.getLightning());
+        VertexConsumer vc = vcp.getBuffer(WorldCompat.lightning());
 
         String fm = fill.get();
         if (!fm.equals(FILL_NONE)) {
@@ -254,7 +257,7 @@ public class HitRadiusModule extends Module {
 
         // ---- тонкие кольца каждые 1 блок (линии)
         if (innerRings.get()) {
-            VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
+            VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
             int a2 = Math.round(ra * 0.5f);
             for (int k = 1; k < (int) Math.floor(r); k++) {
                 double lx = 0, ly = 0, lz = 0;

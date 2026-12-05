@@ -1,5 +1,8 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
@@ -68,7 +71,7 @@ public class ServerGhostModule extends HudModule {
         if (mc.player == null || mc.world == null) return;
         PlayerListEntry me = mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
         ping = me == null ? 0 : me.getLatency();
-        push(meHistory, mc.player.getPos());
+        push(meHistory, Compat.pos(mc.player));
         double r2 = (range.get() + 8) * (range.get() + 8);
         for (Iterator<Map.Entry<Integer, ArrayDeque<Vec3d>>> it = history.entrySet().iterator(); it.hasNext(); ) {
             var en = it.next();
@@ -77,7 +80,7 @@ public class ServerGhostModule extends HudModule {
         }
         for (PlayerEntity p : mc.world.getPlayers()) {
             if (p == mc.player || p.squaredDistanceTo(mc.player) > r2) continue;
-            push(history.computeIfAbsent(p.getId(), k -> new ArrayDeque<>()), p.getPos());
+            push(history.computeIfAbsent(p.getId(), k -> new ArrayDeque<>()), Compat.pos(p));
         }
     }
 
@@ -126,19 +129,19 @@ public class ServerGhostModule extends HudModule {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
+        float td = Compat.tickDelta(mc);
         double lead = leadTicks();
         Vec3d meVel = velocity(meHistory);
         Vec3d meServerEye = mc.player.getEyePos().subtract(meVel.multiply(ping / 2.0 / 50.0));
 
         primary = pickPrimary();
         serverReach = clientReach = -1;
-        VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
+        VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
         int rgb = color.get();
         float a = (float) opacity.get();
         int ai = Math.round(a * 255f);
@@ -153,7 +156,7 @@ public class ServerGhostModule extends HudModule {
             Vec3d vel = velocity(history.get(p.getId()));
             Vec3d lerp = p.getLerpedPos(td);
             Vec3d ahead = vel.multiply(lead);
-            Vec3d shownOff = lerp.subtract(p.getPos());
+            Vec3d shownOff = lerp.subtract(Compat.pos(p));
             Box shown = p.getBoundingBox().offset(shownOff);
             Box ghost = shown.offset(ahead);
 
@@ -165,7 +168,7 @@ public class ServerGhostModule extends HudModule {
             if (off < 0.04) continue;
 
             Box g = ghost.offset(-cp.x, -cp.y, -cp.z);
-            VertexRendering.drawBox(m, lines, g, ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);
+            WorldCompat.drawBox(m, lines, g, ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);
             Vec3d from = shown.getCenter().subtract(cp), to = ghost.getCenter().subtract(cp);
             if (link.get()) Lines.line(m, lines, from.x, from.y, from.z, to.x, to.y, to.z, rgb, ai);
 

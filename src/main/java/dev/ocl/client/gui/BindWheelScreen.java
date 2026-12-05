@@ -14,7 +14,7 @@ import java.util.List;
  * Радиальное колесо. Зажал клавишу → навёл курсор → отпустил: выбрано.
  * Быстро нажал и отпустил → колесо остаётся открытым, выбор кликом (повторное нажатие клавиши или Esc закрывает).
  */
-public class BindWheelScreen extends Screen {
+public class BindWheelScreen extends OclScreen {
     public static long lastClosed;
 
     private static final double XSTRETCH = 1.55;

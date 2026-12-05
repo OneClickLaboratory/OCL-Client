@@ -36,7 +36,7 @@ public final class CombatTracker {
     public static void init() {
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
-            if (world.isClient && player == mc.player && entity instanceof LivingEntity le) onAttack(mc, le);
+            if (world.isClient() && player == mc.player && entity instanceof LivingEntity le) onAttack(mc, le);
             return ActionResult.PASS;
         });
     }

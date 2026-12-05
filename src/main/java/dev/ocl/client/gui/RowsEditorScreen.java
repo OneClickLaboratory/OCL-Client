@@ -9,7 +9,7 @@ import net.minecraft.text.Text;
 import java.util.List;
 
 /** Универсальный редактор таблицы строк (макросы, автоответы, игнор-лист, спам-фразы). */
-public class RowsEditorScreen extends Screen {
+public class RowsEditorScreen extends OclScreen {
     private static final int PER = 8;
 
     private final Screen parent;

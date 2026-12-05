@@ -1,5 +1,8 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
@@ -97,14 +100,14 @@ public class ExplosionPredictorModule extends HudModule {
                 if (s.dist <= s.power * 2) next.add(s);
             }
         }
-        if (beds.get() && !mc.world.getDimension().bedWorks()) {
+        if (beds.get() && !Compat.bedWorks(mc.world)) {
             for (BlockPos bp : blockCache) {
                 Src s = make("Кровать", Vec3d.ofCenter(bp), 5.0f);
                 s.labelPos = Vec3d.ofCenter(bp).add(0, 0.9, 0);
                 if (s.dist <= s.power * 2) next.add(s);
             }
         }
-        if (anchors.get() && !mc.world.getDimension().respawnAnchorWorks()) {
+        if (anchors.get() && !Compat.anchorWorks(mc.world)) {
             for (BlockPos bp : anchorCache) {
                 Src s = make("Якорь", Vec3d.ofCenter(bp), 5.0f);
                 s.labelPos = Vec3d.ofCenter(bp).add(0, 0.9, 0);
@@ -142,8 +145,8 @@ public class ExplosionPredictorModule extends HudModule {
         blockCache.clear();
         anchorCache.clear();
         if (mc.world == null || mc.player == null) return;
-        boolean needBeds = beds.get() && !mc.world.getDimension().bedWorks();
-        boolean needAnchors = anchors.get() && !mc.world.getDimension().respawnAnchorWorks();
+        boolean needBeds = beds.get() && !Compat.bedWorks(mc.world);
+        boolean needAnchors = anchors.get() && !Compat.anchorWorks(mc.world);
         if (!needBeds && !needAnchors) return;
         int r = (int) Math.ceil(range.get());
         BlockPos c = mc.player.getBlockPos();
@@ -202,11 +205,11 @@ public class ExplosionPredictorModule extends HudModule {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (!labels.get() || sources.isEmpty() || mc.world == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
         TextRenderer tr = mc.textRenderer;
         for (Src s : sources) {
             if (s.labelPos == null) continue;

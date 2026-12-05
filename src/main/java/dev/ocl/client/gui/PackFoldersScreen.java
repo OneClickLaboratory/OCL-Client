@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Set;
 
 /** Папки внутри resourcepacks: открыть папку, выбрать паки из неё или применить всю папку. */
-public class PackFoldersScreen extends Screen {
+public class PackFoldersScreen extends OclScreen {
     private static final int PER = 8;
 
     private final Screen parent;

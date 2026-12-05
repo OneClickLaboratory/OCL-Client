@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Редактор HUD: тяни любой блок мышью. ПКМ — вернуть блок на место. */
-public class HudEditorScreen extends Screen {
+public class HudEditorScreen extends OclScreen {
     private Module dragging;
     private double fx, fy;
 

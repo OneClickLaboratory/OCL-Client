@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Меню биндов: команда или предмет → клавиша и/или колесо. */
-public class BindScreen extends Screen {
+public class BindScreen extends OclScreen {
     private static final int PER = 7;
 
     private final Screen parent;

@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Окно заметок (слева) и калькулятора (справа). Игра не ставится на паузу. */
-public class NotesScreen extends Screen {
+public class NotesScreen extends OclScreen {
     private static final int LINES = 12;
     private static final List<String> HISTORY = new ArrayList<>();
 

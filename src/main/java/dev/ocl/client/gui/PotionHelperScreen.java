@@ -18,7 +18,7 @@ import java.util.Locale;
  * Рецепты зелий. Слева — список, справа — рецепт выбранного зелья, варианты (удлинить / усилить / взрывное / туманное)
  * и таблица: сколько секунд эффекта получит цель на разном расстоянии от точки падения взрывного зелья.
  */
-public class PotionHelperScreen extends Screen {
+public class PotionHelperScreen extends OclScreen {
     private static final double[] DISTANCES = {0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5};
     private static final int ROW_H = 22;
 

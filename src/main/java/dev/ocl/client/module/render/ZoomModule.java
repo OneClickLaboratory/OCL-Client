@@ -1,5 +1,7 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -147,7 +149,7 @@ public class ZoomModule extends Module {
     private void renderDistance(DrawContext ctx) {
         Entity cam = mc.getCameraEntity();
         if (cam == null || mc.world == null || mc.options == null) return;
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        float td = Compat.tickDelta(mc);
         double maxDist = Math.max(32, mc.options.getClampedViewDistance() * 16.0);
 
         Vec3d eye = cam.getCameraPosVec(td);

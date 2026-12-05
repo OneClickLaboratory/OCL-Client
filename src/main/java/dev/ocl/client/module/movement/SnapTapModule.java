@@ -1,5 +1,7 @@
 package dev.ocl.client.module.movement;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -55,7 +57,7 @@ public class SnapTapModule extends Module {
         InputUtil.Key key = InputUtil.fromTranslationKey(kb.getBoundKeyTranslationKey());
         if (key == InputUtil.UNKNOWN_KEY) return false;
         if (key.getCategory() == InputUtil.Type.MOUSE) return GLFW.glfwGetMouseButton(window, key.getCode()) == GLFW.GLFW_PRESS;
-        if (key.getCategory() == InputUtil.Type.KEYSYM) return InputUtil.isKeyPressed(window, key.getCode());
+        if (key.getCategory() == InputUtil.Type.KEYSYM) return Compat.keyDown(key.getCode());
         return false;
     }
 

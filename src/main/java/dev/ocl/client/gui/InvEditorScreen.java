@@ -13,7 +13,7 @@ import net.minecraft.text.Text;
  * Редактор шаблона инвентаря. Сетка 9×4 выглядит как инвентарь: слоты, а в слотах — предметы.
  * ЛКМ по слоту — выбрать предмет, ПКМ — очистить, колесо — количество.
  */
-public class InvEditorScreen extends Screen {
+public class InvEditorScreen extends OclScreen {
     private static final int CELL = 20;
 
     private final InvTemplates.Store store;

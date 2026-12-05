@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.script.ScriptManager;
 import dev.ocl.client.script.nodes.NodeGraph;
 import dev.ocl.client.script.nodes.NodeGraph.Link;
@@ -29,7 +31,7 @@ import java.util.function.Consumer;
  * Блоки добавляются правой кнопкой по пустому месту холста (группы + поиск).
  * Слева — скрипты внутри модуля (отдельные холсты) и переменные модуля.
  */
-public class NodeEditorScreen extends Screen {
+public class NodeEditorScreen extends OclScreen {
     private static final int TOP = 30, PALETTE = 176, NODE_W = 172, ROW = 14, HEAD = 16;
     private static final int MENU_W = 150, FLY_W = 214, ITEM_H = 13;
 
@@ -604,7 +606,7 @@ public class NodeEditorScreen extends Screen {
         if (menuOpen) { menuScroll = Math.max(0, menuScroll - v); return true; }
         if (dropLabels != null) return true;
         if (mx < PALETTE + 8) { paletteScroll = Math.max(0, paletteScroll - v * 20); return true; }
-        if (hasShiftDown()) panX += v * 24;
+        if (Compat.shiftDown()) panX += v * 24;
         else panY += v * 24;
         return true;
     }

@@ -1,5 +1,7 @@
 package dev.ocl.client.module.movement;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.render.FreeLookModule;
@@ -97,6 +99,6 @@ public class QuickTurnModule extends Module {
         if (p == null) return;
         float d = (float) delta;
         p.setYaw(p.getYaw() + d);
-        p.prevYaw += d;
+        Compat.addPrevYaw(p, d);
     }
 }

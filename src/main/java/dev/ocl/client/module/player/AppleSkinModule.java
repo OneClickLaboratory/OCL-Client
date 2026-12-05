@@ -1,5 +1,7 @@
 package dev.ocl.client.module.player;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -266,10 +268,10 @@ public class AppleSkinModule extends Module {
             if (q.hotbarSlot < 0 || q.points <= 0.01f) continue;
             int x = w / 2 - 88 + q.hotbarSlot * 20, y = h - 19;
             String n = String.valueOf(Math.round(q.points));
-            ctx.getMatrices().push();
-            ctx.getMatrices().translate(0f, 0f, 300f);
+            Compat.push(ctx);
+            Compat.translate(ctx, 0f, 0f, 300f);
             ctx.drawText(mc.textRenderer, n, x + 17 - mc.textRenderer.getWidth(n), y - 9, q == best ? 0xFFFFD84A : 0xFFFFFFFF, true);
-            ctx.getMatrices().pop();
+            Compat.pop(ctx);
             if (q == best) {
                 int bx = w / 2 - 91 + q.hotbarSlot * 20;
                 int c = 0xFFFFD84A;
@@ -300,6 +302,6 @@ public class AppleSkinModule extends Module {
     }
 
     private static void sprite(DrawContext ctx, Identifier id, int x, int y, int argb) {
-        ctx.drawGuiTexture(RenderLayer::getGuiTextured, id, x, y, 9, 9, argb);
+        Compat.sprite(ctx, id, x, y, 9, 9, argb);
     }
 }

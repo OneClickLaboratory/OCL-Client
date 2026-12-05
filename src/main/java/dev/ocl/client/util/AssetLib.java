@@ -417,11 +417,10 @@ public final class AssetLib {
             byte[] data = s.read(rel);
             if (data != null) {
                 NativeImage img = NativeImage.read(new ByteArrayInputStream(data));
-                NativeImageBackedTexture nt = new NativeImageBackedTexture(img);
+                NativeImageBackedTexture nt = Compat.nativeTex(img, false);
                 Identifier id = Identifier.of("oclclient", "asset_editor/t" + (counter++));
                 MinecraftClient mc = MinecraftClient.getInstance();
                 mc.getTextureManager().registerTexture(id, nt);
-                nt.setFilter(false, false);
                 made = new Tex(id, img.getWidth(), img.getHeight());
             }
         } catch (Throwable ignored) {}

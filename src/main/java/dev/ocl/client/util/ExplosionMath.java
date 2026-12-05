@@ -49,10 +49,10 @@ public final class ExplosionMath {
         float diameter = power * 2.0f;
         double dist = Math.sqrt(p.squaredDistanceTo(center)) / diameter;
         if (dist > 1.0) return 0f;
-        double impact = (1.0 - dist) * exposure(p.getWorld(), center, p);
+        double impact = (1.0 - dist) * exposure(Compat.world(p), center, p);
         float dmg = (int) ((impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0);
 
-        Difficulty diff = p.getWorld().getDifficulty();
+        Difficulty diff = Compat.world(p).getDifficulty();
         if (diff == Difficulty.PEACEFUL) return 0f;
         if (diff == Difficulty.EASY) dmg = Math.min(dmg / 2f + 1f, dmg);
         else if (diff == Difficulty.HARD) dmg = dmg * 3f / 2f;

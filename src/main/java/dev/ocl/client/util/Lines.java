@@ -3,7 +3,7 @@ package dev.ocl.client.util;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.util.math.MatrixStack;
 
-/** Отрисовка линий в мире (RenderLayer.getLines()). Координаты — относительно камеры. */
+/** Отрисовка линий в мире (WorldCompat.lines()). Координаты — относительно камеры. */
 public final class Lines {
     private Lines() {}
 

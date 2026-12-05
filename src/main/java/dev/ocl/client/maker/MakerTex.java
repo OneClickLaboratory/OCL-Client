@@ -1,5 +1,7 @@
 package dev.ocl.client.maker;
 
+import dev.ocl.client.util.Compat;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -14,11 +16,10 @@ public final class MakerTex {
     public static boolean upload(Identifier id, PixelImage img) {
         try {
             NativeImage ni = NativeImage.read(new ByteArrayInputStream(img.toPng()));
-            NativeImageBackedTexture tex = new NativeImageBackedTexture(ni);
+            NativeImageBackedTexture tex = Compat.nativeTex(ni, false);
             MinecraftClient mc = MinecraftClient.getInstance();
             mc.getTextureManager().destroyTexture(id);
             mc.getTextureManager().registerTexture(id, tex);
-            tex.setFilter(false, false);
             return true;
         } catch (Throwable t) {
             t.printStackTrace();

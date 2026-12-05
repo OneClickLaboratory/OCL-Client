@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
@@ -34,8 +36,8 @@ public final class ContextMenu {
 
     public void render(DrawContext ctx, TextRenderer tr, int mx, int my) {
         if (!open) return;
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 600f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 600f);
         int h = entries.size() * ROW + PAD * 2;
         ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.ACCENT);
         ctx.fill(x, y, x + w, y + h, 0xFF16161B);
@@ -45,7 +47,7 @@ public final class ContextMenu {
             if (in) ctx.fill(x + 1, ry, x + w - 1, ry + ROW, Theme.CARD_HI);
             ctx.drawText(tr, entries.get(i).label, x + 8, ry + 3, entries.get(i).color, false);
         }
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 
     /** Обрабатывает клик; меню закрывается в любом случае. Возвращает true, если клик «съеден». */

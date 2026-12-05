@@ -17,7 +17,7 @@ import java.util.List;
  * Окно настроек HitBox: слева предпросмотр (силуэт игрока с рамкой выбранного цвета), справа — что показывать,
  * цвет каждой роли (полоса оттенков), непрозрачность и дистанция. Всё применяется сразу.
  */
-public class HitBoxScreen extends Screen {
+public class HitBoxScreen extends OclScreen {
     private record Hit(int x, int y, int w, int h, Runnable run) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }

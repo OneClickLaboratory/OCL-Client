@@ -1,5 +1,7 @@
 package dev.ocl.client.module;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.hud.ArmorHud;
 import dev.ocl.client.module.pvp.PotionHelperModule;
 import dev.ocl.client.module.hud.InterfaceOpacityModule;
@@ -252,10 +254,10 @@ public final class ModuleManager {
         for (Module m : MODULES) {
             if (!m.isEnabled()) continue;
             if (m.isMovable()) {
-                ctx.getMatrices().push();
-                ctx.getMatrices().translate((float) m.hudOffX(), (float) m.hudOffY(), 0f);
+                Compat.push(ctx);
+                Compat.translate(ctx, (float) m.hudOffX(), (float) m.hudOffY(), 0f);
                 m.renderHud(ctx);
-                ctx.getMatrices().pop();
+                Compat.pop(ctx);
             } else {
                 m.renderHud(ctx);
             }

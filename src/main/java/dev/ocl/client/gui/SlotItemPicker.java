@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /** Выбор одного предмета из полного списка с поиском: клик — предмет кладётся в слот, экран закрывается. */
-public class SlotItemPicker extends Screen {
+public class SlotItemPicker extends OclScreen {
     private static final int CELL = 20;
     private static List<ItemStack> ALL;
 

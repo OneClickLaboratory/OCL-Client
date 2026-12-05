@@ -1,5 +1,8 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -133,8 +136,8 @@ public class CustomSkyboxModule extends Module {
     private void draw(WorldRenderContext c) {
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientWorld w = mc.world;
-        MatrixStack ms = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack ms = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (w == null) return;
         // запасные пути: если Fabric не отдал стек матриц или буфер — берём свои (камера вращается матрицей вида в RenderSystem)
         VertexConsumerProvider.Immediate imm = vcp instanceof VertexConsumerProvider.Immediate i0 ? i0
@@ -152,7 +155,7 @@ public class CustomSkyboxModule extends Module {
         RenderSystem.setShaderFog(Fog.DUMMY);
         try {
             if (sky != null) drawSky(imm, mat, w, R, now);
-            float td = mc.getRenderTickCounter().getTickDelta(false);
+            float td = Compat.tickDelta(mc);
             double ang = w.getSkyAngle(td) * Math.PI * 2.0;
             Vector3f dir = new Vector3f((float) -Math.sin(ang), (float) Math.cos(ang), 0f);
             float half = 0.30f * R * 0.97f * (float) (bodySize.get() / 100.0);
@@ -168,7 +171,7 @@ public class CustomSkyboxModule extends Module {
         if (id == null) return;
         Matrix4f mat = new Matrix4f(base);
         if (rotate.get()) mat.rotateY((float) (-(w.getTimeOfDay() % 24000L) / 24000.0 * Math.PI * 2.0));
-        RenderLayer layer = RenderLayer.getEntityTranslucentEmissive(id);
+        RenderLayer layer = WorldCompat.entityTranslucentEmissive(id);
         VertexConsumer vc = imm.getBuffer(layer);
         int n = Math.round((float) (brightness.get() / 100.0 * 255.0));
         int c = Math.max(0, Math.min(255, n));
@@ -207,7 +210,7 @@ public class CustomSkyboxModule extends Module {
         Vector3f dir = new Vector3f(center).normalize();
         Vector3f right = new Vector3f(0f, 0f, 1f);
         Vector3f up = new Vector3f(right).cross(dir).normalize();
-        RenderLayer layer = RenderLayer.getEntityTranslucentEmissive(id);
+        RenderLayer layer = WorldCompat.entityTranslucentEmissive(id);
         VertexConsumer vc = imm.getBuffer(layer);
         Vector3f p = new Vector3f();
         float[][] k = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};

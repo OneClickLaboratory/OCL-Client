@@ -1,5 +1,7 @@
 package dev.ocl.client.gui.menu;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.MinecraftClient;
@@ -36,7 +38,7 @@ public final class Icons {
     /** Рисует иконку в квадрат size×size; color — множитель цвета (ARGB), 0xFFFFFFFF = как есть. */
     public static void draw(DrawContext ctx, String name, int x, int y, int size, int color) {
         if (has(name)) {
-            ctx.drawTexture(RenderLayer::getGuiTextured, id(name), x, y, 0f, 0f, size, size, size, size, color);
+            Compat.tex(ctx, id(name), x, y, 0f, 0f, size, size, size, size, color);
         } else {
             Render2D.round(ctx, x, y, size, size, Theme.CARD_HI);
         }

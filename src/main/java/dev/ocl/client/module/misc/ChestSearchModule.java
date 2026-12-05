@@ -1,5 +1,8 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.ChestSearchScreen;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -78,7 +81,7 @@ public class ChestSearchModule extends Module {
         add(new ButtonSetting("Открыть поиск", () -> mc.setScreen(new ChestSearchScreen())));
         add(new ButtonSetting("Сбросить подсветку", () -> { highlight = ""; pinned.clear(); }));
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (world.isClient && hand == Hand.MAIN_HAND && isEnabled()) {
+            if (world.isClient() && hand == Hand.MAIN_HAND && isEnabled()) {
                 usePos = hit.getBlockPos();
                 useTime = System.currentTimeMillis();
             }
@@ -110,7 +113,7 @@ public class ChestSearchModule extends Module {
                 ticks = 0;
                 boundPos = null;
                 if (usePos != null && System.currentTimeMillis() - useTime < 3000
-                        && usePos.getSquaredDistance(mc.player.getPos()) < 64) {
+                        && usePos.getSquaredDistance(Compat.pos(mc.player)) < 64) {
                     Block b = mc.world.getBlockState(usePos).getBlock();
                     if (isContainerBlock(b) && !(b instanceof EnderChestBlock)) boundPos = usePos;
                 }
@@ -174,12 +177,12 @@ public class ChestSearchModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if ((highlight.isBlank() && pinned.isEmpty()) || mc.world == null) return;
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Camera cam = c.camera();
-        Vec3d cp = cam.getPos();
-        VertexConsumer lines = vcp.getBuffer(RenderLayer.getLines());
+        Camera cam = WorldCompat.camera(c);
+        Vec3d cp = Compat.cameraPos(cam);
+        VertexConsumer lines = vcp.getBuffer(WorldCompat.lines());
         for (ChestDb.Rec r : ChestDb.current()) {
             if (!wanted(r)) continue;
             double dist = Math.sqrt((r.x + 0.5 - cp.x) * (r.x + 0.5 - cp.x) + (r.y + 0.5 - cp.y) * (r.y + 0.5 - cp.y)
@@ -188,7 +191,7 @@ public class ChestSearchModule extends Module {
             box(m, lines, r.x, r.y, r.z, cp);
             if (r.two) box(m, lines, r.x2, r.y2, r.z2, cp);
             if (beam.get()) {
-                VertexRendering.drawBox(m, lines, new Box(r.x + 0.4 - cp.x, r.y + 1 - cp.y, r.z + 0.4 - cp.z,
+                WorldCompat.drawBox(m, lines, new Box(r.x + 0.4 - cp.x, r.y + 1 - cp.y, r.z + 0.4 - cp.z,
                         r.x + 0.6 - cp.x, r.y + 30 - cp.y, r.z + 0.6 - cp.z), 1f, 0.85f, 0.1f, 0.8f);
             }
             if (label.get()) drawLabel(m, vcp, cam, r, cp, dist);
@@ -196,7 +199,7 @@ public class ChestSearchModule extends Module {
     }
 
     private void box(MatrixStack m, VertexConsumer lines, int x, int y, int z, Vec3d cp) {
-        VertexRendering.drawBox(m, lines, new Box(x - cp.x, y - cp.y, z - cp.z, x + 1 - cp.x, y + 1 - cp.y, z + 1 - cp.z),
+        WorldCompat.drawBox(m, lines, new Box(x - cp.x, y - cp.y, z - cp.z, x + 1 - cp.x, y + 1 - cp.y, z + 1 - cp.z),
                 1f, 0.85f, 0.1f, 1f);
     }
 

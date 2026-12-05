@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.misc.EnchantHelperModule;
 import dev.ocl.client.module.misc.EnchantHelperModule.Target;
 import dev.ocl.client.util.Render2D;
@@ -19,7 +21,7 @@ import java.util.List;
  * подходящие этому предмету. ЛКМ — уровень +1 (после максимума — снять), ПКМ — −1, Shift+ЛКМ — сразу максимум.
  * Внизу — пресеты для выбранного предмета и для всей надетой брони.
  */
-public class EnchantHelperScreen extends Screen {
+public class EnchantHelperScreen extends OclScreen {
     private static final String[] ROMAN = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
     private static final Target[] TARGETS = Target.values();
     private static final int TAB_W = 56, TAB_H = 34, CHIP_H = 20, CHIP_STEP = 22;
@@ -193,7 +195,7 @@ public class EnchantHelperScreen extends Screen {
         int max = mod().maxLevel(e);
         int next;
         if (button == 0) {
-            boolean shift = hasShiftDown();
+            boolean shift = Compat.shiftDown();
             next = shift ? (cur == max ? 0 : max) : (cur >= max ? 0 : cur + 1);
         } else if (button == 1) {
             next = cur <= 0 ? max : cur - 1;

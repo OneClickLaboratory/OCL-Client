@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -36,18 +38,17 @@ public class ClipboardScreenshotModule extends Module {
     public void onTick() {
         if (mc.player == null) return;
         if (!key.consumePress(mc.getWindow().getHandle(), mc.currentScreen == null)) return;
-        NativeImage img;
-        try {
-            img = ScreenshotRecorder.takeScreenshot(mc.getFramebuffer());
-        } catch (Throwable t) {
-            Toasts.push("Не удалось сделать скриншот");
-            return;
-        }
         boolean save = saveFile.get();
         File dir = new File(mc.runDirectory, "screenshots");
-        Thread th = new Thread(() -> process(img, save, dir), "OCL-Screenshot");
-        th.setDaemon(true);
-        th.start();
+        try {
+            Compat.screenshot(mc, img -> {
+                Thread th = new Thread(() -> process(img, save, dir), "OCL-Screenshot");
+                th.setDaemon(true);
+                th.start();
+            });
+        } catch (Throwable t) {
+            Toasts.push("Не удалось сделать скриншот");
+        }
     }
 
     private void process(NativeImage img, boolean save, File dir) {

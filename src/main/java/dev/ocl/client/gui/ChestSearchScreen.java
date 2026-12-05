@@ -14,7 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /** Окно поиска предметов по запомненным контейнерам. */
-public class ChestSearchScreen extends Screen {
+public class ChestSearchScreen extends OclScreen {
     private static final int ROWS = 10;
 
     private record Row(ChestDb.Rec rec, int count, double dist) {}

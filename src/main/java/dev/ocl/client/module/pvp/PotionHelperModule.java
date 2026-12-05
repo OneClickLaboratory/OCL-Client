@@ -1,5 +1,8 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.gui.PotionHelperScreen;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
@@ -180,7 +183,7 @@ public class PotionHelperModule extends Module {
         Box b = e.getBoundingBox();
         if (b.minY > landing.y + 2.125 || b.maxY < landing.y - 2.125) return 0;
         if (direct) return 1.0;
-        return PotionData.power(Math.sqrt(landing.squaredDistanceTo(e.getPos())));
+        return PotionData.power(Math.sqrt(landing.squaredDistanceTo(Compat.pos(e))));
     }
 
     private static int ticksFor(Eff e, double power) {
@@ -190,7 +193,7 @@ public class PotionHelperModule extends Module {
     private Row rowFor(float yaw, int pitch) {
         Shot s = simulate(launchPos(), launchVelocity(yaw, pitch), null);
         if (s.landing == null) return new Row(pitch, -1, 0, 0);
-        double dist = s.landing.distanceTo(mc.player.getPos());
+        double dist = s.landing.distanceTo(Compat.pos(mc.player));
         double p = power(s.landing, mc.player, false);
         Eff m = mainEffect();
         return new Row(pitch, dist, p, m == null ? 0 : ticksFor(m, p));
@@ -234,17 +237,17 @@ public class PotionHelperModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null || held.isEmpty()) { cur = null; return; }
-        MatrixStack m = c.matrixStack();
-        VertexConsumerProvider vcp = c.consumers();
+        MatrixStack m = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;
-        Vec3d cp = c.camera().getPos();
-        float td = mc.getRenderTickCounter().getTickDelta(false);
+        Vec3d cp = Compat.cameraPos(WorldCompat.camera(c));
+        float td = Compat.tickDelta(mc);
 
         List<Entity> ents = new ArrayList<>(mc.world.getOtherEntities(mc.player, mc.player.getBoundingBox().expand(64),
                 e -> e.canHit() && e instanceof LivingEntity));
         cur = simulate(launchPos(), launchVelocity(mc.player.getYaw(td), mc.player.getPitch(td)), ents);
 
-        VertexConsumer vc = vcp.getBuffer(RenderLayer.getLines());
+        VertexConsumer vc = vcp.getBuffer(WorldCompat.lines());
         int rgb = color.get();
         if (line.get()) {
             for (int i = 0; i + 1 < cur.points.size(); i++) {
@@ -304,7 +307,7 @@ public class PotionHelperModule extends Module {
             r.add(new Line("Облако радиусом 3 блока, держится ~30 с", Theme.TEXT_DIM));
             r.add(new Line("Эффект на каждого в облаке: 1/4 длительности", Theme.TEXT_DIM));
             if (cur != null && cur.landing != null) {
-                double d = Math.sqrt(cur.landing.squaredDistanceTo(mc.player.getPos()));
+                double d = Math.sqrt(cur.landing.squaredDistanceTo(Compat.pos(mc.player)));
                 boolean in = d <= 3.0;
                 r.add(new Line(String.format(Locale.ROOT, "Бросок сейчас: %.1f м от тебя · %s", d, in ? "ты в облаке" : "ты вне облака"), in ? 0xFF6BE675 : Theme.TEXT));
             }
@@ -316,7 +319,7 @@ public class PotionHelperModule extends Module {
             r.add(new Line("Бросок сейчас: не приземлится", Theme.TEXT));
         } else {
             Vec3d l = cur.landing;
-            double d = l.distanceTo(mc.player.getPos());
+            double d = l.distanceTo(Compat.pos(mc.player));
             double mine = power(l, mc.player, false);
             r.add(new Line(String.format(Locale.ROOT, "Бросок сейчас: %.1f м от тебя (сила %d%%)", d, Math.round(mine * 100)), Theme.TEXT));
             r.add(new Line("Ты: " + effectText(mine), mine > 0 ? 0xFF6BE675 : 0xFFFF6B6B));

@@ -23,7 +23,7 @@ import java.util.Map;
  * текст/команду, функцию (включить-выключить) или предмет хотбара. Клавиши с биндами подсвечены.
  * Открывается: клавишей меню биндов (K), кнопкой в настройках «Биндер» и иконкой «Клавиатура биндов» в главном меню.
  */
-public class BindKeyboardScreen extends Screen {
+public class BindKeyboardScreen extends OclScreen {
     private record Key(String label, int code, float x, float y, float w) {}
 
     private record Hit(int x, int y, int w, int h, Runnable run) {

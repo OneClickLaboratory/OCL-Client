@@ -1,5 +1,7 @@
 package dev.ocl.client.gui;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.util.WaypointsModule;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.waypoint.Waypoint;
@@ -14,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Список меток: добавить здесь, переименовать при добавлении, цвет, показать/скрыть, удалить. */
-public class WaypointScreen extends Screen {
+public class WaypointScreen extends OclScreen {
     private static final int W = 380, H = 250, ROW = 32;
 
     private record Hit(int x, int y, int w, int h, Runnable action) {
@@ -116,7 +118,7 @@ public class WaypointScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (field.mouseClicked(mx, my, button)) { field.setFocused(true); return true; }
+        if (Compat.widgetClick(field, mx, my, button)) { field.setFocused(true); return true; }
         if (button == 0) {
             for (Hit h : hits) {
                 if (!h.in(mx, my)) continue;
@@ -138,12 +140,12 @@ public class WaypointScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) { close(); return true; }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) { addHere(); return true; }
-        if (field.keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (Compat.widgetKey(field, keyCode, scanCode, modifiers)) return true;
         return true; // не даём другим клавишам закрывать/ломать экран
     }
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        return field.charTyped(chr, modifiers);
+        return Compat.widgetChar(field, chr, modifiers);
     }
 }

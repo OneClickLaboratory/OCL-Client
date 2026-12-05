@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /** Встроенный редактор скриптов: подсветка, проверка синтаксиса на лету, сохранение с мгновенной перезагрузкой. */
-public class ScriptEditorScreen extends Screen {
+public class ScriptEditorScreen extends OclScreen {
     private static final int GUTTER = 30, LINE_H = 11, SIDE = 138, TOP = 30, CONSOLE_H = 78;
     private static final int C_KW = 0xFF7AA2F7, C_STR = 0xFF9ECE6A, C_NUM = 0xFFFF9E64, C_COM = 0xFF616978, C_API = 0xFF5CCFE6, C_TXT = 0xFFD8D8DE;
     private static final Set<String> KEYWORDS = Set.of("let", "const", "var", "function", "return", "if", "else", "for", "while", "do", "break",

@@ -1,5 +1,8 @@
 package dev.ocl.client;
 
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.module.ModuleManager;
@@ -54,8 +57,8 @@ public class OCLClient implements ClientModInitializer {
         dev.ocl.client.script.ScriptManager.init();
         ConfigManager.load();
 
-        openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.oclclient.gui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.oclclient"));
+        openGui = KeyBindingHelper.registerKeyBinding(
+                Compat.newKey("key.oclclient.gui", GLFW.GLFW_KEY_RIGHT_SHIFT, "category.oclclient"));
 
         // Косметика: бандана рисуется слоем на модели игрока
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, renderer, helper, ctx) -> {
@@ -111,14 +114,7 @@ public class OCLClient implements ClientModInitializer {
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.renderIndicator(ctx);
         });
 
-        WorldRenderEvents.START.register(c -> ModuleManager.frame());
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
-        WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.CustomSkyboxModule::render);
-        WorldRenderEvents.END.register(c -> {
-            if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();
-            if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply();
-            if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.captureWorld();
-        });
+        WorldCompat.registerWorldEvents();
 
         // Автоконфиг: у каждого сервера свой конфиг
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->

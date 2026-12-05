@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
@@ -103,8 +105,8 @@ public class ContainerPreviewModule extends Module {
             if (x + w > sw - 2) x = Math.max(2, x - w - 24);
             if (y + h > sh - 2) y = Math.max(2, sh - h - 2);
         }
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 400f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 400f);
         int accent = 0xFF000000 | rgb;
         ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, accent);
         ctx.fill(x, y, x + w, y + h, 0xF0101014);
@@ -118,7 +120,7 @@ public class ContainerPreviewModule extends Module {
                 ctx.drawStackOverlay(mc.textRenderer, items.get(i), sx + 1, sy + 1);
             }
         }
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 
     private void drawMap(DrawContext ctx, ItemStack stack, int x, int y, boolean clamp) {
@@ -131,17 +133,17 @@ public class ContainerPreviewModule extends Module {
             if (x + size + 6 > sw) x = Math.max(4, x - size - 28);
             if (y + size + 6 > sh) y = Math.max(4, sh - size - 6);
         }
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(0f, 0f, 400f);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 400f);
         ctx.fill(x - 3, y - 3, x + size + 3, y + size + 3, Theme.ACCENT);
         ctx.fill(x - 2, y - 2, x + size + 2, y + size + 2, 0xFF101014);
         if (st == null) {
             ctx.drawText(c.textRenderer, "Карта не загружена", x + 4, y + size / 2 - 4, Theme.TEXT_DIM, false);
-            ctx.getMatrices().pop();
+            Compat.pop(ctx);
             return;
         }
-        ctx.getMatrices().translate(x, y, 0f);
-        ctx.getMatrices().scale(s, s, 1f);
+        Compat.translate(ctx, x, y, 0f);
+        Compat.scale(ctx, s, s, 1f);
         byte[] col = st.colors;
         for (int row = 0; row < 128; row++) {
             int run = 0, start = 0, cur = -1;
@@ -155,7 +157,7 @@ public class ContainerPreviewModule extends Module {
                 run = 1;
             }
         }
-        ctx.getMatrices().pop();
+        Compat.pop(ctx);
     }
 
     private static int argb(byte b) {

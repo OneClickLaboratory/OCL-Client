@@ -1,5 +1,7 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.util.Compat;
+
 import com.google.gson.reflect.TypeToken;
 import dev.ocl.client.gui.RowsEditorScreen;
 import dev.ocl.client.module.Category;
@@ -204,8 +206,8 @@ public class ChatToolsModule extends Module {
                 TextColor c = style.getColor();
                 int gray = mix(c == null ? 0xFFFFFF : c.getRgb(), 0x7F858F, 0.5);
                 Style st = style.withColor(gray)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, sp.value))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        .withClickEvent(Compat.copyToClipboard(sp.value))
+                        .withHoverEvent(Compat.showText(
                                 Text.literal(sp.value + "\nЛКМ — копировать\nПКМ — меню действий").formatted(Formatting.GRAY)));
                 out.append(Text.literal(plain.substring(a, b)).setStyle(st));
                 pos = b;

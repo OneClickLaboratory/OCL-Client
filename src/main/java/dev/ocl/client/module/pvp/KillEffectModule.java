@@ -1,5 +1,7 @@
 package dev.ocl.client.module.pvp;
 
+import dev.ocl.client.util.Compat;
+
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
@@ -70,7 +72,7 @@ public class KillEffectModule extends Module {
             double r = 0.9 * (1.0 - prog * 0.5);
             for (int arm = 0; arm < 2; arm++) {
                 double ang = a + arm * Math.PI;
-                mc.world.addParticle(ParticleTypes.END_ROD, s.x + Math.cos(ang) * r, s.y + prog * (s.h + 0.8), s.z + Math.sin(ang) * r, 0, 0.01, 0);
+                Compat.addParticle(mc.world, ParticleTypes.END_ROD, s.x + Math.cos(ang) * r, s.y + prog * (s.h + 0.8), s.z + Math.sin(ang) * r, 0, 0.01, 0);
             }
             if (++s.age > 32) it.remove();
         }
@@ -105,7 +107,7 @@ public class KillEffectModule extends Module {
                 default -> {}
             }
             if (sound.get() && !name.equals("Молния")) {
-                mc.world.playSound(x, y, z, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.6f, 1.2f, false);
+                Compat.playSound(mc.world, x, y, z, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.6f, 1.2f, false);
             }
         } catch (Throwable t) {
             t.printStackTrace();
@@ -117,7 +119,7 @@ public class KillEffectModule extends Module {
             double vx = (rnd.nextDouble() - 0.5) * spread * 2;
             double vz = (rnd.nextDouble() - 0.5) * spread * 2;
             double vy = rise ? up * (0.5 + rnd.nextDouble()) : (rnd.nextDouble() - 0.2) * up * 2;
-            mc.world.addParticle(p, x + (rnd.nextDouble() - 0.5) * 0.6, y + rnd.nextDouble() * h, z + (rnd.nextDouble() - 0.5) * 0.6, vx, vy, vz);
+            Compat.addParticle(mc.world, p, x + (rnd.nextDouble() - 0.5) * 0.6, y + rnd.nextDouble() * h, z + (rnd.nextDouble() - 0.5) * 0.6, vx, vy, vz);
         }
     }
 }
