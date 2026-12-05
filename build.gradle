@@ -1,10 +1,156 @@
 plugins {
-    id 'fabric-loom' version '1.9-SNAPSHOT'
+    id 'fabric-loom'
 }
+
+// ---------- выбор версии Minecraft: -Pmc=1.21.11 (по умолчанию mc из gradle.properties) ----------
+def mc = project.property('mc').toString()
+def profileFile = file("versions/${mc}.properties")
+if (!profileFile.exists()) {
+    throw new GradleException("Нет файла versions/${mc}.properties — такая версия не настроена")
+}
+def profile = new Properties()
+profileFile.withInputStream { profile.load(it) }
+profile.each { k, v -> project.ext.set(k.toString(), v.toString()) }
 
 version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
 base { archivesName = project.archives_base_name }
+
+// у каждой версии свой каталог сборки, чтобы jar'ы не затирали друг друга
+layout.buildDirectory = file("build/${mc}")
+
+// ---------- файлы, которые отличаются между версиями ----------
+// 1) src/overlay/<mc>/java и /resources: файл с тем же путём подменяет файл из src/main, новые файлы добавляются.
+// 2) Если в versions/<mc>.properties стоит transform=true, исходники перед компиляцией копируются в build/<mc>/gen/java
+//    и автоматически правятся (src/main при этом не трогается):
+//      - versions/<mc>.replace — построчные замены текста вида  старое => новое  (пустое новое = удалить)
+//      - versions/<mc>.exclude — файлы src/main/java, которые в этой версии не собираются (и убираются из mixin-конфигов)
+//      - новое API ввода (Click / KeyInput / CharInput) в экранах и InputUtil.fromKeyCode, PlayerInventory.selectedSlot
+def mainJava = file('src/main/java')
+def mainRes = file('src/main/resources')
+def overlayJava = file("src/overlay/${mc}/java")
+def overlayRes = file("src/overlay/${mc}/resources")
+def genJava = file("build/${mc}/gen/java")
+def transform = profile.getProperty('transform', 'false') == 'true'
+
+def literalRepl = []
+def replaceFile = file("versions/${mc}.replace")
+if (replaceFile.exists()) {
+    replaceFile.eachLine('UTF-8') { line ->
+        def t = line.trim()
+        if (t.isEmpty() || t.startsWith('#')) return
+        def i = t.indexOf('=>')
+        if (i < 0) throw new GradleException("${replaceFile.name}: нет '=>' в строке: ${t}")
+        literalRepl << [t.substring(0, i).trim(), t.substring(i + 2).trim()]
+    }
+}
+def excludedPaths = []
+def excludeFile = file("versions/${mc}.exclude")
+if (excludeFile.exists()) {
+    excludeFile.eachLine('UTF-8') { line ->
+        def t = line.trim()
+        if (!t.isEmpty() && !t.startsWith('#')) excludedPaths << t
+    }
+}
+def excludedNames = excludedPaths.collect { it.tokenize('/').last().replace('.java', '') }
+
+def CLICK = profile.getProperty('click_class', 'net.minecraft.client.gui.Click')
+def KEYIN = profile.getProperty('keyinput_class', 'net.minecraft.client.input.KeyInput')
+def CHARIN = profile.getProperty('charinput_class', 'net.minecraft.client.input.CharInput')
+
+def transformSource = { String text ->
+    literalRepl.each { pair -> text = text.replace(pair[0], pair[1]) }
+
+    // PlayerInventory.selectedSlot стал приватным
+    text = text.replaceAll(/([\w.()]+)\.selectedSlot\s*=\s*([^;=]+);/) { all, obj, val -> "${obj}.setSelectedSlot(${val.trim()});" }
+    text = text.replaceAll(/\.selectedSlot\b/, '.getSelectedSlot()')
+
+    // InputUtil.fromKeyCode(int, int) -> fromKeyCode(KeyInput)
+    text = text.replaceAll(/InputUtil\.fromKeyCode\(\s*(\w+)\s*,\s*0\s*\)/) { all, k -> "InputUtil.fromKeyCode(new ${KEYIN}(${k}, 0, 0))" }
+
+    // Экраны: события ввода теперь объекты. Прежние имена параметров остаются локальными переменными.
+    if (text =~ /\bextends\s+(?:[\w.]+\.)?\w*Screen\b/) {
+        text = text.replaceAll(/boolean\s+mouseClicked\(\s*double\s+(\w+)\s*,\s*double\s+(\w+)\s*,\s*int\s+(\w+)\s*\)\s*\{/) { all, a, b, c ->
+            "boolean mouseClicked(${CLICK} oclClick, boolean oclDbl) { double ${a} = oclClick.x(); double ${b} = oclClick.y(); int ${c} = oclClick.button();"
+        }
+        text = text.replaceAll(/super\.mouseClicked\([^()]*\)/, 'super.mouseClicked(oclClick, oclDbl)')
+
+        text = text.replaceAll(/boolean\s+mouseDragged\(\s*double\s+(\w+)\s*,\s*double\s+(\w+)\s*,\s*int\s+(\w+)\s*,\s*double\s+(\w+)\s*,\s*double\s+(\w+)\s*\)\s*\{/) { all, a, b, c, d, e ->
+            "boolean mouseDragged(${CLICK} oclClick, double oclDx, double oclDy) { double ${a} = oclClick.x(); double ${b} = oclClick.y(); int ${c} = oclClick.button(); double ${d} = oclDx; double ${e} = oclDy;"
+        }
+        text = text.replaceAll(/super\.mouseDragged\([^()]*\)/, 'super.mouseDragged(oclClick, oclDx, oclDy)')
+
+        text = text.replaceAll(/boolean\s+mouseReleased\(\s*double\s+(\w+)\s*,\s*double\s+(\w+)\s*,\s*int\s+(\w+)\s*\)\s*\{/) { all, a, b, c ->
+            "boolean mouseReleased(${CLICK} oclClick) { double ${a} = oclClick.x(); double ${b} = oclClick.y(); int ${c} = oclClick.button();"
+        }
+        text = text.replaceAll(/super\.mouseReleased\([^()]*\)/, 'super.mouseReleased(oclClick)')
+
+        text = text.replaceAll(/boolean\s+keyPressed\(\s*int\s+(\w+)\s*,\s*int\s+(\w+)\s*,\s*int\s+(\w+)\s*\)\s*\{/) { all, a, b, c ->
+            "boolean keyPressed(${KEYIN} oclKey) { int ${a} = oclKey.key(); int ${b} = oclKey.scancode(); int ${c} = oclKey.modifiers();"
+        }
+        text = text.replaceAll(/super\.keyPressed\([^()]*\)/, 'super.keyPressed(oclKey)')
+
+        text = text.replaceAll(/boolean\s+charTyped\(\s*char\s+(\w+)\s*,\s*int\s+(\w+)\s*\)\s*\{/) { all, a, b ->
+            "boolean charTyped(${CHARIN} oclChar) { char ${a} = (char) oclChar.codepoint(); int ${b} = oclChar.modifiers();"
+        }
+        text = text.replaceAll(/super\.charTyped\([^()]*\)/, 'super.charTyped(oclChar)')
+    }
+    return text
+}
+
+def relPath = { File root, File f -> root.toPath().relativize(f.toPath()).toString().replace('\\', '/') }
+
+if (transform) {
+    tasks.register('prepareSources') {
+        inputs.dir(mainJava)
+        inputs.files(fileTree('versions') { include "${mc}.*" })
+        if (overlayJava.exists()) inputs.dir(overlayJava)
+        inputs.property('mc', mc)
+        outputs.dir(genJava)
+        doLast {
+            delete genJava
+            genJava.mkdirs()
+            mainJava.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                if (!f.name.endsWith('.java')) return
+                def rel = relPath(mainJava, f)
+                if (excludedPaths.contains(rel)) return
+                if (new File(overlayJava, rel).exists()) return
+                def out = new File(genJava, rel)
+                out.parentFile.mkdirs()
+                out.setText(transformSource(f.getText('UTF-8')), 'UTF-8')
+            }
+            if (overlayJava.exists()) {
+                overlayJava.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                    if (!f.name.endsWith('.java')) return
+                    def out = new File(genJava, relPath(overlayJava, f))
+                    out.parentFile.mkdirs()
+                    out.setText(f.getText('UTF-8'), 'UTF-8')
+                }
+            }
+        }
+    }
+    sourceSets.main.java.setSrcDirs([genJava])
+    tasks.named('compileJava') { dependsOn 'prepareSources' }
+    tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'prepareSources' }
+} else if (overlayJava.exists()) {
+    sourceSets.main {
+        java.srcDir overlayJava
+        java.exclude { el ->
+            !el.isDirectory() && el.file.path.startsWith(mainJava.path) &&
+                    new File(overlayJava, el.relativePath.pathString).exists()
+        }
+    }
+}
+
+sourceSets.main {
+    if (overlayRes.exists()) {
+        resources.srcDir overlayRes
+        resources.exclude { el ->
+            !el.isDirectory() && el.file.path.startsWith(mainRes.path) &&
+                    new File(overlayRes, el.relativePath.pathString).exists()
+        }
+    }
+}
 
 repositories {
     mavenCentral()
@@ -22,12 +168,21 @@ dependencies {
 }
 
 processResources {
+    inputs.property "excluded", excludedNames.join(',')
+    // отключённые в этой версии миксины убираем из mixin-конфигов
+    filesMatching("oclclient*.mixins.json") {
+        filter { line -> excludedNames.any { n -> line.contains('"' + n + '"') } ? null : line }
+    }
     inputs.property "version", project.version
-    filesMatching("fabric.mod.json") { expand "version": project.version }
+    inputs.property "minecraft_dep", project.minecraft_dep
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version, "minecraft_dep": project.minecraft_dep
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
+    it.options.compilerArgs.addAll(['-Xmaxerrs', '5000'])   // не обрезать список ошибок на 100
     it.options.release = 21
 }
 
@@ -36,3 +191,10 @@ java {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
 }
+
+// готовые jar'ы всех собранных версий складываются в dist/
+tasks.register('dist', Copy) {
+    from(remapJar)
+    into(rootProject.file('dist'))
+}
+tasks.named('build') { finalizedBy 'dist' }

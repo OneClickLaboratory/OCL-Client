@@ -66,14 +66,14 @@ public class BindScreen extends Screen {
             name.setChangedListener(s -> b.name = s);
             addDrawableChild(name);
 
-            addDrawableChild(ButtonWidget.builder(Text.literal(b.isItem() ? "Предмет" : "Команда"), btn -> {
-                b.type = b.isItem() ? BindManager.COMMAND : BindManager.ITEM;
+            addDrawableChild(ButtonWidget.builder(Text.literal(b.isItem() ? "Предмет" : b.isFunction() ? "Функция" : "Команда"), btn -> {
+                b.type = b.isItem() ? BindManager.FUNCTION : b.isFunction() ? BindManager.COMMAND : BindManager.ITEM;
                 clearAndInit();
             }).dimensions(L[3], y - 1, 64, 20).build());
 
             TextFieldWidget val = new TextFieldWidget(textRenderer, L[4], y, L[5], 18, Text.empty());
             val.setMaxLength(256);
-            val.setPlaceholder(Text.literal(b.isItem() ? "golden_apple" : "/home  (несколько: /a ;; /b)"));
+            val.setPlaceholder(Text.literal(b.isItem() ? "golden_apple" : b.isFunction() ? "название функции, например Fullbright" : "/home  (несколько: /a ;; /b)"));
             val.setText(b.value == null ? "" : b.value);
             val.setChangedListener(s -> b.value = s);
             addDrawableChild(val);
@@ -115,6 +115,10 @@ public class BindScreen extends Screen {
         ButtonWidget nextB = addDrawableChild(ButtonWidget.builder(Text.literal("▶"), btn -> { page++; clearAndInit(); })
                 .dimensions(L[0] + 124, by, 24, 20).build());
         nextB.active = page < pages - 1;
+        addDrawableChild(ButtonWidget.builder(Text.literal("Клавиатура"), btn -> {
+            BindManager.save();
+            if (client != null) client.setScreen(new BindKeyboardScreen(parent));
+        }).dimensions(L[0] + 154, by, 90, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Готово"), btn -> close())
                 .dimensions(L[0] + L[10] - 90, by, 90, 20).build());
     }
@@ -155,7 +159,7 @@ public class BindScreen extends Screen {
             ctx.drawText(textRenderer, textRenderer.trimToWidth(warning, L[10]), L[0], Math.min(58 + PER * 24 + 32, height - 12), 0xFFFFB347, false);
         }
         int pages = Math.max(1, (list.size() + PER - 1) / PER);
-        ctx.drawText(textRenderer, (page + 1) + " / " + pages, L[0] + 156, 58 + PER * 24 + 12, Theme.TEXT_DIM, false);
+        ctx.drawText(textRenderer, (page + 1) + " / " + pages, L[0] + 250, 58 + PER * 24 + 12, Theme.TEXT_DIM, false);
     }
 
     @Override

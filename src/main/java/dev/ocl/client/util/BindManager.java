@@ -1,6 +1,8 @@
 package dev.ocl.client.util;
 
 import com.google.gson.reflect.TypeToken;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.module.ModuleManager;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.util.InputUtil;
@@ -21,6 +23,7 @@ public final class BindManager {
     public static final int MOUSE_BASE = 1000;
     public static final String COMMAND = "command";
     public static final String ITEM = "item";
+    public static final String FUNCTION = "function";
 
     public static class Bind {
         public String name = "";
@@ -30,6 +33,7 @@ public final class BindManager {
         public boolean wheel = true;
 
         public boolean isItem() { return ITEM.equals(type); }
+        public boolean isFunction() { return FUNCTION.equals(type); }
     }
 
     /** Брать предмет из основного инвентаря, если его нет в хотбаре (настройка модуля). */
@@ -96,7 +100,21 @@ public final class BindManager {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || b == null) return;
         if (b.isItem()) runItem(mc, b);
+        else if (b.isFunction()) runFunction(b);
         else runCommand(mc, b);
+    }
+
+    public static Module module(String name) {
+        if (name == null) return null;
+        for (Module m : ModuleManager.all()) if (m.name.equals(name)) return m;
+        return null;
+    }
+
+    private static void runFunction(Bind b) {
+        Module m = module(b.value);
+        if (m == null) { Toasts.push("Нет функции: " + b.value); return; }
+        m.toggle();
+        Toasts.push(m.name + ": " + (m.isEnabled() ? "вкл" : "выкл"));
     }
 
     private static void runCommand(MinecraftClient mc, Bind b) {

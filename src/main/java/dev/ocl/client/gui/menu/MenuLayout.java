@@ -201,6 +201,9 @@ public final class MenuLayout {
         // 2a. Косметика: плащи и банданы
         main.cat("cosmetics", "Косметика", "cosmetics").page(CosmeticsPage::new);
 
+        // 3. Клавиатура биндов (открывает свой экран)
+        main.cat("binds", "Клавиатура биндов", "gamepad").action(parent -> new dev.ocl.client.gui.BindKeyboardScreen(parent));
+
         // 4. Конфиги
         main.cat("configs", "Конфиги", "cloud").page(ConfigsPage::new);
 

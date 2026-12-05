@@ -1,10 +1,13 @@
 package dev.ocl.client.module.render;
 
+import dev.ocl.client.gui.HitBoxScreen;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.setting.Setting;
 import dev.ocl.client.util.Lines;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.render.RenderLayer;
@@ -26,27 +29,39 @@ import net.minecraft.util.math.Vec3d;
 
 /** Хитбоксы существ с цветами: обычный по типу, при наведении, при ударе. */
 public class HitBoxModule extends Module {
-    private final BoolSetting players = add(new BoolSetting("Игроки", true));
-    private final BoolSetting hostile = add(new BoolSetting("Враждебные мобы", true));
-    private final BoolSetting passive = add(new BoolSetting("Мирные мобы", true));
-    private final BoolSetting items = add(new BoolSetting("Предметы и опыт", false));
-    private final BoolSetting other = add(new BoolSetting("Прочее (стойки, снаряды…)", false));
-    private final BoolSetting self = add(new BoolSetting("Я (в 3-м лице)", false));
+    public final BoolSetting players = add(new BoolSetting("Игроки", true));
+    public final BoolSetting hostile = add(new BoolSetting("Враждебные мобы", true));
+    public final BoolSetting passive = add(new BoolSetting("Мирные мобы", true));
+    public final BoolSetting items = add(new BoolSetting("Предметы и опыт", false));
+    public final BoolSetting other = add(new BoolSetting("Прочее (стойки, снаряды…)", false));
+    public final BoolSetting self = add(new BoolSetting("Я (в 3-м лице)", false));
 
-    private final ColorSetting cPlayer = add(new ColorSetting("Цвет: игроки", 0xFFFFFF));
-    private final ColorSetting cHostile = add(new ColorSetting("Цвет: враждебные", 0xFF5050));
-    private final ColorSetting cPassive = add(new ColorSetting("Цвет: мирные", 0x50FF80));
-    private final ColorSetting cOther = add(new ColorSetting("Цвет: прочее", 0xFFD040));
-    private final ColorSetting cHover = add(new ColorSetting("Цвет при наведении", 0x2CD8FF));
-    private final ColorSetting cHit = add(new ColorSetting("Цвет при ударе", 0xFF1E1E));
+    public final ColorSetting cPlayer = add(new ColorSetting("Цвет: игроки", 0xFFFFFF));
+    public final ColorSetting cHostile = add(new ColorSetting("Цвет: враждебные", 0xFF5050));
+    public final ColorSetting cPassive = add(new ColorSetting("Цвет: мирные", 0x50FF80));
+    public final ColorSetting cOther = add(new ColorSetting("Цвет: прочее", 0xFFD040));
+    public final ColorSetting cHover = add(new ColorSetting("Цвет при наведении", 0x2CD8FF));
+    public final ColorSetting cHit = add(new ColorSetting("Цвет при ударе", 0xFF1E1E));
 
-    private final BoolSetting margin = add(new BoolSetting("Учитывать запас прицела", false));
-    private final BoolSetting eyeLine = add(new BoolSetting("Линия взгляда", false));
-    private final NumberSetting opacity = add(new NumberSetting("Непрозрачность", 1.0, 0.2, 1.0, 0.05));
-    private final NumberSetting range = add(new NumberSetting("Дистанция", 48, 8, 128, 4));
+    public final BoolSetting margin = add(new BoolSetting("Учитывать запас прицела", false));
+    public final BoolSetting eyeLine = add(new BoolSetting("Линия взгляда", false));
+    public final NumberSetting opacity = add(new NumberSetting("Непрозрачность", 1.0, 0.2, 1.0, 0.05));
+    public final NumberSetting range = add(new NumberSetting("Дистанция", 48, 8, 128, 4));
 
     public HitBoxModule() {
-        super("HitBox", "Хитбоксы с цветами: обычный, при наведении, при ударе", Category.RENDER);
+        super("HitBox", "Хитбоксы существ: кнопка открывает удобное меню настроек с предпросмотром", Category.RENDER);
+        // все настройки живут в окне; здесь остаётся одна кнопка (значения по-прежнему сохраняются в конфиг)
+        for (Setting st : getSettings()) st.hidden = true;
+        add(new ButtonSetting("Открыть настройки", () -> mc.setScreen(new HitBoxScreen(mc.currentScreen))));
+    }
+
+    public void resetColors() {
+        cPlayer.set(0xFFFFFF);
+        cHostile.set(0xFF5050);
+        cPassive.set(0x50FF80);
+        cOther.set(0xFFD040);
+        cHover.set(0x2CD8FF);
+        cHit.set(0xFF1E1E);
     }
 
     @Override

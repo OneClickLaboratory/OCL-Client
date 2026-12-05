@@ -70,6 +70,7 @@ public class ClickGuiScreen extends Screen {
     private String search = "";
     private boolean searching;
     private double navScroll;
+    private double stripScroll;
 
     private int x0, y0, cx, cy, cw, ch, navTop, navBottom;
 
@@ -328,16 +329,32 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void drawStrip(DrawContext ctx, int mx, int my) {
+        int count = 0;
+        for (Cat c : menu.cats) if (MenuVisibility.catVisible(c)) count++;
+        int top = y0 + 1, bottom = y0 + H - 1;
+        // иконок может быть больше, чем помещается по высоте (старое меню собирает категории всех меню) — полоса скроллится
+        double max = Math.max(0, 6 + count * ICON_STEP + 4 - (bottom - top));
+        stripScroll = Math.max(0, Math.min(max, stripScroll));
+        ctx.enableScissor(x0 + 1, top, x0 + STRIP, bottom);
         int n = 0;
         for (Cat c : menu.cats) {
             if (!MenuVisibility.catVisible(c)) continue;
             int i = n++;
-            int x = x0 + 3, y = y0 + 6 + i * ICON_STEP;
+            int x = x0 + 3, y = y0 + 6 + i * ICON_STEP - (int) stripScroll;
+            if (y + ICON < top || y > bottom) continue;
             boolean sel = c == cat && search.isEmpty();
-            boolean hov = mx >= x && mx < x + ICON && my >= y && my < y + ICON;
+            boolean hov = mx >= x && mx < x + ICON && my >= Math.max(y, top) && my < Math.min(y + ICON, bottom);
             Icons.draw(ctx, c.icon, x, y, ICON, sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
             if (sel) ctx.fill(x0 + 1, y + 2, x0 + 3, y + ICON - 2, Theme.ACCENT);
-            stripHits.add(new NavHit(x, y, ICON, ICON, b -> { if (b == 0) selectCat(c); }));
+            int hy = Math.max(y, top), hh = Math.min(y + ICON, bottom) - hy;
+            stripHits.add(new NavHit(x, hy, ICON, hh, b -> { if (b == 0) selectCat(c); }));
+        }
+        ctx.disableScissor();
+        if (max > 0) {
+            int trackH = bottom - top - 4;
+            int thumbH = Math.max(12, (int) (trackH * (bottom - top) / (double) (bottom - top + max)));
+            int thumbY = top + 2 + (int) ((trackH - thumbH) * (stripScroll / max));
+            ctx.fill(x0 + STRIP - 3, thumbY, x0 + STRIP - 1, thumbY + thumbH, 0x66FFFFFF);
         }
     }
 
@@ -500,6 +517,10 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (mx >= x0 && mx < x0 + STRIP) {
+            stripScroll -= vertical * 24;
+            return true;
+        }
         if (mx >= x0 + STRIP && mx < x0 + STRIP + COL) {
             navScroll -= vertical * 20;
             return true;

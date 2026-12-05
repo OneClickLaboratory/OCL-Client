@@ -18,7 +18,12 @@ public final class KeyConflicts {
      * @param self настройка или бинд, которому назначаем клавишу (его самого не считаем)
      * @return описание того, что занимает клавишу, или null, если свободна
      */
-    public static String find(int code, Object self) {
+    public static String find(int code, Object self) { return find(code, self, true); }
+
+    /** То же, но без биндов Биндера — только функции, управление Minecraft и другие моды. */
+    public static String findExternal(int code) { return find(code, null, false); }
+
+    private static String find(int code, Object self, boolean withBinds) {
         if (code < 0) return null;
 
         for (Module m : ModuleManager.all()) {
@@ -28,7 +33,7 @@ public final class KeyConflicts {
                 }
             }
         }
-        for (BindManager.Bind b : BindManager.all()) {
+        if (withBinds) for (BindManager.Bind b : BindManager.all()) {
             if (b != self && b.key == code) return "OCL-Client: бинд «" + BindManager.label(b) + "» в Биндере";
         }
 

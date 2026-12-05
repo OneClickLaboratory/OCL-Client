@@ -1,0 +1,440 @@
+ОШИБКИ КОМПИЛЯЦИИ MINECRAFT 1.21.11 (актуальный прогон)
+Команда: gradle compileJava -Pmc=1.21.11  (Loom 1.14.10, Gradle 9.3.1, JDK 21)
+Итого ошибок по выводу компилятора: 278
+Сгруппировано по файлам (пути относительны src/main/java/).
+
+КЛАССИФИКАЦИЯ (повторяющиеся паттерны):
+  P1. cannot find symbol  — основная масса (vanilla/Fabric API переименованы)
+  P2. incompatible types: float/int/long cannot be converted to Matrix3x2f / Window / Category
+  P3. method mouseClicked/keyPressed/charTyped in class X cannot be applied  (новый input API: Click/KeyInput/CharInput)
+  P4. no suitable constructor for NativeImageBackedTexture(NativeImage)
+  P5. isClient has private access in World
+  P6. HoverEvent / ClickEvent is abstract; cannot be instantiated
+  P7. GlowConsumer not abstract ... abstract method lineWidth(float) in VertexConsumer
+  P8. no suitable method: addParticle / playSound / disconnect / takeScreenshot / init(MinecraftClient,...)
+  P9. invalid method reference
+
+=== dev\ocl\client\OCLClient.java ===
+  L58: incompatible types: String cannot be converted to Category
+  L114: cannot find symbol
+  L115: cannot find symbol
+  L117: cannot find symbol
+
+=== dev\ocl\client\gui\AssetEditorScreen.java ===
+  L449: cannot find symbol
+  L450: incompatible types: float cannot be converted to Matrix3x2f
+  L451: incompatible types: float cannot be converted to Matrix3x2f
+  L452: invalid method reference
+  L453: cannot find symbol
+  L1091: method mouseClicked in class ClickableWidget cannot be applied to given types;
+  L1134: method keyPressed in class TextFieldWidget cannot be applied to given types;
+  L1159: method charTyped in class TextFieldWidget cannot be applied to given types;
+
+=== dev\ocl\client\gui\ContextMenu.java ===
+  L37: cannot find symbol
+  L38: incompatible types: float cannot be converted to Matrix3x2f
+  L48: cannot find symbol
+
+=== dev\ocl\client\gui\EnchantHelperScreen.java ===
+  L196: cannot find symbol
+
+=== dev\ocl\client\gui\FakeTrimScreen.java ===
+  L49: cannot find symbol
+  L52: cannot find symbol
+  L60: cannot find symbol
+
+=== dev\ocl\client\gui\InvPreview.java ===
+  L59: cannot find symbol
+  L60: incompatible types: float cannot be converted to Matrix3x2f
+  L61: incompatible types: float cannot be converted to Matrix3x2f
+  L63: cannot find symbol
+  L98: cannot find symbol
+  L99: incompatible types: float cannot be converted to Matrix3x2f
+  L100: incompatible types: float cannot be converted to Matrix3x2f
+  L102: cannot find symbol
+
+=== dev\ocl\client\gui\KeybindProfilesScreen.java ===
+  L73: no suitable method found for init(MinecraftClient,int,int)
+
+=== dev\ocl\client\gui\NodeEditorScreen.java ===
+  L607: cannot find symbol
+
+=== dev\ocl\client\gui\SortPopup.java ===
+  L41: incompatible types: incompatible parameter types in lambda expression
+  L47: incompatible types: incompatible parameter types in lambda expression
+  L110: cannot find symbol
+  L111: incompatible types: float cannot be converted to Matrix3x2f
+  L144: cannot find symbol
+
+=== dev\ocl\client\gui\WaypointScreen.java ===
+  L119: method mouseClicked in class ClickableWidget cannot be applied to given types;
+  L141: method keyPressed in class TextFieldWidget cannot be applied to given types;
+  L147: method charTyped in class TextFieldWidget cannot be applied to given types;
+
+=== dev\ocl\client\gui\maker\MakerScreen.java ===
+  L1185: cannot find symbol
+  L1186: incompatible types: float cannot be converted to Matrix3x2f
+  L1187: incompatible types: float cannot be converted to Matrix3x2f
+  L1189: cannot find symbol
+  L1584: method mouseClicked in class ClickableWidget cannot be applied to given types;
+  L1594: method mouseClicked in class ClickableWidget cannot be applied to given types;
+  L1668: method keyPressed in class TextFieldWidget cannot be applied to given types;
+  L1691: method charTyped in class TextFieldWidget cannot be applied to given types;
+
+=== dev\ocl\client\gui\menu\Icons.java ===
+  L39: invalid method reference
+
+=== dev\ocl\client\gui\menu\MenuBackground.java ===
+  L287: no suitable constructor found for NativeImageBackedTexture(NativeImage)
+  L288: cannot find symbol
+  L334: invalid method reference
+
+=== dev\ocl\client\gui\menu\MenuSounds.java ===
+  L163: cannot find symbol
+
+=== dev\ocl\client\gui\menu\ModuleListView.java ===
+  L399: cannot find symbol
+
+=== dev\ocl\client\gui\menu\pages\CosmeticsPage.java ===
+  L121: cannot find symbol
+  L122: incompatible types: float cannot be converted to Matrix3x2f
+  L123: incompatible types: float cannot be converted to Matrix3x2f
+  L124: invalid method reference
+  L125: cannot find symbol
+
+=== dev\ocl\client\gui\menu\pages\LightPage.java ===
+  L272: cannot find symbol
+  L273: incompatible types: int cannot be converted to Matrix3x2f
+  L274: incompatible types: float cannot be converted to Matrix3x2f
+  L276: cannot find symbol
+
+=== dev\ocl\client\gui\menu\pages\SoundsPage.java ===
+  L208: cannot find symbol
+  L209: incompatible types: float cannot be converted to Matrix3x2f
+  L212: cannot find symbol
+  L388: cannot find symbol
+  L583: cannot find symbol
+  L584: incompatible types: float cannot be converted to Matrix3x2f
+  L679: cannot find symbol
+
+=== dev\ocl\client\maker\CrosshairEngine.java ===
+  L188: invalid method reference
+  L195: incompatible types: Function<Identifier,RenderLayer> cannot be converted to RenderPipeline
+
+=== dev\ocl\client\maker\MakerTex.java ===
+  L17: no suitable constructor found for NativeImageBackedTexture(NativeImage)
+  L21: cannot find symbol
+
+=== dev\ocl\client\mixin\extra\ChatScreenMixin.java ===
+  L30: cannot find symbol
+
+=== dev\ocl\client\mixin\extra\HandledScreenFadeMixin.java ===
+  L24: cannot find symbol
+  L25: cannot find symbol
+  L32: cannot find symbol
+  L33: cannot find symbol
+
+=== dev\ocl\client\module\ModuleManager.java ===
+  L255: cannot find symbol
+  L256: incompatible types: float cannot be converted to Matrix3x2f
+  L258: cannot find symbol
+
+=== dev\ocl\client\module\misc\AutoSethomeModule.java ===
+  L104: isClient has private access in World
+  L174: cannot find symbol
+  L211: ClickEvent is abstract; cannot be instantiated
+  L212: HoverEvent is abstract; cannot be instantiated
+  L251: cannot find symbol
+  L284: cannot find symbol
+
+=== dev\ocl\client\module\misc\ChatToolsModule.java ===
+  L207: ClickEvent is abstract; cannot be instantiated
+  L208: HoverEvent is abstract; cannot be instantiated
+
+=== dev\ocl\client\module\misc\ChestSearchModule.java ===
+  L81: isClient has private access in World
+  L113: cannot find symbol
+  L177: cannot find symbol
+  L180: cannot find symbol
+  L181: cannot find symbol
+  L182: cannot find symbol
+  L191: cannot find symbol
+  L199: cannot find symbol
+
+=== dev\ocl\client\module\misc\ClipboardScreenshotModule.java ===
+  L41: no suitable method found for takeScreenshot(Framebuffer)
+
+=== dev\ocl\client\module\misc\ContainerPreviewModule.java ===
+  L106: cannot find symbol
+  L107: incompatible types: float cannot be converted to Matrix3x2f
+  L121: cannot find symbol
+  L134: cannot find symbol
+  L135: incompatible types: float cannot be converted to Matrix3x2f
+  L140: cannot find symbol
+  L143: incompatible types: float cannot be converted to Matrix3x2f
+  L144: incompatible types: float cannot be converted to Matrix3x2f
+  L158: cannot find symbol
+
+=== dev\ocl\client\module\misc\FastQuitModule.java ===
+  L45: method disconnect in class ClientWorld cannot be applied to given types;
+  L46: incompatible types: MessageScreen cannot be converted to Text
+  L47: no suitable method found for disconnect(no arguments)
+
+=== dev\ocl\client\module\misc\ItemScrollerModule.java ===
+  L51: incompatible types: long cannot be converted to Window
+
+=== dev\ocl\client\module\misc\QuickReportModule.java ===
+  L42: ClickEvent is abstract; cannot be instantiated
+  L43: HoverEvent is abstract; cannot be instantiated
+
+=== dev\ocl\client\module\misc\ReplayModModule.java ===
+  L240: cannot find symbol
+  L260: cannot find symbol
+  L261: cannot find symbol
+
+=== dev\ocl\client\module\movement\QuickTurnModule.java ===
+  L100: cannot find symbol
+
+=== dev\ocl\client\module\movement\SnapTapModule.java ===
+  L58: incompatible types: long cannot be converted to Window
+
+=== dev\ocl\client\module\player\AdvancedMinecraftModule.java ===
+  L208: invalid method reference
+
+=== dev\ocl\client\module\player\AppleSkinModule.java ===
+  L269: cannot find symbol
+  L270: incompatible types: float cannot be converted to Matrix3x2f
+  L272: cannot find symbol
+  L303: invalid method reference
+
+=== dev\ocl\client\module\player\ToolDurabilityModule.java ===
+  L26: isClient has private access in World
+
+=== dev\ocl\client\module\pvp\AppleAlertModule.java ===
+  L18: cannot find symbol
+  L71: cannot find symbol
+  L74: cannot find symbol
+  L75: cannot find symbol
+  L76: cannot find symbol
+  L125: cannot find symbol
+
+=== dev\ocl\client\module\pvp\DamageNumbersModule.java ===
+  L87: cannot find symbol
+  L90: cannot find symbol
+  L91: cannot find symbol
+
+=== dev\ocl\client\module\pvp\ExplosionPredictorModule.java ===
+  L100: cannot find symbol
+  L107: cannot find symbol
+  L145: cannot find symbol
+  L146: cannot find symbol
+  L205: cannot find symbol
+  L208: cannot find symbol
+  L209: cannot find symbol
+
+=== dev\ocl\client\module\pvp\HealthBarModule.java ===
+  L102: cannot find symbol
+  L106: cannot find symbol
+  L107: cannot find symbol
+  L108: cannot find symbol
+  L167: cannot find symbol
+
+=== dev\ocl\client\module\pvp\KillEffectModule.java ===
+  L73: no suitable method found for addParticle(SimpleParticleType,double,double,double,int,double,int)
+  L108: no suitable method found for playSound(double,double,double,SoundEvent,SoundCategory,float,float,boolean)
+  L120: no suitable method found for addParticle(ParticleEffect,double,double,double,double,double,double)
+
+=== dev\ocl\client\module\pvp\PearlHelperModule.java ===
+  L123: cannot find symbol
+  L144: cannot find symbol
+  L147: cannot find symbol
+  L148: cannot find symbol
+  L151: cannot find symbol
+  L158: cannot find symbol
+  L174: cannot find symbol
+  L188: cannot find symbol
+
+=== dev\ocl\client\module\pvp\PotionHelperModule.java ===
+  L183: cannot find symbol
+  L193: cannot find symbol
+  L237: cannot find symbol
+  L240: cannot find symbol
+  L241: cannot find symbol
+  L247: cannot find symbol
+  L307: cannot find symbol
+  L319: cannot find symbol
+
+=== dev\ocl\client\module\pvp\PvpSafeModule.java ===
+  L34: isClient has private access in World
+
+=== dev\ocl\client\module\pvp\ServerGhostModule.java ===
+  L71: cannot find symbol
+  L80: cannot find symbol
+  L129: cannot find symbol
+  L132: cannot find symbol
+  L133: cannot find symbol
+  L134: cannot find symbol
+  L141: cannot find symbol
+  L156: cannot find symbol
+  L168: cannot find symbol
+
+=== dev\ocl\client\module\pvp\TntTimerModule.java ===
+  L37: cannot find symbol
+  L40: cannot find symbol
+  L41: cannot find symbol
+  L43: cannot find symbol
+
+=== dev\ocl\client\module\redstone\RedstoneInspectorModule.java ===
+  L165: cannot find symbol
+  L168: cannot find symbol
+  L169: cannot find symbol
+  L171: cannot find symbol
+
+=== dev\ocl\client\module\render\ArmorVisibilityModule.java ===
+  L78: cannot find symbol
+
+=== dev\ocl\client\module\render\BackToolsModule.java ===
+  L16: cannot find symbol
+  L90: cannot find symbol
+  L100: cannot find symbol
+
+=== dev\ocl\client\module\render\ChatBubblesModule.java ===
+  L114: cannot find symbol
+  L117: cannot find symbol
+  L118: cannot find symbol
+  L122: cannot find symbol
+
+=== dev\ocl\client\module\render\CustomSkyboxModule.java ===
+  L14: cannot find symbol
+  L136: cannot find symbol
+  L151: cannot find symbol
+  L152: cannot find symbol
+  L155: cannot find symbol
+  L156: cannot find symbol
+  L171: cannot find symbol
+  L210: cannot find symbol
+
+=== dev\ocl\client\module\render\EmissiveOresModule.java ===
+  L97: cannot find symbol
+  L100: cannot find symbol
+  L107: cannot find symbol
+
+=== dev\ocl\client\module\render\EnchantGlintModule.java ===
+  L225: cannot find symbol
+  L226: cannot find symbol
+  L237: cannot find symbol
+  L318: no suitable constructor found for NativeImageBackedTexture(NativeImage)
+  L319: cannot find symbol
+
+=== dev\ocl\client\module\render\HitBoxModule.java ===
+  L70: cannot find symbol
+  L73: cannot find symbol
+  L74: cannot find symbol
+  L79: cannot find symbol
+  L99: cannot find symbol
+
+=== dev\ocl\client\module\render\HitRadiusModule.java ===
+  L159: cannot find symbol
+  L164: cannot find symbol
+  L165: cannot find symbol
+  L190: cannot find symbol
+  L257: cannot find symbol
+
+=== dev\ocl\client\module\render\LightLevelModule.java ===
+  L79: cannot find symbol
+  L82: cannot find symbol
+  L83: cannot find symbol
+  L92: cannot find symbol
+
+=== dev\ocl\client\module\render\OptimizationModule.java ===
+  L85: cannot find symbol
+  L86: cannot find symbol
+  L152: cannot find symbol
+
+=== dev\ocl\client\module\render\ZoomModule.java ===
+  L150: cannot find symbol
+
+=== dev\ocl\client\module\util\WaypointsModule.java ===
+  L87: cannot find symbol
+  L91: cannot find symbol
+  L92: cannot find symbol
+  L104: cannot find symbol
+  L105: cannot find symbol
+  L110: cannot find symbol
+  L111: cannot find symbol
+
+=== dev\ocl\client\script\ScriptApi.java ===
+  L108: cannot find symbol
+  L312: cannot find symbol
+  L422: cannot find symbol
+
+=== dev\ocl\client\util\Alerts.java ===
+  L30: cannot find symbol
+  L43: cannot find symbol
+  L44: incompatible types: float cannot be converted to Matrix3x2f
+  L46: cannot find symbol
+
+=== dev\ocl\client\util\AssetLib.java ===
+  L420: no suitable constructor found for NativeImageBackedTexture(NativeImage)
+  L424: cannot find symbol
+
+=== dev\ocl\client\util\ColoredLight.java ===
+  L115: cannot find symbol
+  L221: cannot find symbol
+  L223: cannot find symbol
+  L225: cannot find symbol
+  L226: cannot find symbol
+
+=== dev\ocl\client\util\CombatTracker.java ===
+  L39: isClient has private access in World
+
+=== dev\ocl\client\util\CoordsMenu.java ===
+  L54: cannot find symbol
+  L109: cannot find symbol
+  L110: incompatible types: float cannot be converted to Matrix3x2f
+  L124: cannot find symbol
+
+=== dev\ocl\client\util\DynLight.java ===
+  L134: cannot find symbol
+
+=== dev\ocl\client\util\ExplosionMath.java ===
+  L52: cannot find symbol
+  L55: cannot find symbol
+
+=== dev\ocl\client\util\GlowConsumer.java ===
+  L10: GlowConsumer is not abstract and does not override abstract method lineWidth(float) in VertexConsumer
+
+=== dev\ocl\client\util\KeyConflicts.java ===
+  L52: incompatible types: Category cannot be converted to String
+  L57: cannot find symbol
+
+=== dev\ocl\client\util\KeybindProfiles.java ===
+  L35: cannot find symbol
+  L47: cannot find symbol
+
+=== dev\ocl\client\util\LightRuntime.java ===
+  L86: cannot find symbol
+  L91: cannot find symbol
+  L97: cannot find symbol
+  L123: no suitable method found for addParticle(DustParticleEffect,double,double,double,int,double,int)
+
+=== dev\ocl\client\util\OclSplash.java ===
+  L89: cannot find symbol
+  L116: no suitable method found for init(MinecraftClient,int,int)
+  L157: cannot find symbol
+  L158: cannot find symbol
+  L176: incompatible types: Matrix3x2fStack cannot be converted to MatrixStack
+  L181: invalid method reference
+  L200: no suitable constructor found for NativeImageBackedTexture(NativeImage)
+  L203: cannot find symbol
+
+=== dev\ocl\client\util\Render2D.java ===
+  L29: cannot find symbol
+  L30: incompatible types: float cannot be converted to Matrix3x2f
+  L34: cannot find symbol
+
+=== dev\ocl\client\util\SkyAnim.java ===
+  L94: no suitable constructor found for NativeImageBackedTexture(NativeImage)
+
+=== dev\ocl\client\util\SoundStudio.java ===
+  L208: cannot find symbol

@@ -1,5 +1,6 @@
 package dev.ocl.client.module.misc;
 
+import dev.ocl.client.gui.BindKeyboardScreen;
 import dev.ocl.client.gui.BindScreen;
 import dev.ocl.client.gui.BindWheelScreen;
 import dev.ocl.client.module.Category;
@@ -33,7 +34,8 @@ public class BinderModule extends Module {
         super("Биндер", "Команды и предметы на клавиши, колесо выбора", Category.UTIL);
         INSTANCE = this;
         setEnabled(true);
-        add(new ButtonSetting("Открыть меню биндов", () -> mc.setScreen(new BindScreen(mc.currentScreen))));
+        add(new ButtonSetting("Открыть клавиатуру биндов", () -> mc.setScreen(new BindKeyboardScreen(mc.currentScreen))));
+        add(new ButtonSetting("Открыть список биндов", () -> mc.setScreen(new BindScreen(mc.currentScreen))));
         add(new ButtonSetting("Открыть колесо", this::openWheel));
     }
 
@@ -61,7 +63,7 @@ public class BinderModule extends Module {
         if (wd && !wheelPrev && free && System.currentTimeMillis() - BindWheelScreen.lastClosed > 250) openWheel();
         wheelPrev = wd;
 
-        if (menuKey.consumePress(win, free)) mc.setScreen(new BindScreen(null));
+        if (menuKey.consumePress(win, free)) mc.setScreen(new BindKeyboardScreen(null));
 
         Map<Integer, Boolean> before = new HashMap<>(prev);
         for (BindManager.Bind b : BindManager.all()) {

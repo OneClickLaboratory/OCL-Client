@@ -28,6 +28,9 @@ public class FakeTrimScreen extends Screen {
     private int sel; // 0 — все, 1..4 — шлем, нагрудник, поножи, ботинки
     private final ItemStack[] backup = new ItemStack[4];
     private final boolean[] temp = new boolean[4];
+    private static final int CELL = 23, GAP = 2, PER_ROW = 11;
+    private final ItemStack[] armorIcons = {new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE),
+            new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS)};
 
     public FakeTrimScreen(Screen parent) {
         super(Text.literal("Fake Trim"));
@@ -117,62 +120,110 @@ public class FakeTrimScreen extends Screen {
         }
         ctx.drawText(textRenderer, "Двигай мышь — персонаж повернётся", px + 4, py + ph - 11, 0xFF6E6E78, false);
 
-        // вкладки деталей
+        // вкладки деталей: «Все» и иконки брони
         int rx = bx + 176, rw = PW - 176 - 12;
-        String[] tabs = {"Все", "Шлем", "Нагрудник", "Поножи", "Ботинки"};
+        String tip = null;
         int x = rx;
-        for (int i = 0; i < tabs.length; i++) {
-            int w = textRenderer.getWidth(tabs[i]) + 18;
-            boolean s = sel == i, hov = mouseX >= x && mouseX < x + w && mouseY >= py && mouseY < py + 18;
-            Render2D.round(ctx, x, py, w, 18, s || hov ? Theme.CARD_HI : Theme.CARD);
-            if (s) ctx.fill(x + 2, py + 16, x + w - 2, py + 18, Theme.ACCENT);
-            ctx.drawText(textRenderer, tabs[i], x + 9, py + 5, s ? Theme.TEXT : Theme.TEXT_DIM, false);
+        {
+            int w = 40;
+            boolean s = sel == 0, hov = in(mouseX, mouseY, x, py, w, 22);
+            Render2D.round(ctx, x, py, w, 22, s || hov ? Theme.CARD_HI : Theme.CARD);
+            if (s) ctx.fill(x + 2, py + 20, x + w - 2, py + 22, Theme.ACCENT);
+            ctx.drawText(textRenderer, "Все", x + (w - textRenderer.getWidth("Все")) / 2, py + 7, s ? Theme.TEXT : Theme.TEXT_DIM, false);
+            hits.add(new Hit(x, py, w, 22, () -> sel = 0));
+            if (hov) tip = "Все детали сразу";
+            x += w + 4;
+        }
+        for (int i = 1; i <= 4; i++) {
+            int w = 30;
+            boolean s = sel == i, hov = in(mouseX, mouseY, x, py, w, 22);
+            Render2D.round(ctx, x, py, w, 22, s || hov ? Theme.CARD_HI : Theme.CARD);
+            if (s) ctx.fill(x + 2, py + 20, x + w - 2, py + 22, Theme.ACCENT);
+            ctx.drawItem(armorIcons[i - 1], x + 7, py + 3);
             int idx = i;
-            hits.add(new Hit(x, py, w, 18, () -> sel = idx));
+            hits.add(new Hit(x, py, w, 22, () -> sel = idx));
+            if (hov) tip = FakeTrimModule.SLOTS_RU[i - 1];
             x += w + 4;
         }
 
-        // узоры
-        int gy = py + 30;
+        // узоры: иконки шаблонов
+        int gy = py + 32;
         ctx.drawText(textRenderer, "Узор", rx, gy, Theme.TEXT_DIM, false);
+        String curP = currentPatternName(m);
+        ctx.drawText(textRenderer, curP, rx + rw - textRenderer.getWidth(curP), gy, Theme.TEXT, false);
         gy += 12;
-        int cw = (rw - 5 * 4) / 6, ch = 20;
         for (int n = 0; n <= FakeTrimModule.PATTERNS.length; n++) {
-            int cx = rx + (n % 6) * (cw + 4), cy = gy + (n / 6) * (ch + 4);
+            int cx = rx + (n % PER_ROW) * (CELL + GAP), cy = gy + (n / PER_ROW) * (CELL + GAP);
             String id = n == 0 ? FakeTrimModule.NONE : FakeTrimModule.PATTERNS[n - 1];
-            String label = n == 0 ? "Нет" : FakeTrimModule.PATTERN_RU[n - 1];
             boolean s = patternSelected(id);
-            boolean hov = mouseX >= cx && mouseX < cx + cw && mouseY >= cy && mouseY < cy + ch;
-            Render2D.round(ctx, cx, cy, cw, ch, s ? Theme.ACCENT : hov ? Theme.CARD_HI : Theme.CARD);
-            String t = textRenderer.trimToWidth(label, cw - 6);
-            ctx.drawText(textRenderer, t, cx + (cw - textRenderer.getWidth(t)) / 2, cy + 6, s ? Theme.TEXT : 0xFFB4B4BE, false);
-            hits.add(new Hit(cx, cy, cw, ch, () -> applyPattern(id)));
+            boolean hov = in(mouseX, mouseY, cx, cy, CELL, CELL);
+            cell(ctx, cx, cy, s, hov);
+            ctx.drawItem(FakeTrimModule.patternIcon(id), cx + 3, cy + 3);
+            hits.add(new Hit(cx, cy, CELL, CELL, () -> applyPattern(id)));
+            if (hov) tip = n == 0 ? "Без отделки" : FakeTrimModule.PATTERN_RU[n - 1];
         }
-        int rows = (FakeTrimModule.PATTERNS.length + 1 + 5) / 6;
-        gy += rows * (ch + 4) + 6;
+        int rows = (FakeTrimModule.PATTERNS.length + 1 + PER_ROW - 1) / PER_ROW;
+        gy += rows * (CELL + GAP) + 6;
 
-        // материалы (руды)
+        // материалы: иконки предметов
         ctx.drawText(textRenderer, "Материал", rx, gy, Theme.TEXT_DIM, false);
+        String curM = currentMaterialName(m);
+        ctx.drawText(textRenderer, curM, rx + rw - textRenderer.getWidth(curM), gy, Theme.TEXT, false);
         gy += 12;
-        int sw = 30, hovMat = -1;
         for (int i = 0; i < FakeTrimModule.MATERIALS.length; i++) {
-            int cx = rx + (i % 11) * (sw + 4), cy = gy;
+            int cx = rx + (i % PER_ROW) * (CELL + GAP), cy = gy;
             String id = FakeTrimModule.MATERIALS[i];
             boolean s = materialSelected(id);
-            boolean hov = mouseX >= cx && mouseX < cx + sw && mouseY >= cy && mouseY < cy + sw;
-            if (hov) hovMat = i;
-            Render2D.round(ctx, cx - 2, cy - 2, sw + 4, sw + 4, s ? Theme.ACCENT : hov ? Theme.CARD_HI : 0x00000000);
-            Render2D.round(ctx, cx, cy, sw, sw, 0xFF000000 | FakeTrimModule.MATERIAL_COLOR[i]);
-            hits.add(new Hit(cx, cy, sw, sw, () -> applyMaterial(id)));
+            boolean hov = in(mouseX, mouseY, cx, cy, CELL, CELL);
+            cell(ctx, cx, cy, s, hov);
+            ctx.drawItem(FakeTrimModule.materialIcon(i), cx + 3, cy + 3);
+            hits.add(new Hit(cx, cy, CELL, CELL, () -> applyMaterial(id)));
+            if (hov) tip = FakeTrimModule.MATERIAL_RU[i];
         }
-        gy += sw + 6;
-        String matName = hovMat >= 0 ? FakeTrimModule.MATERIAL_RU[hovMat] : sel > 0 ? ruMat(m.getMaterial(sel - 1)) : "";
-        ctx.drawText(textRenderer, matName, rx, gy, Theme.TEXT, false);
+        gy += CELL + 8;
+        ctx.drawText(textRenderer, "Наведи на иконку — увидишь название. Узор без материала не виден.", rx, gy, 0xFF6E6E78, false);
 
         // нижние кнопки
         int byB = by + PH - 30;
         button(ctx, rx, byB, 130, 20, "Сбросить отделку", mouseX, mouseY, m::clearAll);
         button(ctx, bx + PW - 12 - 90, byB, 90, 20, "Готово", mouseX, mouseY, this::close);
+        if (tip != null) Render2D.tooltip(ctx, textRenderer, tip, mouseX, mouseY, width);
+    }
+
+    private static boolean in(int mx, int my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    private void cell(DrawContext ctx, int x, int y, boolean selected, boolean hover) {
+        if (selected) Render2D.round(ctx, x - 1, y - 1, CELL + 2, CELL + 2, Theme.ACCENT);
+        Render2D.round(ctx, x, y, CELL, CELL, hover || selected ? Theme.CARD_HI : Theme.CARD);
+    }
+
+    private String currentPatternName(FakeTrimModule m) {
+        String first = null;
+        for (int i = 0; i < 4; i++) {
+            if (sel > 0 && i != sel - 1) continue;
+            String p = m.getPattern(i);
+            if (first == null) first = p;
+            else if (!first.equals(p)) return "разные";
+        }
+        return first == null || first.equals(FakeTrimModule.NONE) ? "нет" : ruPattern(first);
+    }
+
+    private String currentMaterialName(FakeTrimModule m) {
+        String first = null;
+        for (int i = 0; i < 4; i++) {
+            if (sel > 0 && i != sel - 1) continue;
+            String p = m.getMaterial(i);
+            if (first == null) first = p;
+            else if (!first.equals(p)) return "разные";
+        }
+        return first == null ? "" : ruMat(first);
+    }
+
+    private static String ruPattern(String id) {
+        for (int i = 0; i < FakeTrimModule.PATTERNS.length; i++) if (FakeTrimModule.PATTERNS[i].equals(id)) return FakeTrimModule.PATTERN_RU[i];
+        return id;
     }
 
     private static String ruMat(String id) {

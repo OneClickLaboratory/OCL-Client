@@ -11,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.equipment.trim.ArmorTrim;
 import net.minecraft.item.equipment.trim.ArmorTrimMaterial;
 import net.minecraft.item.equipment.trim.ArmorTrimPattern;
+import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
@@ -35,6 +36,8 @@ public class FakeTrimModule extends Module {
     public static final String[] MATERIALS = {"quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst", "resin"};
     public static final String[] MATERIAL_RU = {"Кварц", "Железо", "Незерит", "Редстоун", "Медь", "Золото", "Изумруд", "Алмаз", "Лазурит", "Аметист", "Смола"};
     public static final int[] MATERIAL_COLOR = {0xE3D4C4, 0xD8D8D8, 0x625859, 0x971607, 0xB4684D, 0xDEB12D, 0x11A036, 0x6EECD2, 0x416E97, 0x9A5CC6, 0xFC7812};
+    /** Предметы-иконки материалов (как в игре: слиток, самоцвет…). */
+    public static final String[] MATERIAL_ITEM = {"quartz", "iron_ingot", "netherite_ingot", "redstone", "copper_ingot", "gold_ingot", "emerald", "diamond", "lapis_lazuli", "amethyst_shard", "resin_brick"};
     public static final String[] SLOTS_RU = {"Шлем", "Нагрудник", "Поножи", "Ботинки"};
 
     /** true, пока рисуется броня своего игрока (ставит ArmorFeatureRendererMixin). */
@@ -62,6 +65,23 @@ public class FakeTrimModule extends Module {
             mc.setScreen(new FakeTrimScreen(mc.currentScreen));
         }));
     }
+
+    // ---- иконки для окна: шаблон кузнечного дела узора и предмет-материал ----
+    private static final Map<String, ItemStack> ICONS = new HashMap<>();
+
+    private static ItemStack icon(String itemId) {
+        return ICONS.computeIfAbsent(itemId, k -> {
+            Identifier id = Identifier.of("minecraft", k);
+            return Registries.ITEM.containsId(id) ? new ItemStack(Registries.ITEM.get(id)) : ItemStack.EMPTY;
+        });
+    }
+
+    /** Иконка узора — его шаблон кузнечного дела; для «Нет» — барьер. */
+    public static ItemStack patternIcon(String patternId) {
+        return NONE.equals(patternId) ? icon("barrier") : icon(patternId + "_armor_trim_smithing_template");
+    }
+
+    public static ItemStack materialIcon(int index) { return icon(MATERIAL_ITEM[index]); }
 
     // ---- API для окна ----
     public String getPattern(int slot) { return pattern[slot].get(); }
