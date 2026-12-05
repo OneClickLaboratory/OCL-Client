@@ -11,7 +11,6 @@ import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.SkyAnim;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.OverlayTexture;
@@ -116,7 +115,7 @@ public class CustomSkyboxModule extends Module {
     }
 
     /** [1.21.11: ЗАГЛУШКА] Вызывается из события WorldRenderEvents.BEFORE_ENTITIES (регистрация в OCLClient). */
-    public static void render(WorldRenderContext c) {
+    public static void render(Object ctx) {
         CustomSkyboxModule m = INSTANCE;
         if (m == null || !m.isEnabled()) return;
         try {

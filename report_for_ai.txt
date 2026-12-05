@@ -1,0 +1,670 @@
+GRADLE EXIT CODE: -1
+================================================================================
+ОШИБКИ КОМПИЛЯЦИИ (ПОЛНЫЙ ВЫВОД JAVAC):
+================================================================================
+Не удалось запустить Gradle: [WinError 2] Не удается найти указанный файл
+
+================================================================================
+FILE: src/overlay/1.21.11/java/dev/ocl/client/gui/OclScreen.java
+================================================================================
+package dev.ocl.client.gui;
+
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.input.MouseInput;
+import net.minecraft.text.Text;
+
+/**
+ * 1.21.11: ввод в Screen теперь принимает Click / KeyInput / CharInput.
+ * Подклассы по-прежнему переопределяют «старые» методы (mouseClicked(double,double,int) и т.д.) —
+ * этот класс принимает новые вызовы от игры и перенаправляет их на старые сигнатуры.
+ * super.mouseClicked(mx, my, button) в подклассах попадает сюда и уходит в реальную реализацию Screen.
+ */
+public abstract class OclScreen extends Screen {
+    protected OclScreen(Text title) { super(title); }
+
+    // ---- «старые» методы: их переопределяют экраны мода ----
+    public boolean mouseClicked(double mx, double my, int button) {
+        return super.mouseClicked(new Click(mx, my, new MouseInput(button, 0)), false);
+    }
+    public boolean mouseReleased(double mx, double my, int button) {
+        return super.mouseReleased(new Click(mx, my, new MouseInput(button, 0)));
+    }
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return super.mouseDragged(new Click(mx, my, new MouseInput(button, 0)), dx, dy);
+    }
+    public boolean keyPressed(int key, int scan, int mods) {
+        return super.keyPressed(new KeyInput(key, scan, mods));
+    }
+    public boolean keyReleased(int key, int scan, int mods) {
+        return super.keyReleased(new KeyInput(key, scan, mods));
+    }
+    public boolean charTyped(char c, int mods) {
+        return super.charTyped(new CharInput(c, mods));
+    }
+
+    // ---- «новые» методы: вызываются игрой ----
+    @Override
+    public final boolean mouseClicked(Click click, boolean doubled) {
+        return mouseClicked(click.x(), click.y(), click.button());
+    }
+    @Override
+    public final boolean mouseReleased(Click click) {
+        return mouseReleased(click.x(), click.y(), click.button());
+    }
+    @Override
+    public final boolean mouseDragged(Click click, double dx, double dy) {
+        return mouseDragged(click.x(), click.y(), click.button(), dx, dy);
+    }
+    @Override
+    public final boolean keyPressed(KeyInput input) {
+        return keyPressed(input.key(), input.scancode(), input.modifiers());
+    }
+    @Override
+    public final boolean keyReleased(KeyInput input) {
+        return keyReleased(input.key(), input.scancode(), input.modifiers());
+    }
+    @Override
+    public final boolean charTyped(CharInput input) {
+        return charTyped((char) input.codepoint(), input.modifiers());
+    }
+}
+
+
+================================================================================
+FILE: src/main/java/dev/ocl/client/gui/OclScreen.java
+================================================================================
+package dev.ocl.client.gui;
+
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.Text;
+
+/**
+ * Базовый экран OCL. В базовой сборке это просто Screen: старые методы ввода
+ * (mouseClicked(double,double,int), keyPressed(int,int,int), charTyped(char,int)...) в нём уже есть.
+ * Для 1.21.11 файл подменяется оверлеем, где эти методы мостятся на Click/KeyInput/CharInput.
+ */
+public abstract class OclScreen extends Screen {
+    protected OclScreen(Text title) { super(title); }
+}
+
+
+================================================================================
+FILE: src/overlay/1.21.11/java/dev/ocl/client/util/WorldCompat.java
+================================================================================
+package dev.ocl.client.util;
+
+import dev.ocl.client.module.ModuleManager;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.item.ItemRenderState;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
+
+/**
+ * 3D-рендер мира — ВЕРСИЯ ДЛЯ 1.21.11 (подменяет src/main/.../util/WorldCompat.java).
+ *
+ * В 1.21.9–1.21.11 рендер мира полностью переписан (WorldRenderState, очередь команд отрисовки,
+ * RenderPipeline вместо RenderLayer-фабрик, новый WorldRenderContext/WorldRenderEvents в Fabric API),
+ * поэтому сейчас здесь ЗАГЛУШКИ: все 3D-оверлеи (хитбоксы, жемчуг, зелья, вейпоинты, уровень света, ...)
+ * на 1.21.11 ничего не рисуют, но проект компилируется. Каждый модуль уже делает проверку
+ * «matrices == null || consumers == null → return», так что падений нет.
+ * Чтобы вернуть 3D-оверлеи, нужно реализовать matrices()/consumers()/lines()/drawBox() ниже
+ * по реальным исходникам Fabric API и Minecraft 1.21.11.
+ */
+public final class WorldCompat {
+    private WorldCompat() {}
+
+    public static void registerWorldEvents() {
+        // WorldRenderEvents.START / AFTER_TRANSLUCENT / END в Fabric API для 1.21.11 удалены.
+        // frame() вызываем раз в кадр из HUD-колбэка (он работает до отрисовки интерфейса).
+        HudRenderCallback.EVENT.register((ctx, tickCounter) -> ModuleManager.frame());
+        // BEFORE_ENTITIES остался (заглушка скайбокса внутри).
+        WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.CustomSkyboxModule::render);
+        // Не портировано: AFTER_TRANSLUCENT (ModuleManager.renderWorld), END (MotionBlur/ColorFilter/ReplayMod.captureWorld).
+    }
+
+    // ---- контекст мирового рендера: null => модули пропускают отрисовку ----
+    public static MatrixStack matrices(WorldRenderContext c) { return null; }
+    public static VertexConsumerProvider consumers(WorldRenderContext c) { return null; }
+    /** Камера доступна и в 1.21.11 (gameRenderer.getCamera() уже используется в OptimizationModule). */
+    public static Camera camera(WorldRenderContext c) { return MinecraftClient.getInstance().gameRenderer.getCamera(); }
+    public static boolean visible(WorldRenderContext c, Box box) { return true; }
+
+    // ---- слои рендера: заглушки ----
+    public static RenderLayer lines() { return null; }
+    public static RenderLayer lightning() { return null; }
+    public static RenderLayer textBgSeeThrough() { return null; }
+    public static RenderLayer entityTranslucent(Identifier id, RenderLayer fallback) { return fallback; }
+    public static RenderLayer entityTranslucentEmissive(Identifier id) { return null; }
+
+    public static void drawBox(MatrixStack m, VertexConsumer vc, Box box, float r, float g, float b, float a) { }
+
+    // ---- предметы ----
+    public static void updateItem(MinecraftClient mc, ItemRenderState state, ItemStack stack, AbstractClientPlayerEntity player, int seed) { }
+    public static void renderItemGui(MinecraftClient mc, ItemStack stack, int light, MatrixStack m, VertexConsumerProvider vcp) { }
+
+    // ---- блеск зачарований / захват кадра ----
+    public static void glintBegin(Identifier tex, float r, float g, float b) { }
+    public static void glintEnd() { }
+    public static int captureFbo(MinecraftClient mc) { return -1; }
+}
+
+
+================================================================================
+FILE: src/main/java/dev/ocl/client/util/WorldCompat.java
+================================================================================
+package dev.ocl.client.util;
+
+import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.module.misc.ReplayModModule;
+import dev.ocl.client.module.render.ColorFilterModule;
+import dev.ocl.client.module.render.MotionBlurModule;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.VertexRendering;
+import net.minecraft.client.render.item.ItemRenderState;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.ModelTransformationMode;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
+
+/**
+ * Всё, что связано с 3D-рендером мира и «внутренностями» рендера.
+ * ЭТО ВЕРСИЯ ДЛЯ БАЗОВОЙ СБОРКИ. Для 1.21.11 подменяется оверлеем
+ * (src/overlay/1.21.11/java/dev/ocl/client/util/WorldCompat.java).
+ */
+public final class WorldCompat {
+    private WorldCompat() {}
+
+    public static void registerWorldEvents() {
+        WorldRenderEvents.START.register(c -> ModuleManager.frame());
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
+        WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.CustomSkyboxModule::render);
+        WorldRenderEvents.END.register(c -> {
+            if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();
+            if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply();
+            if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.captureWorld();
+        });
+    }
+
+    // ---- контекст мирового рендера ----
+    public static MatrixStack matrices(WorldRenderContext c) { return c.matrixStack(); }
+    public static VertexConsumerProvider consumers(WorldRenderContext c) { return c.consumers(); }
+    public static Camera camera(WorldRenderContext c) { return c.camera(); }
+    public static boolean visible(WorldRenderContext c, Box box) {
+        return c.frustum() == null || c.frustum().isVisible(box);
+    }
+
+    // ---- слои рендера ----
+    public static RenderLayer lines() { return RenderLayer.getLines(); }
+    public static RenderLayer lightning() { return RenderLayer.getLightning(); }
+    public static RenderLayer textBgSeeThrough() { return RenderLayer.getTextBackgroundSeeThrough(); }
+    public static RenderLayer entityTranslucent(Identifier id, RenderLayer fallback) { return RenderLayer.getEntityTranslucent(id); }
+    public static RenderLayer entityTranslucentEmissive(Identifier id) { return RenderLayer.getEntityTranslucentEmissive(id); }
+
+    public static void drawBox(MatrixStack m, VertexConsumer vc, Box box, float r, float g, float b, float a) {
+        VertexRendering.drawBox(m, vc, box, r, g, b, a);
+    }
+
+    // ---- предметы ----
+    public static void updateItem(MinecraftClient mc, ItemRenderState state, ItemStack stack, AbstractClientPlayerEntity player, int seed) {
+        mc.getItemModelManager().update(state, stack, ModelTransformationMode.NONE, false, mc.world, player, seed);
+    }
+    public static void renderItemGui(MinecraftClient mc, ItemStack stack, int light, MatrixStack m, VertexConsumerProvider vcp) {
+        mc.getItemRenderer().renderItem(stack, ModelTransformationMode.GUI, light, OverlayTexture.DEFAULT_UV, m, vcp, mc.world, 0);
+    }
+
+    // ---- блеск зачарований / захват кадра ----
+    public static void glintBegin(Identifier tex, float r, float g, float b) {
+        RenderSystem.setShaderTexture(0, tex);
+        RenderSystem.setShaderColor(r, g, b, 1f);
+    }
+    public static void glintEnd() { RenderSystem.setShaderColor(1f, 1f, 1f, 1f); }
+    /** FBO главного буфера для захвата или -1, если недоступно. */
+    public static int captureFbo(MinecraftClient mc) {
+        mc.getFramebuffer().beginWrite(false);
+        return mc.getFramebuffer().fbo;
+    }
+}
+
+
+================================================================================
+FILE: src/overlay/1.21.11/java/dev/ocl/client/module/render/CustomSkyboxModule.java
+================================================================================
+package dev.ocl.client.module.render;
+
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.ocl.client.module.Category;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ButtonSetting;
+import dev.ocl.client.setting.ModeSetting;
+import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.SkyAnim;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
+import net.minecraft.world.World;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Свои небо, солнце и луна: картинка или GIF из папки config/oclclient/skybox.
+ * Небо — панорама 2:1 (equirectangular), рисуется сферой вокруг камеры после террейна и только там, где ничего не нарисовано
+ * (сфера дальше любой геометрии, туман на время отрисовки отключается). Солнце и луна — квадраты, ходят по ванильной дуге.
+ * Ванильные солнце/луна под небом закрываются сферой; если задано только солнце/луна без неба, ванильные остаются под ними.
+ */
+public class CustomSkyboxModule extends Module {
+    public static CustomSkyboxModule INSTANCE;
+    private static final String NONE = "— нет —";
+
+    private final ModeSetting skyFile = add(new ModeSetting("Небо (панорама 2:1)", NONE, NONE));
+    private final ModeSetting sunFile = add(new ModeSetting("Солнце", NONE, NONE));
+    private final ModeSetting moonFile = add(new ModeSetting("Луна", NONE, NONE));
+    private final ModeSetting where = add(new ModeSetting("Где", "Только Верхний мир", "Только Верхний мир", "Везде"));
+    private final NumberSetting brightness = add(new NumberSetting("Яркость неба (%)", 100, 20, 150, 5));
+    private final NumberSetting bodySize = add(new NumberSetting("Размер солнца и луны (%)", 100, 30, 300, 10));
+    private final NumberSetting gifSpeed = add(new NumberSetting("Скорость GIF (%)", 100, 10, 400, 10));
+    private final BoolSetting rotate = add(new BoolSetting("Небо вращается со временем суток", false));
+    private final BoolSetting mirror = add(new BoolSetting("Отразить небо по горизонтали", false));
+
+    private SkyAnim sky, sun, moon;
+    private String skyName = NONE, sunName = NONE, moonName = NONE;
+
+    public CustomSkyboxModule() {
+        super("Небо, солнце и луна", "Свои небо, солнце и луна из картинки или GIF (папка config/oclclient/skybox)", Category.RENDER);
+        INSTANCE = this;
+        refreshList();
+        add(new ButtonSetting("Обновить список файлов", this::refreshList));
+        add(new ButtonSetting("Открыть папку со скайбоксами", () -> {
+            try { Util.getOperatingSystem().open(dir().toURI()); } catch (Throwable ignored) {}
+        }));
+    }
+
+    public static File dir() {
+        File d = FabricLoader.getInstance().getConfigDir().resolve("oclclient").resolve("skybox").toFile();
+        d.mkdirs();
+        return d;
+    }
+
+    private void refreshList() {
+        List<String> l = new ArrayList<>();
+        l.add(NONE);
+        File[] fs = dir().listFiles();
+        if (fs != null) {
+            Arrays.sort(fs);
+            for (File f : fs) {
+                String n = f.getName().toLowerCase(Locale.ROOT);
+                if (f.isFile() && (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif"))) l.add(f.getName());
+            }
+        }
+        String[] a = l.toArray(new String[0]);
+        skyFile.setModes(a);
+        sunFile.setModes(a);
+        moonFile.setModes(a);
+    }
+
+    @Override
+    public void onDisable() {
+        if (sky != null) sky.destroy();
+        if (sun != null) sun.destroy();
+        if (moon != null) moon.destroy();
+        sky = sun = moon = null;
+        skyName = sunName = moonName = NONE;
+    }
+
+    private void sync() {
+        if (!skyFile.get().equals(skyName)) {
+            if (sky != null) sky.destroy();
+            skyName = skyFile.get();
+            sky = skyName.equals(NONE) ? null : SkyAnim.load(new File(dir(), skyName), "sky", 4096, 2048);
+        }
+        if (!sunFile.get().equals(sunName)) {
+            if (sun != null) sun.destroy();
+            sunName = sunFile.get();
+            sun = sunName.equals(NONE) ? null : SkyAnim.load(new File(dir(), sunName), "sun", 512, 512);
+        }
+        if (!moonFile.get().equals(moonName)) {
+            if (moon != null) moon.destroy();
+            moonName = moonFile.get();
+            moon = moonName.equals(NONE) ? null : SkyAnim.load(new File(dir(), moonName), "moon", 512, 512);
+        }
+    }
+
+    /** [1.21.11: ЗАГЛУШКА] Вызывается из события WorldRenderEvents.BEFORE_ENTITIES (регистрация в OCLClient). */
+    public static void render(WorldRenderContext c) {
+        CustomSkyboxModule m = INSTANCE;
+        if (m == null || !m.isEnabled()) return;
+        try {
+            // 1.21.11: мир рисуется через новую систему рендера (WorldRenderState/очередь команд),
+            // старый способ отрисовки неба здесь не работает. TODO: портировать.
+        } catch (Throwable t) {
+            // небо не должно ронять игру, но ошибку покажем один раз в лог
+            if (!errorLogged) {
+                errorLogged = true;
+                t.printStackTrace();
+            }
+        }
+    }
+
+    private static boolean errorLogged;
+}
+
+
+================================================================================
+FILE: src/main/java/dev/ocl/client/module/render/CustomSkyboxModule.java
+================================================================================
+package dev.ocl.client.module.render;
+
+import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.WorldCompat;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.ocl.client.module.Category;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ButtonSetting;
+import dev.ocl.client.setting.ModeSetting;
+import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.SkyAnim;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.Fog;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
+import net.minecraft.world.World;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Свои небо, солнце и луна: картинка или GIF из папки config/oclclient/skybox.
+ * Небо — панорама 2:1 (equirectangular), рисуется сферой вокруг камеры после террейна и только там, где ничего не нарисовано
+ * (сфера дальше любой геометрии, туман на время отрисовки отключается). Солнце и луна — квадраты, ходят по ванильной дуге.
+ * Ванильные солнце/луна под небом закрываются сферой; если задано только солнце/луна без неба, ванильные остаются под ними.
+ */
+public class CustomSkyboxModule extends Module {
+    public static CustomSkyboxModule INSTANCE;
+    private static final String NONE = "— нет —";
+
+    private final ModeSetting skyFile = add(new ModeSetting("Небо (панорама 2:1)", NONE, NONE));
+    private final ModeSetting sunFile = add(new ModeSetting("Солнце", NONE, NONE));
+    private final ModeSetting moonFile = add(new ModeSetting("Луна", NONE, NONE));
+    private final ModeSetting where = add(new ModeSetting("Где", "Только Верхний мир", "Только Верхний мир", "Везде"));
+    private final NumberSetting brightness = add(new NumberSetting("Яркость неба (%)", 100, 20, 150, 5));
+    private final NumberSetting bodySize = add(new NumberSetting("Размер солнца и луны (%)", 100, 30, 300, 10));
+    private final NumberSetting gifSpeed = add(new NumberSetting("Скорость GIF (%)", 100, 10, 400, 10));
+    private final BoolSetting rotate = add(new BoolSetting("Небо вращается со временем суток", false));
+    private final BoolSetting mirror = add(new BoolSetting("Отразить небо по горизонтали", false));
+
+    private SkyAnim sky, sun, moon;
+    private String skyName = NONE, sunName = NONE, moonName = NONE;
+
+    public CustomSkyboxModule() {
+        super("Небо, солнце и луна", "Свои небо, солнце и луна из картинки или GIF (папка config/oclclient/skybox)", Category.RENDER);
+        INSTANCE = this;
+        refreshList();
+        add(new ButtonSetting("Обновить список файлов", this::refreshList));
+        add(new ButtonSetting("Открыть папку со скайбоксами", () -> {
+            try { Util.getOperatingSystem().open(dir().toURI()); } catch (Throwable ignored) {}
+        }));
+    }
+
+    public static File dir() {
+        File d = FabricLoader.getInstance().getConfigDir().resolve("oclclient").resolve("skybox").toFile();
+        d.mkdirs();
+        return d;
+    }
+
+    private void refreshList() {
+        List<String> l = new ArrayList<>();
+        l.add(NONE);
+        File[] fs = dir().listFiles();
+        if (fs != null) {
+            Arrays.sort(fs);
+            for (File f : fs) {
+                String n = f.getName().toLowerCase(Locale.ROOT);
+                if (f.isFile() && (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif"))) l.add(f.getName());
+            }
+        }
+        String[] a = l.toArray(new String[0]);
+        skyFile.setModes(a);
+        sunFile.setModes(a);
+        moonFile.setModes(a);
+    }
+
+    @Override
+    public void onDisable() {
+        if (sky != null) sky.destroy();
+        if (sun != null) sun.destroy();
+        if (moon != null) moon.destroy();
+        sky = sun = moon = null;
+        skyName = sunName = moonName = NONE;
+    }
+
+    private void sync() {
+        if (!skyFile.get().equals(skyName)) {
+            if (sky != null) sky.destroy();
+            skyName = skyFile.get();
+            sky = skyName.equals(NONE) ? null : SkyAnim.load(new File(dir(), skyName), "sky", 4096, 2048);
+        }
+        if (!sunFile.get().equals(sunName)) {
+            if (sun != null) sun.destroy();
+            sunName = sunFile.get();
+            sun = sunName.equals(NONE) ? null : SkyAnim.load(new File(dir(), sunName), "sun", 512, 512);
+        }
+        if (!moonFile.get().equals(moonName)) {
+            if (moon != null) moon.destroy();
+            moonName = moonFile.get();
+            moon = moonName.equals(NONE) ? null : SkyAnim.load(new File(dir(), moonName), "moon", 512, 512);
+        }
+    }
+
+    /** Вызывается из события WorldRenderEvents.BEFORE_ENTITIES (регистрация в OCLClient). */
+    public static void render(WorldRenderContext c) {
+        CustomSkyboxModule m = INSTANCE;
+        if (m == null || !m.isEnabled()) return;
+        try {
+            m.draw(c);
+        } catch (Throwable t) {
+            // небо не должно ронять игру, но ошибку покажем один раз в лог
+            if (!errorLogged) {
+                errorLogged = true;
+                t.printStackTrace();
+            }
+        }
+    }
+
+    private static boolean errorLogged;
+
+    private void draw(WorldRenderContext c) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        ClientWorld w = mc.world;
+        MatrixStack ms = WorldCompat.matrices(c);
+        VertexConsumerProvider vcp = WorldCompat.consumers(c);
+        if (w == null) return;
+        // запасные пути: если Fabric не отдал стек матриц или буфер — берём свои (камера вращается матрицей вида в RenderSystem)
+        VertexConsumerProvider.Immediate imm = vcp instanceof VertexConsumerProvider.Immediate i0 ? i0
+                : mc.getBufferBuilders().getEntityVertexConsumers();
+        if (where.is("Только Верхний мир") && w.getRegistryKey() != World.OVERWORLD) return;
+        sync();
+        if (sky == null && sun == null && moon == null) return;
+
+        long now = System.currentTimeMillis();
+        float far = mc.gameRenderer.getFarPlaneDistance();
+        float R = far * 0.9f;
+        Matrix4f mat = ms != null ? new Matrix4f(ms.peek().getPositionMatrix()) : new Matrix4f();
+
+        Fog prev = RenderSystem.getShaderFog();
+        RenderSystem.setShaderFog(Fog.DUMMY);
+        try {
+            if (sky != null) drawSky(imm, mat, w, R, now);
+            float td = Compat.tickDelta(mc);
+            double ang = w.getSkyAngle(td) * Math.PI * 2.0;
+            Vector3f dir = new Vector3f((float) -Math.sin(ang), (float) Math.cos(ang), 0f);
+            float half = 0.30f * R * 0.97f * (float) (bodySize.get() / 100.0);
+            if (sun != null) drawBody(imm, mat, sun.at(now, gifSpeed.get()), new Vector3f(dir).mul(R * 0.97f), half);
+            if (moon != null) drawBody(imm, mat, moon.at(now, gifSpeed.get()), new Vector3f(dir).mul(-R * 0.97f), half);
+        } finally {
+            RenderSystem.setShaderFog(prev);
+        }
+    }
+
+    private void drawSky(VertexConsumerProvider.Immediate imm, Matrix4f base, ClientWorld w, float R, long now) {
+        Identifier id = sky.at(now, gifSpeed.get());
+        if (id == null) return;
+        Matrix4f mat = new Matrix4f(base);
+        if (rotate.get()) mat.rotateY((float) (-(w.getTimeOfDay() % 24000L) / 24000.0 * Math.PI * 2.0));
+        RenderLayer layer = WorldCompat.entityTranslucentEmissive(id);
+        VertexConsumer vc = imm.getBuffer(layer);
+        int n = Math.round((float) (brightness.get() / 100.0 * 255.0));
+        int c = Math.max(0, Math.min(255, n));
+        final int LAT = 24, LON = 48;
+        boolean flip = mirror.get();
+        for (int i = 0; i < LAT; i++) {
+            float v0 = i / (float) LAT, v1 = (i + 1) / (float) LAT;
+            double p0 = Math.PI / 2 - Math.PI * v0, p1 = Math.PI / 2 - Math.PI * v1;
+            for (int j = 0; j < LON; j++) {
+                float u0 = j / (float) LON, u1 = (j + 1) / (float) LON;
+                sv(vc, mat, R, u0, p0, v0, flip, c);
+                sv(vc, mat, R, u1, p0, v0, flip, c);
+                sv(vc, mat, R, u1, p1, v1, flip, c);
+                sv(vc, mat, R, u0, p1, v1, flip, c);
+                // обратный обход: если у слоя включено отсечение граней, внутренняя сторона сферы всё равно видна
+                sv(vc, mat, R, u0, p1, v1, flip, c);
+                sv(vc, mat, R, u1, p1, v1, flip, c);
+                sv(vc, mat, R, u1, p0, v0, flip, c);
+                sv(vc, mat, R, u0, p0, v0, flip, c);
+            }
+        }
+        imm.draw(layer);
+    }
+
+    private static void sv(VertexConsumer vc, Matrix4f mat, float R, float u, double phi, float v, boolean flip, int c) {
+        double psi = u * Math.PI * 2.0;
+        float x = (float) (-Math.sin(psi) * Math.cos(phi) * R);
+        float y = (float) (Math.sin(phi) * R);
+        float z = (float) (Math.cos(psi) * Math.cos(phi) * R);
+        vc.vertex(mat, x, y, z).color(c, c, c, 255).texture(flip ? 1f - u : u, v)
+                .overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0f, 1f, 0f);
+    }
+
+    private void drawBody(VertexConsumerProvider.Immediate imm, Matrix4f mat, Identifier id, Vector3f center, float half) {
+        if (id == null) return;
+        Vector3f dir = new Vector3f(center).normalize();
+        Vector3f right = new Vector3f(0f, 0f, 1f);
+        Vector3f up = new Vector3f(right).cross(dir).normalize();
+        RenderLayer layer = WorldCompat.entityTranslucentEmissive(id);
+        VertexConsumer vc = imm.getBuffer(layer);
+        Vector3f p = new Vector3f();
+        float[][] k = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
+        for (float[] q : k) {
+            p.set(center).fma(q[0] * half, right).fma(q[1] * half, up);
+            vc.vertex(mat, p.x, p.y, p.z).color(255, 255, 255, 255).texture(q[2], q[3])
+                    .overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0f, 1f, 0f);
+        }
+        imm.draw(layer);
+    }
+}
+
+
+================================================================================
+FILE: src/main/java/dev/ocl/client/util/GlowConsumer.java
+================================================================================
+package dev.ocl.client.util;
+
+import net.minecraft.client.render.VertexConsumer;
+
+/**
+ * Буфер-обёртка: множит цвет вершин на k (пульсация яркости) и поднимает свет:
+ * либо до максимума (full), либо блочный свет не ниже minBlock (0..15).
+ * Через неё рисуются отделка брони и предмет-источник света в руке.
+ */
+public final class GlowConsumer implements VertexConsumer {
+    private final VertexConsumer d;
+    private final float k;
+    private final boolean full;
+    private final int minBlock;
+
+    public GlowConsumer(VertexConsumer d, float k, boolean full, int minBlock) {
+        this.d = d; this.k = k; this.full = full; this.minBlock = minBlock;
+    }
+
+    @Override public VertexConsumer vertex(float x, float y, float z) { d.vertex(x, y, z); return this; }
+
+    @Override public VertexConsumer color(int r, int g, int b, int a) {
+        if (k == 1f) d.color(r, g, b, a);
+        else d.color((int) (r * k), (int) (g * k), (int) (b * k), a);
+        return this;
+    }
+
+    @Override public VertexConsumer texture(float u, float v) { d.texture(u, v); return this; }
+    @Override public VertexConsumer overlay(int u, int v) { d.overlay(u, v); return this; }
+
+    @Override public VertexConsumer light(int u, int v) {
+        if (full) d.light(240, 240);
+        else if (minBlock > 0 && u < (minBlock << 4)) d.light(minBlock << 4, v);
+        else d.light(u, v);
+        return this;
+    }
+
+    @Override public VertexConsumer normal(float x, float y, float z) { d.normal(x, y, z); return this; }
+
+    /** 1.21.11: VertexConsumer получил abstract lineWidth(float). В старых версиях метода нет — @Override не ставим. */
+    public VertexConsumer lineWidth(float w) { return this; }
+
+    @Override
+    public VertexConsumer color(int argb) {
+        return this.color((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF);
+    }
+}

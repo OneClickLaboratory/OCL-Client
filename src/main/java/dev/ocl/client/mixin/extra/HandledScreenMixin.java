@@ -42,7 +42,7 @@ public abstract class HandledScreenMixin {
 
     /** ArmorDamage: цветная подсветка слота с бронёй под иконкой. */
     @Inject(method = "drawSlot", at = @At("HEAD"), require = 0)
-    private void ocl$armorTint(DrawContext context, Slot slot, CallbackInfo ci) {
+    private void ocl$armorTint(DrawContext context, Slot slot, int oclMouseX, int oclMouseY, CallbackInfo ci) {
         HighlighterModule.drawSlot(context, slot);
         ArmorDamageModule.drawSlotTint(context, slot);
     }

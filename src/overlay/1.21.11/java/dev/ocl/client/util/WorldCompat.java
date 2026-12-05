@@ -2,8 +2,6 @@ package dev.ocl.client.util;
 
 import dev.ocl.client.module.ModuleManager;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.Camera;
@@ -20,7 +18,7 @@ import net.minecraft.util.math.Box;
  * 3D-рендер мира — ВЕРСИЯ ДЛЯ 1.21.11 (подменяет src/main/.../util/WorldCompat.java).
  *
  * В 1.21.9–1.21.11 рендер мира полностью переписан (WorldRenderState, очередь команд отрисовки,
- * RenderPipeline вместо RenderLayer-фабрик, новый WorldRenderContext/WorldRenderEvents в Fabric API),
+ * RenderPipeline вместо RenderLayer-фабрик, новый Object/WorldRenderEvents в Fabric API),
  * поэтому сейчас здесь ЗАГЛУШКИ: все 3D-оверлеи (хитбоксы, жемчуг, зелья, вейпоинты, уровень света, ...)
  * на 1.21.11 ничего не рисуют, но проект компилируется. Каждый модуль уже делает проверку
  * «matrices == null || consumers == null → return», так что падений нет.
@@ -35,16 +33,16 @@ public final class WorldCompat {
         // frame() вызываем раз в кадр из HUD-колбэка (он работает до отрисовки интерфейса).
         HudRenderCallback.EVENT.register((ctx, tickCounter) -> ModuleManager.frame());
         // BEFORE_ENTITIES остался (заглушка скайбокса внутри).
-        WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.CustomSkyboxModule::render);
+        // WorldRenderEvents.BEFORE_ENTITIES в 1.21.11 удалён.
         // Не портировано: AFTER_TRANSLUCENT (ModuleManager.renderWorld), END (MotionBlur/ColorFilter/ReplayMod.captureWorld).
     }
 
     // ---- контекст мирового рендера: null => модули пропускают отрисовку ----
-    public static MatrixStack matrices(WorldRenderContext c) { return null; }
-    public static VertexConsumerProvider consumers(WorldRenderContext c) { return null; }
+    public static MatrixStack matrices(Object c) { return null; }
+    public static VertexConsumerProvider consumers(Object c) { return null; }
     /** Камера доступна и в 1.21.11 (gameRenderer.getCamera() уже используется в OptimizationModule). */
-    public static Camera camera(WorldRenderContext c) { return MinecraftClient.getInstance().gameRenderer.getCamera(); }
-    public static boolean visible(WorldRenderContext c, Box box) { return true; }
+    public static Camera camera(Object c) { return MinecraftClient.getInstance().gameRenderer.getCamera(); }
+    public static boolean visible(Object c, Box box) { return true; }
 
     // ---- слои рендера: заглушки ----
     public static RenderLayer lines() { return null; }

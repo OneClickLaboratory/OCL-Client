@@ -38,27 +38,27 @@ public abstract class OclScreen extends Screen {
 
     // ---- «новые» методы: вызываются игрой ----
     @Override
-    public final boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(Click click, boolean doubled) {
         return mouseClicked(click.x(), click.y(), click.button());
     }
     @Override
-    public final boolean mouseReleased(Click click) {
+    public boolean mouseReleased(Click click) {
         return mouseReleased(click.x(), click.y(), click.button());
     }
     @Override
-    public final boolean mouseDragged(Click click, double dx, double dy) {
+    public boolean mouseDragged(Click click, double dx, double dy) {
         return mouseDragged(click.x(), click.y(), click.button(), dx, dy);
     }
     @Override
-    public final boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyInput input) {
         return keyPressed(input.key(), input.scancode(), input.modifiers());
     }
     @Override
-    public final boolean keyReleased(KeyInput input) {
+    public boolean keyReleased(KeyInput input) {
         return keyReleased(input.key(), input.scancode(), input.modifiers());
     }
     @Override
-    public final boolean charTyped(CharInput input) {
+    public boolean charTyped(CharInput input) {
         return charTyped((char) input.codepoint(), input.modifiers());
     }
 }

@@ -39,4 +39,9 @@ public final class GlowConsumer implements VertexConsumer {
 
     /** 1.21.11: VertexConsumer получил abstract lineWidth(float). В старых версиях метода нет — @Override не ставим. */
     public VertexConsumer lineWidth(float w) { return this; }
+
+    @Override
+    public VertexConsumer color(int argb) {
+        return this.color((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF);
+    }
 }
