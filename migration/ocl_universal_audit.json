@@ -1,0 +1,1188 @@
+{
+  "project": "OCL-Client",
+  "branch": "feature/ocl-universal",
+  "generated_at": "2026-12-04T17:27:22.587137+00:00",
+  "mixins": {
+    "configs": [
+      {
+        "file": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "required": false,
+        "compatibilityLevel": "JAVA_21",
+        "classes": [
+          {
+            "name": "ClientPlayNetworkHandlerMixin",
+            "section": "client"
+          },
+          {
+            "name": "HandledScreenMixin",
+            "section": "client"
+          },
+          {
+            "name": "TextVisitFactoryMixin",
+            "section": "client"
+          },
+          {
+            "name": "ChatHudMixin",
+            "section": "client"
+          },
+          {
+            "name": "SplashOverlayMixin",
+            "section": "client"
+          },
+          {
+            "name": "ChatScreenMixin",
+            "section": "client"
+          },
+          {
+            "name": "OverlayTextureMixin",
+            "section": "client"
+          },
+          {
+            "name": "MinecraftClientAccessor",
+            "section": "client"
+          },
+          {
+            "name": "HandledScreenAccessor",
+            "section": "client"
+          },
+          {
+            "name": "ItemStackMixin",
+            "section": "client"
+          },
+          {
+            "name": "AbstractClientPlayerEntityMixin",
+            "section": "client"
+          },
+          {
+            "name": "EquipmentRendererMixin",
+            "section": "client"
+          },
+          {
+            "name": "ArmorFeatureRendererMixin",
+            "section": "client"
+          },
+          {
+            "name": "SimpleOptionAccessor",
+            "section": "client"
+          },
+          {
+            "name": "GameRendererNightVisionMixin",
+            "section": "client"
+          },
+          {
+            "name": "ModelMixin",
+            "section": "client"
+          },
+          {
+            "name": "GameRendererFrameMixin",
+            "section": "client"
+          },
+          {
+            "name": "ClientPlayerEntityMixin",
+            "section": "client"
+          },
+          {
+            "name": "ClientPlayerInteractionManagerMixin",
+            "section": "client"
+          },
+          {
+            "name": "PlayerEntityRenderStateMixin",
+            "section": "client"
+          },
+          {
+            "name": "PlayerEntityRendererMixin",
+            "section": "client"
+          },
+          {
+            "name": "OptimizationEntityMixin",
+            "section": "client"
+          },
+          {
+            "name": "OptimizationBlockEntityMixin",
+            "section": "client"
+          },
+          {
+            "name": "OptimizationSignTextMixin",
+            "section": "client"
+          },
+          {
+            "name": "OptimizationParticleMixin",
+            "section": "client"
+          },
+          {
+            "name": "HitShiftAttackMixin",
+            "section": "client"
+          },
+          {
+            "name": "PvpSafeCommandMixin",
+            "section": "client"
+          },
+          {
+            "name": "StreamerPasswordMixin",
+            "section": "client"
+          },
+          {
+            "name": "TrapAlertSoundMixin",
+            "section": "client"
+          },
+          {
+            "name": "GlintDrawMixin",
+            "section": "client"
+          },
+          {
+            "name": "DrawContextGlintMixin",
+            "section": "client"
+          },
+          {
+            "name": "HeldItemGlintMixin",
+            "section": "client"
+          },
+          {
+            "name": "ScreenDimMixin",
+            "section": "client"
+          },
+          {
+            "name": "ClickableWidgetAlphaMixin",
+            "section": "client"
+          },
+          {
+            "name": "HandledScreenFadeMixin",
+            "section": "client"
+          },
+          {
+            "name": "SoundVolumeMixin",
+            "section": "client"
+          },
+          {
+            "name": "SoundManagerPlayMixin",
+            "section": "client"
+          },
+          {
+            "name": "ShieldCosmeticMixin",
+            "section": "client"
+          },
+          {
+            "name": "KeySoundMixin",
+            "section": "client"
+          },
+          {
+            "name": "MouseClickSoundMixin",
+            "section": "client"
+          }
+        ]
+      },
+      {
+        "file": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "required": true,
+        "compatibilityLevel": "JAVA_21",
+        "classes": [
+          {
+            "name": "HeldItemRendererMixin",
+            "section": "client"
+          },
+          {
+            "name": "GameRendererMixin",
+            "section": "client"
+          },
+          {
+            "name": "MouseMixin",
+            "section": "client"
+          },
+          {
+            "name": "EntityMixin",
+            "section": "client"
+          },
+          {
+            "name": "CameraMixin",
+            "section": "client"
+          },
+          {
+            "name": "InGameOverlayRendererMixin",
+            "section": "client"
+          },
+          {
+            "name": "InGameHudMixin",
+            "section": "client"
+          }
+        ]
+      }
+    ],
+    "configured_classes": [
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ClientPlayNetworkHandlerMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "HandledScreenMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "TextVisitFactoryMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ChatHudMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "SplashOverlayMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ChatScreenMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "OverlayTextureMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "MinecraftClientAccessor",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "HandledScreenAccessor",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ItemStackMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "AbstractClientPlayerEntityMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "EquipmentRendererMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ArmorFeatureRendererMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "SimpleOptionAccessor",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "GameRendererNightVisionMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ModelMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "GameRendererFrameMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ClientPlayerEntityMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ClientPlayerInteractionManagerMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "PlayerEntityRenderStateMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "PlayerEntityRendererMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "OptimizationEntityMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "OptimizationBlockEntityMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "OptimizationSignTextMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "OptimizationParticleMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "HitShiftAttackMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "PvpSafeCommandMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "StreamerPasswordMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "TrapAlertSoundMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "GlintDrawMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "DrawContextGlintMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "HeldItemGlintMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ScreenDimMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ClickableWidgetAlphaMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "HandledScreenFadeMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "SoundVolumeMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "SoundManagerPlayMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "ShieldCosmeticMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "KeySoundMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.extra.mixins.json",
+        "package": "dev.ocl.client.mixin.extra",
+        "name": "MouseClickSoundMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "HeldItemRendererMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "GameRendererMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "MouseMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "EntityMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "CameraMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "InGameOverlayRendererMixin",
+        "section": "client"
+      },
+      {
+        "config": "src\\main\\resources\\oclclient.mixins.json",
+        "package": "dev.ocl.client.mixin",
+        "name": "InGameHudMixin",
+        "section": "client"
+      }
+    ],
+    "source_classes": [
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\CameraMixin.java",
+        "annotations": [
+          "ModifyVariable"
+        ],
+        "lines": 23
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\DropGuardMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 35
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\EntityMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 23
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\GameRendererMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 47
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\HeldItemRendererMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 37
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\InGameHudMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 44
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\InGameOverlayRendererMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 27
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\MouseMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 18
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\AbstractClientPlayerEntityMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 35
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ArmorFeatureRendererMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 36
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ChatHudMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 61
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ChatScreenMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 48
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ClickableWidgetAlphaMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 31
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ClientPlayerEntityMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 20
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ClientPlayerInteractionManagerMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 19
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ClientPlayNetworkHandlerMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 35
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\DrawContextGlintMixin.java",
+        "annotations": [
+          "ModifyVariable"
+        ],
+        "lines": 18
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\EquipmentRendererMixin.java",
+        "annotations": [
+          "Inject",
+          "ModifyVariable"
+        ],
+        "lines": 44
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\GameRendererFrameMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 19
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\GameRendererNightVisionMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 18
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\GlintDrawMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 22
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\HandledScreenAccessor.java",
+        "annotations": [
+          "Accessor"
+        ],
+        "lines": 22
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\HandledScreenFadeMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 35
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\HandledScreenMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 49
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\HeldItemGlintMixin.java",
+        "annotations": [
+          "Inject",
+          "ModifyVariable"
+        ],
+        "lines": 41
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\HitShiftAttackMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 25
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ItemStackMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 18
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\KeySoundMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 17
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\MinecraftClientAccessor.java",
+        "annotations": [
+          "Accessor",
+          "Invoker"
+        ],
+        "lines": 20
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ModelMixin.java",
+        "annotations": [
+          "ModifyVariable"
+        ],
+        "lines": 23
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\MouseClickSoundMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 17
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\OptimizationBlockEntityMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 21
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\OptimizationEntityMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 22
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\OptimizationParticleMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 32
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\OptimizationSignTextMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 22
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\OverlayTextureMixin.java",
+        "annotations": [],
+        "lines": 16
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\PlayerEntityRendererMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 23
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\PlayerEntityRenderStateMixin.java",
+        "annotations": [],
+        "lines": 23
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\PvpSafeCommandMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 24
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ScreenDimMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 32
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\ShieldCosmeticMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 35
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\SimpleOptionAccessor.java",
+        "annotations": [
+          "Accessor"
+        ],
+        "lines": 12
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\SoundManagerPlayMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 18
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\SoundVolumeMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 27
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\SplashOverlayMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 35
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\StreamerPasswordMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 25
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\TextVisitFactoryMixin.java",
+        "annotations": [
+          "ModifyVariable"
+        ],
+        "lines": 19
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\mixin\\extra\\TrapAlertSoundMixin.java",
+        "annotations": [
+          "Inject"
+        ],
+        "lines": 22
+      }
+    ],
+    "configured_count": 47,
+    "source_count": 48
+  },
+  "loaders": {
+    "Fabric": [
+      {
+        "file": "build.gradle",
+        "markers": [
+          "net.fabricmc",
+          "fabric.mod.json",
+          "fabric-loader"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\OCLClient.java",
+        "markers": [
+          "net.fabricmc",
+          "ClientModInitializer"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\config\\ConfigManager.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\gui\\HotbarDragScreen.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\gui\\SortPopup.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\maker\\MakerStore.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\Module.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\ModuleManager.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\script\\JavaApi.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\script\\ScriptManager.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\script\\ScriptModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\script\\ScriptPerms.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\util\\ColoredLight.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\util\\CombatTracker.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\util\\DataStore.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\util\\PackFolderHook.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\util\\SortButtons.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\waypoint\\WaypointManager.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\script\\interop\\JavaPolicy.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\misc\\AutoSethomeModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\misc\\ChestSearchModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\player\\AdvancedMinecraftModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\player\\AppleSkinModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\player\\ToolDurabilityModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\AppleAlertModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\DamageNumbersModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\ExplosionPredictorModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\HealthBarModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\PearlHelperModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\PotionHelperModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\PvpSafeModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\ServerGhostModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\pvp\\TntTimerModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\redstone\\RedstoneInspectorModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\ChatBubblesModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\CustomSkyboxModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\EmissiveOresModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\GlowItemsModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\HitBoxModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\HitRadiusModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\render\\LightLevelModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\util\\MusicModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\module\\util\\WaypointsModule.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\gui\\menu\\MenuBackground.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      },
+      {
+        "file": "src\\main\\java\\dev\\ocl\\client\\gui\\menu\\MenuSounds.java",
+        "markers": [
+          "net.fabricmc"
+        ]
+      }
+    ]
+  },
+  "dependencies": [
+    {
+      "file": "build.gradle",
+      "line": 2,
+      "text": "id 'fabric-loom' version '1.9-SNAPSHOT'"
+    },
+    {
+      "file": "build.gradle",
+      "line": 5,
+      "text": "version = \"${project.mod_version}+${project.minecraft_version}\""
+    },
+    {
+      "file": "build.gradle",
+      "line": 14,
+      "text": "minecraft \"com.mojang:minecraft:${project.minecraft_version}\""
+    },
+    {
+      "file": "build.gradle",
+      "line": 15,
+      "text": "mappings \"net.fabricmc:yarn:${project.yarn_mappings}:v2\""
+    },
+    {
+      "file": "build.gradle",
+      "line": 16,
+      "text": "modImplementation \"net.fabricmc:fabric-loader:${project.loader_version}\""
+    },
+    {
+      "file": "build.gradle",
+      "line": 17,
+      "text": "modImplementation \"net.fabricmc.fabric-api:fabric-api:${project.fabric_version}\""
+    },
+    {
+      "file": "build.gradle",
+      "line": 26,
+      "text": "filesMatching(\"fabric.mod.json\") { expand \"version\": project.version }"
+    },
+    {
+      "file": "settings.gradle",
+      "line": 3,
+      "text": "maven { url = 'https://maven.fabricmc.net/' }"
+    },
+    {
+      "file": "gradle.properties",
+      "line": 4,
+      "text": "minecraft_version=1.21.4"
+    },
+    {
+      "file": "gradle.properties",
+      "line": 7,
+      "text": "fabric_version=0.119.2+1.21.4"
+    }
+  ],
+  "versions": {
+    "gradle_properties": {
+      "org.gradle.jvmargs": "-Xmx2G",
+      "org.gradle.parallel": "true",
+      "minecraft_version": "1.21.4",
+      "yarn_mappings": "1.21.4+build.8",
+      "loader_version": "0.16.10",
+      "fabric_version": "0.119.2+1.21.4",
+      "mod_version": "0.1.0",
+      "maven_group": "dev.ocl",
+      "archives_base_name": "ocl-client"
+    },
+    "loader_metadata": [
+      "src\\main\\resources\\fabric.mod.json"
+    ]
+  },
+  "scaffold_files": [],
+  "build": {
+    "requested": true,
+    "success": null,
+    "skipped": true,
+    "reason": "Gradle and Gradle Wrapper are unavailable."
+  }
+}
