@@ -102,6 +102,7 @@ struct App {
     online: bool,
     net_checking: bool,
     last_net: std::time::Instant,
+    icon_tex: egui::TextureHandle, // иконка в собственной шапке окна
     bgs: Vec<egui::TextureHandle>, // сначала встроенные фоны (BACKGROUNDS), затем свои
     bg_error: Option<String>,
     tx: Sender<Msg>,
@@ -136,6 +137,7 @@ impl App {
             online: true,
             net_checking: false,
             last_net: std::time::Instant::now(),
+            icon_tex: load_icon_tex(&ctx),
             bgs,
             bg_error: None,
             tx,
@@ -583,7 +585,7 @@ impl App {
                 let is_sel = selected.as_ref() == Some(&build.id);
                 egui::Frame::none()
                     .fill(glass(if is_sel { 190 } else { 150 }))
-                    .stroke(if is_sel { Stroke::new(1.5, ACCENT) } else { border() })
+                    .stroke(if is_sel { Stroke::new(1.5_f32, ACCENT) } else { border() })
                     .rounding(Rounding::same(10.0))
                     .inner_margin(egui::Margin::same(13.0))
                     .show(ui, |ui| {
@@ -729,9 +731,9 @@ impl App {
                     let p = ui.painter();
                     p.image(tex.id(), rect, uv, Color32::WHITE);
                     if self.cfg.background == i {
-                        p.rect_stroke(rect.expand(2.0), Rounding::same(2.0), Stroke::new(2.0, ACCENT));
+                        p.rect_stroke(rect.expand(2.0), Rounding::same(2.0), Stroke::new(2.0_f32, ACCENT));
                     } else if resp.hovered() {
-                        p.rect_stroke(rect, Rounding::same(0.0), Stroke::new(1.5, ACCENT.gamma_multiply(0.7)));
+                        p.rect_stroke(rect, Rounding::same(0.0), Stroke::new(1.5_f32, ACCENT.gamma_multiply(0.7)));
                     }
                     if resp.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -809,9 +811,13 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
         }
         self.paint_background(ctx);
+        let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+        if !full {
+            self.title_bar(ctx);
+        }
         let side = ((ctx.screen_rect().width() - 640.0) / 2.0).max(24.0);
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().inner_margin(egui::Margin { left: side, right: side, top: 26.0, bottom: 20.0 }))
+            .frame(egui::Frame::none().inner_margin(egui::Margin { left: side, right: side, top: if full { 26.0 } else { 14.0 }, bottom: 20.0 }))
             .show(ctx, |ui| match self.screen {
                 Screen::Home => self.home(ui),
                 Screen::Builds => self.builds_ui(ui),
@@ -822,6 +828,78 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Собственная шапка окна: фон продолжается под ней, слева иконка и название,
+    /// справа — свернуть / развернуть / закрыть. Таскать окно можно за любое место шапки.
+    fn title_bar(&mut self, ctx: &egui::Context) {
+        let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        egui::TopBottomPanel::top("titlebar")
+            .exact_height(34.0)
+            .frame(egui::Frame::none())
+            .show(ctx, |ui| {
+                let bar = ui.max_rect();
+                let (btn_w, p) = (46.0, ui.painter().clone());
+
+                // перетаскивание окна и двойной клик — развернуть/восстановить
+                let drag_rect = Rect::from_min_max(bar.min, pos2(bar.max.x - btn_w * 3.0, bar.max.y));
+                let drag = ui.interact(drag_rect, egui::Id::new("titlebar_drag"), Sense::click_and_drag());
+                if drag.drag_started() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+                if drag.double_clicked() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                }
+
+                let icon = Rect::from_center_size(pos2(bar.min.x + 21.0, bar.center().y), vec2(18.0, 18.0));
+                let full_uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                p.image(self.icon_tex.id(), icon, full_uv, Color32::WHITE);
+                p.text(pos2(icon.max.x + 9.0, bar.center().y), Align2::LEFT_CENTER, "OCL Launcher", FontId::proportional(13.0), TEXT);
+
+                for k in 0..3 {
+                    let x = bar.max.x - btn_w * (3 - k) as f32;
+                    let r = Rect::from_min_size(pos2(x, bar.min.y), vec2(btn_w, bar.height()));
+                    let resp = ui.interact(r, egui::Id::new(("window_btn", k)), Sense::click());
+                    let hot = resp.hovered();
+                    if hot {
+                        let fill = if k == 2 { Color32::from_rgb(232, 17, 35) } else { Color32::from_white_alpha(28) };
+                        p.rect_filled(r, 0.0, fill);
+                    }
+                    let s = Stroke::new(1.2_f32, if hot && k == 2 { Color32::WHITE } else { TEXT });
+                    let c = r.center();
+                    match k {
+                        0 => {
+                            p.line_segment([pos2(c.x - 5.0, c.y), pos2(c.x + 5.0, c.y)], s);
+                        }
+                        1 if !maximized => {
+                            p.rect_stroke(Rect::from_center_size(c, vec2(10.0, 10.0)), 0.0, s);
+                        }
+                        1 => {
+                            // «восстановить»: два наложенных квадрата
+                            p.rect_stroke(Rect::from_min_max(pos2(c.x - 5.0, c.y - 3.0), pos2(c.x + 3.0, c.y + 5.0)), 0.0, s);
+                            for seg in [
+                                [pos2(c.x - 3.0, c.y - 3.0), pos2(c.x - 3.0, c.y - 5.0)],
+                                [pos2(c.x - 3.0, c.y - 5.0), pos2(c.x + 5.0, c.y - 5.0)],
+                                [pos2(c.x + 5.0, c.y - 5.0), pos2(c.x + 5.0, c.y + 3.0)],
+                                [pos2(c.x + 5.0, c.y + 3.0), pos2(c.x + 3.0, c.y + 3.0)],
+                            ] {
+                                p.line_segment(seg, s);
+                            }
+                        }
+                        _ => {
+                            p.line_segment([pos2(c.x - 5.0, c.y - 5.0), pos2(c.x + 5.0, c.y + 5.0)], s);
+                            p.line_segment([pos2(c.x + 5.0, c.y - 5.0), pos2(c.x - 5.0, c.y + 5.0)], s);
+                        }
+                    }
+                    if resp.clicked() {
+                        match k {
+                            0 => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+                            1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized)),
+                            _ => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                        }
+                    }
+                }
+            });
+    }
+
     /// Плашка в левом нижнем углу: «Доступно обновление X.Y.Z» + кнопка «Обновить».
     fn update_notice(&mut self, ctx: &egui::Context) {
         let Some(f) = self.launcher_found.clone() else { return };
@@ -891,7 +969,7 @@ fn row(ui: &mut Ui, label: &str, right: impl FnOnce(&mut Ui)) {
 fn badge(ui: &mut Ui, text: &str, color: Color32) {
     egui::Frame::none()
         .fill(color.gamma_multiply(0.16))
-        .stroke(Stroke::new(1.0, color.gamma_multiply(0.35)))
+        .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.35)))
         .rounding(Rounding::same(20.0))
         .inner_margin(egui::Margin::symmetric(10.0, 2.0))
         .show(ui, |ui| {
@@ -936,7 +1014,7 @@ fn big_button(ui: &mut Ui, icon: Option<icons::Icon>, title: &str, sub: &str, ki
         (Kind::Primary, false) => (Color32::from_rgba_unmultiplied(236, 134, 56, 60), border(), Color32::from_gray(165), Color32::from_gray(130)),
         (Kind::Glass, true) => (
             glass(if hovered { 200 } else { 150 }),
-            if hovered { Stroke::new(1.0, ACCENT.gamma_multiply(0.7)) } else { border() },
+            if hovered { Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.7)) } else { border() },
             TEXT,
             DIM,
         ),
@@ -967,8 +1045,16 @@ const BACKGROUNDS: [(&str, &[u8]); 4] = [
     ("Пещера", include_bytes!("../assets/bg.jpg")),
     ("Океан", include_bytes!("../assets/bg_ocean.jpg")),
     ("Рассвет", include_bytes!("../assets/bg_dawn.jpg")),
-	("Эндер мир", include_bytes!("../assets/enderworld.jpg")),
+	("Эндер мир", include_bytes!("../assets/bg_end.jpg")),
 ];
+
+fn load_icon_tex(ctx: &egui::Context) -> egui::TextureHandle {
+    ctx.load_texture(
+        "app-icon",
+        egui::ColorImage::from_rgba_unmultiplied([256, 256], include_bytes!("../assets/icon.rgba")),
+        egui::TextureOptions::LINEAR,
+    )
+}
 
 /// Сила размытия фона (на ширине 1280 px) — как у встроенных фонов.
 const BG_BLUR_SIGMA: f32 = 3.0;
@@ -1041,19 +1127,19 @@ fn setup_style(ctx: &egui::Context) {
     v.panel_fill = Color32::TRANSPARENT;
     v.extreme_bg_color = Color32::from_rgb(20, 14, 13);
     v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
-    v.selection.stroke = Stroke::new(1.0, ACCENT);
+    v.selection.stroke = Stroke::new(1.0_f32, ACCENT);
     let r = Rounding::same(8.0);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     for (w, fill, stroke) in [
         (&mut v.widgets.inactive, glass(150), border()),
-        (&mut v.widgets.hovered, glass(205), Stroke::new(1.0, ACCENT.gamma_multiply(0.7))),
-        (&mut v.widgets.active, glass(230), Stroke::new(1.0, ACCENT)),
+        (&mut v.widgets.hovered, glass(205), Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.7))),
+        (&mut v.widgets.active, glass(230), Stroke::new(1.0_f32, ACCENT)),
     ] {
         w.weak_bg_fill = fill;
         w.bg_fill = fill;
         w.bg_stroke = stroke;
         w.rounding = r;
-        w.fg_stroke = Stroke::new(1.0, TEXT);
+        w.fg_stroke = Stroke::new(1.0_f32, TEXT);
     }
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
@@ -1122,8 +1208,9 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([780.0, 720.0])
-            .with_min_inner_size([780.0, 720.0])
+            .with_inner_size([780.0, 744.0])
+            .with_min_inner_size([780.0, 744.0])
+            .with_decorations(false) // своя шапка вместо стандартного title
             .with_resizable(true)
             .with_maximize_button(true)
             .with_icon(app_icon()),
