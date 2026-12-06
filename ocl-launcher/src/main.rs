@@ -31,8 +31,9 @@ const RED: Color32 = Color32::from_rgb(244, 104, 96);
 fn glass(alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(16, 11, 10, alpha)
 }
+/// Обводка карточек и кнопок — убрана (раньше была тонкая белая рамка).
 fn border() -> Stroke {
-    Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 30))
+    Stroke::NONE
 }
 fn bold_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
@@ -46,6 +47,10 @@ enum Msg {
     Found(Result<Found, String>),
     Progress(f32, String),
     Done(Result<installer::Outcome, String>),
+    LauncherChecked(Result<Option<github::LauncherFound>, String>),
+    LauncherProgress(f32),
+    LauncherUpdated(Result<(), String>),
+    Online(bool),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -86,6 +91,17 @@ struct App {
     installing_for: Option<(String, String)>, // (id сборки, тег)
     draft: Option<Draft>,
     phase: String,
+    auto_checked: bool,
+    silent_check: bool,
+    launcher_checking: bool,
+    launcher_status: Option<(String, bool)>,
+    launcher_found: Option<github::LauncherFound>,
+    launcher_auto: bool,    // авто-проверка лаунчера при запуске уже сделана
+    launcher_silent: bool,  // идущая проверка лаунчера — тихая (без ошибок в статусе)
+    launcher_progress: Option<f32>, // Some — идёт скачивание обновления лаунчера
+    online: bool,
+    net_checking: bool,
+    last_net: std::time::Instant,
     bg: egui::TextureHandle,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -105,13 +121,35 @@ impl App {
             installing_for: None,
             draft: None,
             phase: String::new(),
+            auto_checked: false,
+            silent_check: false,
+            launcher_checking: false,
+            launcher_status: None,
+            launcher_found: None,
+            launcher_auto: false,
+            launcher_silent: false,
+            launcher_progress: None,
+            online: true,
+            net_checking: false,
+            last_net: std::time::Instant::now(),
             bg: load_bg(&ctx),
             tx,
             rx,
             ctx,
         };
         app.start_scan();
+        app.start_net_check();
         app
+    }
+
+    fn start_net_check(&mut self) {
+        self.net_checking = true;
+        self.last_net = std::time::Instant::now();
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Online(github::is_online()));
+            ctx.request_repaint();
+        });
     }
 
     fn selected(&self) -> Option<&Build> {
@@ -138,6 +176,34 @@ impl App {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Found(github::find(pre, &build.mc_version)));
+            ctx.request_repaint();
+        });
+    }
+
+    fn start_launcher_check(&mut self) {
+        self.launcher_checking = true;
+        self.launcher_status = None;
+        self.launcher_found = None;
+        let pre = self.cfg.allow_prerelease;
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::LauncherChecked(github::find_launcher(pre)));
+            ctx.request_repaint();
+        });
+    }
+
+    fn start_launcher_update(&mut self) {
+        let Some(f) = self.launcher_found.clone() else { return };
+        self.launcher_progress = Some(0.0);
+        self.launcher_status = None;
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let (tx2, ctx2) = (tx.clone(), ctx.clone());
+            let res = installer::update_launcher(&f, &mut |p| {
+                let _ = tx2.send(Msg::LauncherProgress(p));
+                ctx2.request_repaint();
+            });
+            let _ = tx.send(Msg::LauncherUpdated(res));
             ctx.request_repaint();
         });
     }
@@ -170,23 +236,97 @@ impl App {
                     self.cfg.selected = self.builds.iter().find(|b| b.supported()).map(|b| b.id.clone());
                     self.cfg.save();
                 }
+                // один раз при запуске тихо проверяем обновление уже установленного мода
+                if !self.auto_checked {
+                    self.auto_checked = true;
+                    if self.selected().map_or(false, |b| b.supported() && b.installed.is_some()) {
+                        self.silent_check = true;
+                        self.start_check();
+                    }
+                }
+            }
+            Msg::LauncherChecked(res) => {
+                self.launcher_checking = false;
+                let silent = std::mem::take(&mut self.launcher_silent);
+                match res {
+                    Ok(Some(f)) if github::is_newer(&f.version, github::VERSION) => {
+                        self.launcher_status = Some((format!("Доступна новая версия лаунчера: {}", f.version), false));
+                        self.launcher_found = Some(f);
+                    }
+                    Ok(Some(_)) if !silent => {
+                        self.launcher_status = Some(("У тебя последняя версия лаунчера".into(), false));
+                    }
+                    Ok(None) if !silent => {
+                        self.launcher_status = Some(("В релизах нет файла лаунчера (ocl-launcher-X.Y.Z.exe)".into(), true));
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        if e.starts_with("Нет связи") {
+                            self.online = false;
+                        }
+                        if !silent {
+                            self.launcher_status = Some((e, true));
+                        }
+                    }
+                }
+            }
+            Msg::LauncherProgress(p) => self.launcher_progress = Some(p),
+            Msg::LauncherUpdated(res) => {
+                self.launcher_progress = None;
+                match res {
+                    // новая копия уже запущена — закрываем эту
+                    Ok(()) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                    Err(e) => self.launcher_status = Some((e, true)),
+                }
+            }
+            Msg::Online(ok) => {
+                self.net_checking = false;
+                self.online = ok;
+                // как только появился интернет — один раз тихо проверяем обновление лаунчера
+                if ok && !self.launcher_auto && !self.launcher_checking {
+                    self.launcher_auto = true;
+                    self.launcher_silent = true;
+                    self.start_launcher_check();
+                }
             }
             Msg::Found(res) => {
+                let silent = std::mem::take(&mut self.silent_check);
                 self.op = Op::Idle;
                 match res {
                     Ok(f) => {
-                        let up_to_date = self.selected().map_or(false, |b| {
-                            b.installed.is_some() && self.cfg.installed.get(&b.id) == Some(&f.tag)
+                        // версия, которая стоит сейчас (None — мод не установлен)
+                        let local = self.selected().and_then(|b| {
+                            b.installed.as_ref()?;
+                            github::local_version(
+                                b.installed.as_deref(),
+                                self.cfg.installed.get(&b.id).map(|s| s.as_str()),
+                            )
                         });
-                        if up_to_date {
-                            self.status = Some((format!("Уже установлена актуальная версия {}", f.tag), false));
-                        } else {
-                            let mc = self.selected().map(|b| b.mc_version.clone()).unwrap_or_default();
-                            self.status = Some((format!("Найдена версия {} для Minecraft {mc}", f.tag), false));
-                            self.found = Some(f);
+                        match local {
+                            Some(l) if !github::is_newer(&f.tag, &l) => {
+                                if !silent {
+                                    self.status = Some((format!("Уже установлена актуальная версия {l}"), false));
+                                }
+                            }
+                            Some(l) => {
+                                self.status = Some((format!("Вышло обновление: {l} → {}", f.tag), false));
+                                self.found = Some(f);
+                            }
+                            None => {
+                                let mc = self.selected().map(|b| b.mc_version.clone()).unwrap_or_default();
+                                self.status = Some((format!("Найдена версия {} для Minecraft {mc}", f.tag), false));
+                                self.found = Some(f);
+                            }
                         }
                     }
-                    Err(e) => self.status = Some((e, true)),
+                    Err(e) => {
+                        if e.starts_with("Нет связи") {
+                            self.online = false;
+                        }
+                        if !silent {
+                            self.status = Some((e, true));
+                        }
+                    }
                 }
             }
             Msg::Progress(p, label) => {
@@ -288,11 +428,14 @@ impl App {
                 big_button(ui, Some(icons::DOWNLOAD), "Проверяем GitHub…", "", Kind::Primary, false, 104.0, w);
             }
             _ => {
-                if let Some(f) = &self.found {
+                if !self.online {
+                    big_button(ui, Some(icons::DOWNLOAD), "Нет доступа к интернету", "Проверьте ваше интернет-соединение и попробуйте ещё раз", Kind::Primary, false, 104.0, w);
+                } else if let Some(f) = &self.found {
                     let (title, sub) = if needs {
                         (format!("Установить Fabric и OCL {}", f.tag), format!("+ Fabric API · {}", f.asset_name))
                     } else {
-                        (format!("Установить OCL {}", f.tag), f.asset_name.clone())
+                        let upd = sel.as_ref().map_or(false, |s| s.installed.is_some());
+                        (format!("{} OCL {}", if upd { "Обновить до" } else { "Установить" }, f.tag), f.asset_name.clone())
                     };
                     if big_button(ui, Some(icons::DOWNLOAD), &title, &sub, Kind::Primary, can, 104.0, w) {
                         act = Act::Install;
@@ -492,6 +635,10 @@ impl App {
             self.cfg.save();
             self.found = None;
         }
+        ui.add_space(10.0);
+        card(ui, |ui| {
+            ui.label(b(format!("Версия лаунчера: {}", github::VERSION), 14.5));
+        });
         ui.add_space(12.0);
         ui.label(RichText::new(format!("Обновления: github.com/{}", config::REPO)).color(DIM).size(12.0));
         ui.label(RichText::new(format!("Конфиг: {}", config::config_path().display())).color(DIM).size(11.0));
@@ -507,6 +654,18 @@ impl eframe::App for App {
         while let Ok(m) = self.rx.try_recv() {
             self.on_msg(m);
         }
+        // пока нет интернета — раз в 5 секунд проверяем, не появился ли
+        if !self.online {
+            if !self.net_checking && self.last_net.elapsed() >= std::time::Duration::from_secs(5) {
+                self.start_net_check();
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        // F11 — полноэкранный режим без заголовка окна (повторное нажатие возвращает обратно)
+        if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
+            let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
+        }
         self.paint_background(ctx);
         let side = ((ctx.screen_rect().width() - 640.0) / 2.0).max(24.0);
         egui::CentralPanel::default()
@@ -516,6 +675,54 @@ impl eframe::App for App {
                 Screen::Builds => self.builds_ui(ui),
                 Screen::Settings => self.settings_ui(ui),
             });
+        self.update_notice(ctx);
+    }
+}
+
+impl App {
+    /// Плашка в левом нижнем углу: «Доступно обновление X.Y.Z» + кнопка «Обновить».
+    fn update_notice(&mut self, ctx: &egui::Context) {
+        let Some(f) = self.launcher_found.clone() else { return };
+        let progress = self.launcher_progress;
+        let error = self.launcher_status.as_ref().filter(|(_, e)| *e).map(|(t, _)| t.clone());
+        let mut click = false;
+        egui::Area::new(egui::Id::new("launcher_update_notice"))
+            .anchor(Align2::LEFT_BOTTOM, vec2(16.0, -14.0))
+            .show(ctx, |ui| {
+                egui::Frame::none()
+                    .fill(glass(200))
+                    .stroke(border())
+                    .rounding(Rounding::same(10.0))
+                    .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            // белый круг с чёрным восклицательным знаком
+                            let (rect, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                            let (p, c) = (ui.painter(), rect.center());
+                            p.circle_filled(c, 12.0, Color32::WHITE);
+                            p.rect_filled(Rect::from_center_size(pos2(c.x, c.y - 3.0), vec2(3.6, 10.0)), Rounding::same(1.5), Color32::BLACK);
+                            p.rect_filled(Rect::from_center_size(pos2(c.x, c.y + 6.5), vec2(3.6, 3.6)), Rounding::same(1.0), Color32::BLACK);
+                            match progress {
+                                Some(pr) => {
+                                    ui.label(RichText::new(format!("Обновляем лаунчер… {}%", (pr * 100.0) as u32)).color(TEXT));
+                                }
+                                None => {
+                                    ui.label(RichText::new(format!("Доступно обновление {}", f.version)).color(TEXT));
+                                    let btn = egui::Button::new(RichText::new("Обновить").color(ON_ACCENT)).fill(ACCENT);
+                                    if ui.add(btn).clicked() {
+                                        click = true;
+                                    }
+                                }
+                            }
+                        });
+                        if let (Some(e), None) = (&error, progress) {
+                            ui.label(RichText::new(e).color(RED).size(12.0));
+                        }
+                    });
+            });
+        if click {
+            self.start_launcher_update();
+        }
     }
 }
 
@@ -673,11 +880,71 @@ fn setup_style(ctx: &egui::Context) {
     });
 }
 
+/// Запрещает второй экземпляр лаунчера. Файл-замок открывается с эксклюзивным доступом
+/// (share_mode(0)): пока лаунчер жив, второй процесс открыть его не сможет, а при закрытии
+/// или падении Windows снимает замок сама, так что «залипнуть» он не может.
+/// Err(()) — лаунчер уже запущен. Ok(файл) нужно держать до конца работы программы.
+#[cfg(windows)]
+fn acquire_single_instance(after_update: bool) -> Result<Option<std::fs::File>, ()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let path = config::config_path().with_file_name("instance.lock");
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    // после самообновления старая копия ещё несколько мгновений держит замок — ждём её выхода
+    let attempts = if after_update { 25 } else { 1 };
+    for i in 0..attempts {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .share_mode(0)
+            .open(&path)
+        {
+            Ok(f) => return Ok(Some(f)),
+            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {
+                if i + 1 < attempts {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            }
+            // другая ошибка (нет прав и т.п.) — не мешаем запуску
+            Err(_) => return Ok(None),
+        }
+    }
+    Err(())
+}
+
+#[cfg(not(windows))]
+fn acquire_single_instance(_after_update: bool) -> Result<Option<std::fs::File>, ()> {
+    Ok(None)
+}
+
+/// Иконка окна и панели задач: 256×256 RGBA (assets/icon.rgba), круг с прозрачными углами.
+fn app_icon() -> egui::IconData {
+    egui::IconData {
+        rgba: include_bytes!("../assets/icon.rgba").to_vec(),
+        width: 256,
+        height: 256,
+    }
+}
+
 fn main() -> eframe::Result<()> {
+    let after_update = std::env::args().any(|a| a == "--after-update");
+    let _instance = match acquire_single_instance(after_update) {
+        Ok(guard) => guard,
+        Err(()) => return Ok(()), // уже запущен — второе окно не открываем
+    };
+    // убираем старую копию после самообновления (если не вышло сейчас — уберём при следующем запуске)
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::fs::remove_file(exe.with_extension("old"));
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([780.0, 720.0])
-            .with_resizable(false),
+            .with_min_inner_size([780.0, 720.0])
+            .with_resizable(true)
+            .with_maximize_button(true)
+            .with_icon(app_icon()),
         ..Default::default()
     };
     eframe::run_native(

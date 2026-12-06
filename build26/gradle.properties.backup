@@ -1,0 +1,7 @@
+org.gradle.jvmargs=-Xmx3G
+org.gradle.parallel=true
+# Профиль версии: ../versions/<mc>.properties. Собрать:  python build_and_install.py 26.3
+mc=26.3
+# должен совпадать с loom_version в профиле (settings.gradle читает только этот файл)
+loom_version=1.19.3
+org.gradle.java.home=C:/OCLTools/jdk25

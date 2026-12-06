@@ -1,0 +1,145 @@
+// ============================================================================
+// OCL-Client: мультиверсионная сборка.   Подключение в build.gradle (после plugins{}):
+//     apply from: 'gradle/multiversion.gradle'
+// и используй дальше  ocl.minecraft_version / ocl.yarn_mappings / ocl.loader_version /
+// ocl.fabric_version  в блоке dependencies (подробности: MULTIVERSION.md).
+//
+// Порядок сборки исходников (каждый следующий слой перекрывает предыдущий по пути):
+//   1. src/main/java                      — общий код (Common) + базовая реализация
+//   2. versions/<mc>.exclude / .replace   — построчные правки (только при transform=true)
+//   3. src/families/<family>/java         — адаптер семейства (v1_16 | v1_21 | v26)
+//   4. src/overlay/<mc>/java              — точечные подмены для одной версии
+// Ресурсы собираются тем же порядком. Миксины других семейств в сборку НЕ попадают.
+// ============================================================================
+import java.nio.file.Files
+
+def mcVersion = (findProperty('mc') ?: '1.21.11').toString()
+def profile = file("versions/${mcVersion}.properties")
+if (!profile.exists()) {
+    def known = fileTree('versions') { include '*.properties' }.files.collect { it.name - '.properties' }.sort()
+    throw new GradleException("Нет профиля versions/${mcVersion}.properties. Доступны: ${known.join(', ')}")
+}
+def p = new Properties()
+profile.withInputStream { p.load(it) }
+
+def need = { String k ->
+    def v = p.getProperty(k)
+    if (v == null) throw new GradleException("В ${profile.name} нет ключа '${k}'")
+    v.trim()
+}
+
+if (need('verified') != 'true' && !project.hasProperty('ocl.allowUnverified')) {
+    throw new GradleException(
+        "Профиль ${mcVersion} помечен verified=false: версии зависимостей не проверены, а адаптер " +
+        "семейства ${need('family')} может быть не готов. Проверь ${profile.name} и поставь verified=true " +
+        "(или собери экспериментально с -Pocl.allowUnverified).")
+}
+if (need('mappings_type') == 'official') {
+    logger.warn("[OCL] ${mcVersion}: имена Mojang (без Yarn). Подключи Loom-плагин без remap и " +
+                "поправь dependencies — см. MULTIVERSION.md, раздел 'v26'.")
+}
+
+ext.ocl = [
+    mc              : mcVersion,
+    family          : need('family'),
+    java            : need('java') as int,
+    mixin_compat    : need('mixin_compat'),
+    mappings_type   : need('mappings_type'),
+    minecraft_version: need('minecraft_version'),
+    yarn_mappings   : p.getProperty('yarn_mappings', '').trim(),
+    loader_version  : need('loader_version'),
+    fabric_version  : need('fabric_version'),
+    minecraft_dep   : need('minecraft_dep'),
+    loader_dep      : need('loader_dep'),
+    java_dep        : need('java_dep'),
+    transform       : p.getProperty('transform', 'false').trim() == 'true',
+]
+
+def staged     = layout.buildDirectory.dir("ocl/${mcVersion}").get().asFile
+def stagedJava = new File(staged, 'java')
+def stagedRes  = new File(staged, 'resources')
+
+def readList = { File f ->
+    f.exists() ? f.readLines('UTF-8').collect { it.trim() }.findAll { it && !it.startsWith('#') } : []
+}
+
+tasks.register('prepareSources') {
+    group = 'ocl'
+    description = "Собирает исходники и ресурсы для Minecraft ${mcVersion} (${ocl.family})"
+    def famDir = file("src/families/${ocl.family}")
+    def ovDir  = file("src/overlay/${mcVersion}")
+    inputs.dir('src/main')
+    inputs.dir('src/families').optional()
+    inputs.dir('src/overlay').optional()
+    inputs.dir('versions')
+    inputs.property('mc', mcVersion)
+    outputs.dir(staged)
+
+    doLast {
+        delete(staged)
+        stagedJava.mkdirs(); stagedRes.mkdirs()
+
+        // 1. общий код
+        copy { from 'src/main/java'; into stagedJava; exclude '**/*.bak*' }
+        copy { from 'src/main/resources'; into stagedRes }
+
+        // 2. правки версии
+        if (ocl.transform) {
+            readList(file("versions/${mcVersion}.exclude")).each { rel ->
+                def f = new File(stagedJava, rel)
+                if (f.exists()) f.delete() else logger.warn("[OCL] .exclude: нет файла ${rel}")
+            }
+            def rules = readList(file("versions/${mcVersion}.replace")).collect { line ->
+                int i = line.indexOf('=>')
+                if (i < 0) throw new GradleException("Плохая строка в .replace (нужен '=>'): ${line}")
+                [line.substring(0, i).trim(), line.substring(i + 2).trim()]
+            }
+            fileTree(stagedJava) { include '**/*.java' }.each { f ->
+                def src = f.getText('UTF-8'); def out = src
+                rules.each { r -> out = out.replace(r[0], r[1]) }
+                if (out != src) f.setText(out, 'UTF-8')
+            }
+        }
+
+        // 3. адаптер семейства, 4. оверлей версии (java -> java, resources -> resources)
+        [famDir, ovDir].each { d ->
+            if (new File(d, 'java').isDirectory())      copy { from new File(d, 'java');      into stagedJava; exclude '.gitkeep' }
+            if (new File(d, 'resources').isDirectory()) copy { from new File(d, 'resources'); into stagedRes;  exclude '.gitkeep' }
+        }
+
+        // 5. манифест неподдерживаемых функций -> рантайм-реестр dev.ocl.universal.api.FeatureRegistry
+        def un = file("versions/${mcVersion}.unsupported")
+        new File(stagedRes, 'ocl-unsupported.txt').setText(un.exists() ? un.getText('UTF-8') : '', 'UTF-8')
+        new File(stagedRes, 'ocl-version.properties').setText(
+            "mc=${mcVersion}\nfamily=${ocl.family}\n", 'UTF-8')
+    }
+}
+
+sourceSets.main.java.srcDirs = [stagedJava]
+sourceSets.main.resources.srcDirs = [stagedRes]
+tasks.matching { it.name in ['compileJava', 'processResources', 'sourcesJar'] }.configureEach {
+    dependsOn 'prepareSources'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = ocl.java
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('processResources') {
+    def props = [
+        version: project.version.toString(),
+        minecraft_dep: ocl.minecraft_dep, loader_dep: ocl.loader_dep, java_dep: ocl.java_dep,
+        mixin_compat: ocl.mixin_compat,
+    ]
+    inputs.properties(props)
+    filesMatching(['fabric.mod.json', '*.mixins.json']) { expand(props) }
+}
+
+// имя jar содержит версию игры: ocl-client-<версия>+mc1.21.11.jar
+afterEvaluate {
+    tasks.matching { it.name == 'jar' }.configureEach {
+        archiveClassifier.set("mc${mcVersion}")
+    }
+}
+logger.lifecycle("[OCL] Minecraft ${mcVersion} · семейство ${ocl.family} · Java ${ocl.java}")

@@ -1,0 +1,15 @@
+# файлы src/main/java, которые в 1.21.11 пока не собираются (ждут переноса на новое API)
+# слои рендера игрока (OrderedRenderCommandQueue)
+dev/ocl/client/cosmetics/BackToolsFeatureRenderer.java
+dev/ocl/client/cosmetics/BandanaFeatureRenderer.java
+# миксины на классы, которых больше нет: RenderPhase, SkinTextures, диспетчеры рендера
+dev/ocl/client/mixin/extra/GlintDrawMixin.java
+dev/ocl/client/mixin/extra/AbstractClientPlayerEntityMixin.java
+dev/ocl/client/mixin/extra/OptimizationBlockEntityMixin.java
+dev/ocl/client/mixin/extra/OptimizationEntityMixin.java
+# миксины, чьи сигнатуры завязаны на MultiBufferSource (в 26.3 его нет) — ждут переноса
+dev/ocl/client/mixin/extra/ArmorFeatureRendererMixin.java
+dev/ocl/client/mixin/extra/EquipmentRendererMixin.java
+dev/ocl/client/mixin/extra/HeldItemGlintMixin.java
+dev/ocl/client/mixin/extra/OptimizationSignTextMixin.java
+dev/ocl/client/mixin/extra/ShieldCosmeticMixin.java

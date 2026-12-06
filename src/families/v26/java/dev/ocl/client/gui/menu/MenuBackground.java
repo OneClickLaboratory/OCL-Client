@@ -1,0 +1,339 @@
+package dev.ocl.client.gui.menu;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.ocl.client.util.Compat;
+
+import dev.ocl.client.util.DataStore;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import org.w3c.dom.Node;
+
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.metadata.IIOMetadata;
+import javax.imageio.metadata.IIOMetadataNode;
+import javax.imageio.stream.ImageInputStream;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Фон главного меню: картинка (png/jpg/bmp) или GIF из папки config/oclclient/backgrounds.
+ * Кадры готовятся в фоновом потоке (обрезка под пропорции окна и уменьшение), текстура создаётся в потоке рендера.
+ */
+public final class MenuBackground {
+    private static final int ASPECT_W = 540, ASPECT_H = 316;
+    private static final int MAX_STATIC = 960, MAX_GIF = 480, MAX_FRAMES = 150;
+    private static final Identifier ID = Identifier.fromNamespaceAndPath("oclclient", "menu_background");
+    private static final String FILE = "menu_background.json";
+
+    private static final class State {
+        String file = "";
+        float dim = 0.45f;
+    }
+
+    private record Loaded(String file, int w, int h, int[][] frames, int[] delays) {}
+
+    private static State state;
+    private static DynamicTexture tex;
+    private static int[][] frames;
+    private static int[] delays;
+    private static int frame;
+    private static long frameStart;
+    private static String shownFile = "";
+    private static String requestedFile = null;
+    private static volatile Loaded pending;
+    private static volatile boolean loading;
+    private static volatile String error = "";
+
+    private MenuBackground() {}
+
+    private static State st() {
+        if (state == null) state = DataStore.load(FILE, State.class, new State());
+        return state;
+    }
+
+    private static void save() { DataStore.save(FILE, st()); }
+
+    public static Path dir() {
+        Path p = FabricLoader.getInstance().getConfigDir().resolve("oclclient").resolve("backgrounds");
+        try { Files.createDirectories(p); } catch (Exception ignored) {}
+        return p;
+    }
+
+    public static boolean isImage(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif") || n.endsWith(".bmp");
+    }
+
+    public static List<String> files() {
+        List<String> r = new ArrayList<>();
+        File[] list = dir().toFile().listFiles();
+        if (list != null) for (File f : list) if (f.isFile() && isImage(f.getName())) r.add(f.getName());
+        r.sort(String.CASE_INSENSITIVE_ORDER);
+        return r;
+    }
+
+    public static String selected() { return st().file; }
+    public static boolean isLoading() { return loading; }
+    public static String error() { return error; }
+    public static float dim() { return st().dim; }
+
+    public static void setDim(float v) {
+        st().dim = Math.max(0f, Math.min(0.9f, v));
+    }
+
+    public static void saveSettings() { save(); }
+
+    public static void select(String name) {
+        st().file = name == null ? "" : name;
+        save();
+        error = "";
+        if (st().file.isEmpty()) clear();
+        else start(st().file);
+    }
+
+    /** Есть ли готовый фон (панели делаются полупрозрачными). */
+    public static boolean active() { return tex != null && frames != null; }
+
+    /** Делает цвет полупрозрачным, если включён фон. */
+    public static int panel(int argb) {
+        if (!active()) return argb;
+        return (0xB8 << 24) | (argb & 0xFFFFFF);
+    }
+
+    private static void clear() {
+        pending = null;
+        requestedFile = "";
+        frames = null;
+        delays = null;
+        shownFile = "";
+        if (tex != null) {
+            try { Minecraft.getInstance().getTextureManager().release(ID); } catch (Throwable ignored) {}
+            tex = null;
+        }
+    }
+
+    private static void start(String name) {
+        requestedFile = name;
+        loading = true;
+        Path p = dir().resolve(name);
+        Thread t = new Thread(() -> {
+            try {
+                Loaded l = load(name, p.toFile());
+                if (name.equals(requestedFile)) pending = l;
+            } catch (Throwable e) {
+                error = "Не удалось загрузить: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            } finally {
+                loading = false;
+            }
+        }, "OCL-menu-bg");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    // ================================================================ загрузка
+
+    private static Loaded load(String name, File f) throws Exception {
+        boolean gif = name.toLowerCase(Locale.ROOT).endsWith(".gif");
+        if (!gif) {
+            BufferedImage img = ImageIO.read(f);
+            if (img == null) throw new IllegalStateException("неизвестный формат");
+            int w = img.getWidth(), h = img.getHeight();
+            int[] px = img.getRGB(0, 0, w, h, null, 0, w);
+            int[] fit = fit(w, h, MAX_STATIC);
+            return new Loaded(name, fit[0], fit[1], new int[][]{cover(px, w, h, fit[0], fit[1])}, new int[]{1000});
+        }
+        return loadGif(name, f);
+    }
+
+    private static int[] fit(int w, int h, int max) {
+        // размер результата в пропорциях окна, не больше исходной области обрезки
+        int cw = w, ch = h;
+        if (w * ASPECT_H > h * ASPECT_W) cw = h * ASPECT_W / ASPECT_H; else ch = w * ASPECT_H / ASPECT_W;
+        int ow = Math.max(16, Math.min(max, cw));
+        int oh = Math.max(9, ow * ASPECT_H / ASPECT_W);
+        return new int[]{ow, oh};
+    }
+
+    /** Обрезка по центру под пропорции окна и уменьшение усреднением. */
+    private static int[] cover(int[] src, int w, int h, int ow, int oh) {
+        int cw = w, ch = h;
+        if (w * ASPECT_H > h * ASPECT_W) cw = h * ASPECT_W / ASPECT_H; else ch = w * ASPECT_H / ASPECT_W;
+        int ox = (w - cw) / 2, oy = (h - ch) / 2;
+        int[] out = new int[ow * oh];
+        for (int y = 0; y < oh; y++) {
+            int sy0 = oy + y * ch / oh, sy1 = Math.max(sy0 + 1, oy + (y + 1) * ch / oh);
+            for (int x = 0; x < ow; x++) {
+                int sx0 = ox + x * cw / ow, sx1 = Math.max(sx0 + 1, ox + (x + 1) * cw / ow);
+                long r = 0, g = 0, b = 0;
+                int n = 0;
+                for (int yy = sy0; yy < sy1 && yy < h; yy++) {
+                    for (int xx = sx0; xx < sx1 && xx < w; xx++) {
+                        int p = src[yy * w + xx];
+                        int a = p >>> 24;
+                        r += ((p >> 16) & 255) * a / 255;
+                        g += ((p >> 8) & 255) * a / 255;
+                        b += (p & 255) * a / 255;
+                        n++;
+                    }
+                }
+                if (n == 0) n = 1;
+                out[y * ow + x] = 0xFF000000 | ((int) (r / n) << 16) | ((int) (g / n) << 8) | (int) (b / n);
+            }
+        }
+        return out;
+    }
+
+    private static Loaded loadGif(String name, File f) throws Exception {
+        ImageReader reader = ImageIO.getImageReadersByFormatName("gif").next();
+        try (ImageInputStream in = ImageIO.createImageInputStream(f)) {
+            reader.setInput(in, false);
+            int n = Math.min(reader.getNumImages(true), MAX_FRAMES);
+            int cw = 0, ch = 0;
+            try {
+                IIOMetadata sm = reader.getStreamMetadata();
+                IIOMetadataNode root = (IIOMetadataNode) sm.getAsTree("javax_imageio_gif_stream_1.0");
+                IIOMetadataNode lsd = child(root, "LogicalScreenDescriptor");
+                if (lsd != null) {
+                    cw = Integer.parseInt(lsd.getAttribute("logicalScreenWidth"));
+                    ch = Integer.parseInt(lsd.getAttribute("logicalScreenHeight"));
+                }
+            } catch (Throwable ignored) {}
+            if (cw <= 0 || ch <= 0) {
+                BufferedImage first = reader.read(0);
+                cw = first.getWidth();
+                ch = first.getHeight();
+            }
+            int[] canvas = new int[cw * ch];
+            int[] saved = null;
+            int[] fit = fit(cw, ch, MAX_GIF);
+            int[][] out = new int[n][];
+            int[] dl = new int[n];
+            int pl = 0, pt = 0, pw = 0, ph = 0;
+            String pDisp = "none";
+            for (int i = 0; i < n; i++) {
+                // действие предыдущего кадра
+                if (i > 0) {
+                    if ("restoreToBackgroundColor".equals(pDisp)) {
+                        for (int y = pt; y < Math.min(ch, pt + ph); y++)
+                            for (int x = pl; x < Math.min(cw, pl + pw); x++) canvas[y * cw + x] = 0;
+                    } else if ("restoreToPrevious".equals(pDisp) && saved != null) {
+                        canvas = saved.clone();
+                    }
+                }
+                int left = 0, top = 0, delay = 10;
+                String disp = "none";
+                try {
+                    IIOMetadataNode root = (IIOMetadataNode) reader.getImageMetadata(i).getAsTree("javax_imageio_gif_image_1.0");
+                    IIOMetadataNode d = child(root, "ImageDescriptor");
+                    if (d != null) {
+                        left = Integer.parseInt(d.getAttribute("imageLeftPosition"));
+                        top = Integer.parseInt(d.getAttribute("imageTopPosition"));
+                    }
+                    IIOMetadataNode g = child(root, "GraphicControlExtension");
+                    if (g != null) {
+                        delay = Integer.parseInt(g.getAttribute("delayTime"));
+                        disp = g.getAttribute("disposalMethod");
+                    }
+                } catch (Throwable ignored) {}
+                BufferedImage fr = reader.read(i);
+                int fw = fr.getWidth(), fh = fr.getHeight();
+                if ("restoreToPrevious".equals(disp)) saved = canvas.clone();
+                int[] px = fr.getRGB(0, 0, fw, fh, null, 0, fw);
+                for (int y = 0; y < fh; y++) {
+                    int cy = top + y;
+                    if (cy < 0 || cy >= ch) continue;
+                    for (int x = 0; x < fw; x++) {
+                        int cx = left + x;
+                        if (cx < 0 || cx >= cw) continue;
+                        int p = px[y * fw + x];
+                        if ((p >>> 24) >= 128) canvas[cy * cw + cx] = p | 0xFF000000;
+                    }
+                }
+                out[i] = cover(canvas, cw, ch, fit[0], fit[1]);
+                dl[i] = Math.max(2, delay) * 10;
+                pl = left; pt = top; pw = fw; ph = fh; pDisp = disp;
+            }
+            return new Loaded(name, fit[0], fit[1], out, dl);
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    private static IIOMetadataNode child(IIOMetadataNode root, String name) {
+        for (Node n = root.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (name.equals(n.getNodeName())) return (IIOMetadataNode) n;
+        }
+        return null;
+    }
+
+    // ================================================================ отрисовка
+
+    private static void consumePending() {
+        Loaded l = pending;
+        if (l == null) return;
+        pending = null;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (tex != null) mc.getTextureManager().release(ID);
+            NativeImage img = new NativeImage(NativeImage.Format.RGBA, l.w, l.h, false);
+            tex = Compat.nativeTex(img, true);
+            mc.getTextureManager().register(ID, tex);
+            frames = l.frames;
+            delays = l.delays;
+            frame = -1;
+            frameStart = System.currentTimeMillis();
+            shownFile = l.file;
+            upload(0);
+        } catch (Throwable e) {
+            error = "Ошибка текстуры: " + e.getClass().getSimpleName();
+            tex = null;
+            frames = null;
+        }
+    }
+
+    private static void upload(int idx) {
+        if (tex == null || frames == null || tex.getPixels() == null) return;
+        NativeImage img = tex.getPixels();
+        int[] px = frames[idx];
+        int w = img.getWidth(), h = img.getHeight();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int p = px[y * w + x];
+                int abgr = 0xFF000000 | ((p & 255) << 16) | (p & 0xFF00) | ((p >> 16) & 255);
+                img.setPixel(x, y, abgr);
+            }
+        }
+        tex.upload();
+        frame = idx;
+    }
+
+    /** Рисует фон в прямоугольник окна и затемняет его. false — фона нет. */
+    public static boolean draw(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {
+        String want = st().file;
+        if (!want.isEmpty() && !want.equals(shownFile) && !loading && !want.equals(requestedFile) && error.isEmpty()) start(want);
+        consumePending();
+        if (tex == null || frames == null) return false;
+        if (frames.length > 1) {
+            long now = System.currentTimeMillis();
+            int cur = Math.max(0, frame);
+            if (now - frameStart >= delays[cur]) {
+                frameStart = now;
+                cur = (cur + 1) % frames.length;
+            }
+            if (cur != frame) upload(cur);
+        }
+        Compat.tex(ctx, ID, x, y, 0f, 0f, w, h, w, h);
+        int a = Math.round(st().dim * 255f);
+        if (a > 0) ctx.fill(x, y, x + w, y + h, a << 24);
+        return true;
+    }
+}

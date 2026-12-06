@@ -1,0 +1,40 @@
+package dev.ocl.client.setting;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.util.Mth;
+
+/** Цвет RGB. В меню выбирается полосой оттенков (последние ~12% полосы — оттенки серого). */
+public class ColorSetting extends Setting {
+    /** Доля полосы, отведённая под серую шкалу (белый → чёрный). */
+    public static final float GRAY_PART = 0.12f;
+
+    private int rgb;
+
+    public ColorSetting(String name, int rgb) { super(name); this.rgb = rgb & 0xFFFFFF; }
+
+    public int get() { return rgb; }
+    public int argb(int alpha) { return (Math.max(0, Math.min(255, alpha)) << 24) | rgb; }
+    public void set(int rgb) { this.rgb = rgb & 0xFFFFFF; }
+
+    public float r() { return ((rgb >> 16) & 255) / 255f; }
+    public float g() { return ((rgb >> 8) & 255) / 255f; }
+    public float b() { return (rgb & 255) / 255f; }
+
+    /** Цвет полосы выбора в позиции t (0..1). */
+    public static int barColor(float t) {
+        t = Mth.clamp(t, 0f, 1f);
+        float hueEnd = 1f - GRAY_PART;
+        if (t >= hueEnd) {
+            float g = 1f - (t - hueEnd) / GRAY_PART;
+            int v = Math.round(g * 255);
+            return (v << 16) | (v << 8) | v;
+        }
+        return Mth.hsvToRgb(t / hueEnd, 1f, 1f) & 0xFFFFFF;
+    }
+
+    public void setFromBar(float t) { this.rgb = barColor(t); }
+
+    @Override public JsonElement save() { return new JsonPrimitive(rgb); }
+    @Override public void load(JsonElement e) { if (e != null && e.isJsonPrimitive()) rgb = e.getAsInt() & 0xFFFFFF; }
+}

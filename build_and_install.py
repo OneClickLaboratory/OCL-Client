@@ -9,12 +9,37 @@ import urllib.request
 import subprocess
 from pathlib import Path
 
-MC_VERSION = "1.21.11"
-GRADLE_VERSION = "9.2.1"
+# версия игры: python build_and_install.py 1.21.4   (по умолчанию 1.21.11)
+# режим миграции для 26.x:  python build_and_install.py migrate26
+ARG = sys.argv[1] if len(sys.argv) > 1 else "1.21.11"
+MIGRATE26 = ARG == "migrate26"
+FIX26 = ARG == "fix26"      # применить tools/fix_v26.py к src/families/v26 (без Gradle)
+DUMP26 = ARG == "dump26"    # выгрузить сигнатуры API Minecraft 26.3 в api-dump-26.3.txt
+MC_VERSION = "1.21.11" if MIGRATE26 else ("26.3" if (FIX26 or DUMP26) else ARG)
 
 ROOT = Path(__file__).resolve().parent
+
+
+def read_profile(mc):
+    profile = {}
+    path = ROOT / "versions" / f"{mc}.properties"
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                profile[k.strip()] = v.strip()
+    return profile
+
+
+PROFILE = read_profile(MC_VERSION)
+# JDK и Gradle берутся из профиля (26.x: JDK 25 и другой Gradle); для 1.21.x остаются 21 и 9.2.1
+JDK_MAJOR = int(PROFILE.get("jdk", "21"))
+GRADLE_VERSION = PROFILE.get("gradle_version", "9.2.1")
+# 26.x собирается отдельным проектом (другой плагин Loom), остальное — корнем репозитория
+PROJECT_DIR = ROOT / PROFILE["project_dir"] if "project_dir" in PROFILE else ROOT
 TOOLS = ROOT / ".tools"
-JDK_DIR = TOOLS / "jdk21"
+JDK_DIR = TOOLS / f"jdk{JDK_MAJOR}"
 GRADLE_DIR = TOOLS / f"gradle-{GRADLE_VERSION}"
 DIST_DIR = ROOT / "dist"
 
@@ -49,9 +74,9 @@ def install_jdk():
     if java_exe:
         return java_exe.parent.parent
 
-    log("Получение JDK 21...")
+    log(f"Получение JDK {JDK_MAJOR}...")
     api = (
-        "https://api.adoptium.net/v3/assets/latest/21/hotspot"
+        f"https://api.adoptium.net/v3/assets/latest/{JDK_MAJOR}/hotspot"
         "?architecture=x64&image_type=jdk&os=windows&vendor=eclipse"
     )
     request = urllib.request.Request(
@@ -61,10 +86,10 @@ def install_jdk():
         assets = json.loads(response.read().decode("utf-8"))
 
     if not assets:
-        raise RuntimeError("Не удалось найти JDK 21.")
+        raise RuntimeError(f"Не удалось найти JDK {JDK_MAJOR}.")
 
     url = assets[0]["binary"]["package"]["link"]
-    archive = TOOLS / "jdk21.zip"
+    archive = TOOLS / f"jdk{JDK_MAJOR}.zip"
     download(url, archive)
     extract_zip(archive, JDK_DIR)
     archive.unlink(missing_ok=True)
@@ -99,12 +124,12 @@ def install_gradle():
 
 
 def configure_java(java_home):
-    properties = ROOT / "gradle.properties"
+    properties = PROJECT_DIR / "gradle.properties"
     if not properties.exists():
         raise RuntimeError("Не найден gradle.properties.")
 
     # Переносим JDK в путь без кириллицы
-    safe_java = Path(r"C:\OCLTools\jdk21")
+    safe_java = Path(rf"C:\OCLTools\jdk{JDK_MAJOR}")
     safe_java.parent.mkdir(parents=True, exist_ok=True)
 
     if java_home.resolve() != safe_java.resolve():
@@ -121,7 +146,7 @@ def configure_java(java_home):
         shutil.copy2(properties, backup)
 
     # В пути нет кириллицы и экранирования двоеточия
-    line = "org.gradle.java.home=C:/OCLTools/jdk21"
+    line = f"org.gradle.java.home=C:/OCLTools/jdk{JDK_MAJOR}"
 
     if re.search(r"(?m)^\s*org\.gradle\.java\.home\s*=", text):
         text = re.sub(
@@ -191,12 +216,47 @@ def build(java_home, gradle_bat):
         "--no-daemon",
     ]
 
-    result = subprocess.run(command, cwd=ROOT, env=env)
+    if DUMP26:
+        command = [str(gradle_bat), "dumpApi26", f"-Pmc={MC_VERSION}", "--no-daemon"]
+
+    # вывод Gradle дублируется в build/last-build.log (его удобно присылать целиком)
+    (ROOT / "build").mkdir(exist_ok=True)
+    log_path = ROOT / "build" / "last-build.log"
+    with open(log_path, "w", encoding="utf-8") as logf:
+        proc = subprocess.Popen(command, cwd=PROJECT_DIR, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        for line in proc.stdout:
+            logf.write(line)
+            sys.stdout.write(line)
+        proc.wait()
+    print(f"\n[OCL] Полный лог: {log_path}")
+    result = proc
     if result.returncode != 0:
         raise RuntimeError(
             "Сборка завершилась с ошибкой. "
             "Подробности находятся выше в выводе Gradle."
         )
+
+
+def migrate26(java_home, gradle_bat):
+    """Yarn -> Mojang: прогон Loom migrateMappings по собранным исходникам 1.21.11, затем импорт в src/families/v26."""
+    log("Миграция исходников 1.21.11 на имена Mojang (Loom migrateMappings)...")
+    env = os.environ.copy()
+    env["JAVA_HOME"] = str(java_home)
+    env["PATH"] = str(java_home / "bin") + os.pathsep + env.get("PATH", "")
+    shutil.rmtree(ROOT / "build" / "v26-migrated", ignore_errors=True)
+    command = [
+        str(gradle_bat), "-Pmc=1.21.11", "prepareSources", "migrateMappings",
+        "--input", "build/1.21.11/gen/java",
+        "--output", "build/v26-migrated/java",
+        "--mappings", "net.minecraft:mappings:1.21.11",
+        "--no-daemon",
+    ]
+    if subprocess.run(command, cwd=ROOT, env=env).returncode != 0:
+        raise RuntimeError("migrateMappings завершился с ошибкой — пришли вывод Gradle.")
+    log("Импорт мигрированных файлов в src/families/v26...")
+    if subprocess.run([sys.executable, str(ROOT / "tools" / "port_v26.py")], cwd=ROOT).returncode != 0:
+        raise RuntimeError("tools/port_v26.py завершился с ошибкой.")
 
 
 def find_jar():
@@ -218,22 +278,36 @@ def find_jar():
 def main():
     if not (ROOT / "build.gradle").exists():
         raise RuntimeError("Скрипт должен лежать в корне OCL-Client.")
+    if not (PROJECT_DIR / "build.gradle").exists():
+        raise RuntimeError(f"Не найден {PROJECT_DIR / 'build.gradle'}.")
 
     if not (ROOT / f"versions/{MC_VERSION}.properties").exists():
         raise RuntimeError(f"Не найден профиль версии {MC_VERSION}.")
+
+    if FIX26:
+        sys.exit(subprocess.run([sys.executable, str(ROOT / "tools" / "fix_v26.py")], cwd=ROOT).returncode)
 
     TOOLS.mkdir(exist_ok=True)
 
     java_home = install_jdk()
     java_exe = java_home / "bin" / "java.exe"
 
-    log("Проверка Java 21...")
+    log(f"Проверка Java {JDK_MAJOR}...")
     subprocess.run([str(java_exe), "-version"], check=True)
 
     configure_java(java_home)
     gradle_bat = install_gradle()
 
+    if MIGRATE26:
+        migrate26(java_home, gradle_bat)
+        print("\nГотово. Теперь: python build_and_install.py 26.3")
+        return
+
     build(java_home, gradle_bat)
+
+    if DUMP26:
+        print("\nГотово: пришли файл api-dump-26.3.txt из корня проекта.")
+        return
 
     jar = find_jar()
     log(f"Готовый мод: {jar}")

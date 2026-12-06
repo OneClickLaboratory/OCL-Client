@@ -1,0 +1,21 @@
+# Замены ПОСЛЕ миграции Yarn->Mojang (применяет tools/port_v26.py к src/families/v26/java).
+# Только то, что подтверждено Fabric API 26.1 Porting Guide; остальное лови по ошибкам компиляции.
+
+# Fabric API 26.1: переименования, которые migrateMappings не делает
+net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper => net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+KeyBindingHelper => KeyMappingHelper
+registerKeyBinding => registerKeyMapping
+START_WORLD_TICK => START_LEVEL_TICK
+END_WORLD_TICK => END_LEVEL_TICK
+ClientTickEvents.StartWorldTick => ClientTickEvents.StartLevelTick
+ClientTickEvents.EndWorldTick => ClientTickEvents.EndLevelTick
+net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents => net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+WorldRenderEvents => LevelRenderEvents
+ClientCommandManager => ClientCommands
+
+# Minecraft 26.1: GuiGraphics -> GuiGraphicsExtractor (+ переименование методов; подтверждено двумя портами)
+GuiGraphics => GuiGraphicsExtractor
+.drawString( => .text(
+.drawCenteredString( => .centeredText(
+.renderFakeItem( => .fakeItem(
+.renderItemDecorations( => .itemDecorations(

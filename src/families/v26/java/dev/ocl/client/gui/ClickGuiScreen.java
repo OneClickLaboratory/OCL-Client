@@ -1,0 +1,593 @@
+package dev.ocl.client.gui;
+
+import dev.ocl.client.util.Mc26;
+
+import dev.ocl.client.config.ConfigManager;
+import dev.ocl.client.gui.menu.Icons;
+import dev.ocl.client.gui.menu.MenuBackground;
+import dev.ocl.client.gui.menu.MenuLayout;
+import dev.ocl.client.gui.menu.MenuModel;
+import dev.ocl.client.gui.menu.MenuOptions;
+import dev.ocl.client.gui.menu.MenuSounds;
+import dev.ocl.client.gui.menu.MenuVisibility;
+import dev.ocl.client.module.misc.MenuSoundsModule;
+import dev.ocl.client.gui.menu.MenuModel.Cat;
+import dev.ocl.client.gui.menu.MenuModel.Group;
+import dev.ocl.client.gui.menu.MenuModel.Kind;
+import dev.ocl.client.gui.menu.MenuModel.Menu;
+import dev.ocl.client.gui.menu.MenuModel.Tab;
+import dev.ocl.client.gui.menu.ModuleListView;
+import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.GLFW;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.IntConsumer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Главное меню OCL-Client. Движок: слева полоса иконок-категорий, затем колонка навигации
+ * (панель «Меню», группы со стрелкой, вкладки, подвкладки), справа функции или страница категории.
+ * Структура меню описана в {@link MenuLayout}.
+ */
+public class ClickGuiScreen extends OclScreen {
+    private static final int W = 540, H = 316, STRIP = 26, COL = 124;
+    private static final int GROUP_H = 18, TAB_H = 18, SUB_H = 16, ICON = 20, ICON_STEP = 24;
+    private static final int PAGE_BG = 0xFF0A0A0D;
+
+    private record NavHit(int x, int y, int w, int h, IntConsumer action) {
+        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
+    // выбор переживает закрытие меню
+    private static Menu lastMenu;
+    private static Cat lastCat;
+    private static final Map<Cat, Tab> LAST_TAB = new HashMap<>();
+    private static final Set<Object> OPEN = new HashSet<>();
+
+    private final ModuleListView view = new ModuleListView();
+    private final List<NavHit> navHits = new ArrayList<>();
+    private final List<NavHit> stripHits = new ArrayList<>();
+    private final List<NavHit> dropHits = new ArrayList<>();
+
+    private Menu menu;
+    private Cat cat;
+    private Tab tab;
+    private boolean dropdown;
+    private boolean classicMode = MenuOptions.classic();
+    private String search = "";
+    private boolean searching;
+    private double navScroll;
+    private double stripScroll;
+
+    private int x0, y0, cx, cy, cw, ch, navTop, navBottom;
+
+    public ClickGuiScreen() {
+        super(Component.literal("OCL-Client"));
+        List<Menu> menus = MenuLayout.available();
+        menu = lastMenu != null && menus.contains(lastMenu) ? lastMenu : menus.get(0);
+        cat = lastCat != null && menu.cats.contains(lastCat) && MenuVisibility.catVisible(lastCat) ? lastCat : firstSelectable(menu);
+        tab = cat == null ? null : tabFor(cat);
+        MenuSoundsModule.fire(MenuSounds.Action.OPEN);
+    }
+
+    @Override public boolean isPauseScreen() { return false; }
+
+    @Override
+    public void removed() {
+        ConfigManager.save();
+        MenuSoundsModule.fire(MenuSounds.Action.CLOSE);
+    }
+
+    // ================================================================ выбор
+
+    private static Cat firstSelectable(Menu m) {
+        for (Cat c : m.cats) if (c.kind != Kind.ACTION && MenuVisibility.catVisible(c)) return c;
+        return null;
+    }
+
+    private static Group groupOf(Cat c, Tab t) {
+        for (Group g : c.groups) {
+            for (Tab x : g.tabs) if (x == t || x.subs.contains(t)) return g;
+        }
+        return null;
+    }
+
+    /** Вкладка или подвкладка ещё показана в меню (не вырезана вместе с родителями). */
+    private static boolean tabOk(Cat c, Tab t) {
+        for (Group g : c.groups) {
+            if (!MenuVisibility.groupVisible(c, g)) continue;
+            for (Tab x : g.tabs) {
+                if (!MenuVisibility.tabVisible(c, g, x)) continue;
+                if (x == t) return true;
+                for (Tab sub : x.subs) if (sub == t && MenuVisibility.subVisible(c, g, x, sub)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Tab firstVisibleSub(Cat c, Tab t) {
+        Group g = groupOf(c, t);
+        if (g == null) return null;
+        for (Tab s : t.subs) if (MenuVisibility.subVisible(c, g, t, s)) return s;
+        return null;
+    }
+
+    /** Вкладка категории: запомненная или первая (раскрывает её группу). Вырезанные пункты пропускаются. */
+    private Tab tabFor(Cat c) {
+        if (c.kind != Kind.TREE) return null;
+        Tab t = LAST_TAB.get(c);
+        if (t != null && tabOk(c, t)) return t;
+        for (Group g : c.groups) {
+            if (!MenuVisibility.groupVisible(c, g)) continue;
+            for (Tab first : g.tabs) {
+                if (!MenuVisibility.tabVisible(c, g, first)) continue;
+                OPEN.add(g);
+                if (MenuVisibility.modules(first.modules).isEmpty() && !first.subs.isEmpty()) {
+                    Tab sub = firstVisibleSub(c, first);
+                    if (sub != null) {
+                        OPEN.add(first);
+                        return sub;
+                    }
+                }
+                return first;
+            }
+        }
+        return null;
+    }
+
+    /** Переключили «старое меню» в настройках: пересобрать меню, оставшись в той же категории. */
+    private void switchMode() {
+        classicMode = MenuOptions.classic();
+        dropdown = false;
+        Menu m = MenuLayout.available().get(0);
+        String id = cat == null ? "" : cat.id;
+        Cat next = null;
+        for (Cat c : m.cats) if (c.id.equals(id)) next = c;
+        menu = m;
+        lastMenu = m;
+        cat = next != null ? next : firstSelectable(m);
+        lastCat = cat;
+        tab = cat == null || cat.kind != Kind.TREE ? null : tabFor(cat);
+        navScroll = 0;
+        view.reset();
+    }
+
+    private void selectMenu(Menu m) {
+        if (m != menu) MenuSoundsModule.fire(MenuSounds.Action.SWITCH_MENU);
+        menu = m;
+        lastMenu = m;
+        cat = firstSelectable(m);
+        lastCat = cat;
+        tab = cat == null ? null : tabFor(cat);
+        search = "";
+        navScroll = 0;
+        view.reset();
+    }
+
+    private void selectCat(Cat c) {
+        if (c.kind == Kind.ACTION) {
+            if (minecraft != null) Mc26.setScreen(c.opener.apply(this));
+            return;
+        }
+        if (c != cat) MenuSoundsModule.fire(MenuSounds.Action.SELECT);
+        blurPage();
+        cat = c;
+        lastCat = c;
+        tab = tabFor(c);
+        search = "";
+        navScroll = 0;
+        view.reset();
+    }
+
+    /** Сворачивает раскрытые вкладки, кроме keep и его родителя. */
+    private void collapseOthers(Tab keep) {
+        if (cat == null) return;
+        for (Group g : cat.groups) {
+            for (Tab x : g.tabs) {
+                if (x != keep && !x.subs.contains(keep)) OPEN.remove(x);
+            }
+        }
+    }
+
+    private void selectTab(Tab t) {
+        if (t != tab) MenuSoundsModule.fire(MenuSounds.Action.SELECT);
+        collapseOthers(t);
+        tab = t;
+        if (cat != null) LAST_TAB.put(cat, t);
+        view.reset();
+    }
+
+    /** ЛКМ по вкладке выбирает её (раскрывая подвкладки), ПКМ раскрывает/закрывает подвкладки. */
+    private void tabClick(Tab t, int button) {
+        if (button == 1) {
+            if (!t.subs.isEmpty() && !OPEN.remove(t)) {
+                collapseOthers(t);
+                OPEN.add(t);
+            }
+            return;
+        }
+        if (!t.subs.isEmpty()) {
+            collapseOthers(t);
+            OPEN.add(t);
+            if (MenuVisibility.modules(t.modules).isEmpty()) {
+                Tab fs = cat == null ? null : firstVisibleSub(cat, t);
+                if (fs != null && !t.subs.contains(tab)) selectTab(fs);
+                return;
+            }
+        }
+        selectTab(t);
+    }
+
+    /** ПКМ по группе раскрывает/закрывает её, ЛКМ только раскрывает. */
+    private void groupClick(Group g, int button) {
+        if (button == 1) {
+            if (!OPEN.remove(g)) OPEN.add(g);
+        } else {
+            OPEN.add(g);
+        }
+    }
+
+    private void blurPage() {
+        if (cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) cat.pageInstance().blur();
+    }
+
+    // ================================================================ содержимое
+
+    private List<Module> contentModules() {
+        if (!search.isEmpty()) {
+            String q = search.toLowerCase(Locale.ROOT);
+            List<Module> r = new ArrayList<>();
+            for (Module m : MenuVisibility.modules(ModuleManager.all())) if (m != dev.ocl.client.script.SandboxModule.INSTANCE && m.name.toLowerCase(Locale.ROOT).contains(q)) r.add(m);
+            return r;
+        }
+        if (cat == null) return MenuVisibility.modules(menu.direct);
+        if (cat.kind != Kind.TREE) return List.of();
+        if (tab != null) return MenuVisibility.modules(tab.modules);
+        return MenuVisibility.modules(cat.direct);
+    }
+
+    private String title() {
+        if (!search.isEmpty()) return "Поиск: " + search;
+        if (cat == null) return menu.title;
+        if (cat.kind != Kind.TREE) return cat.title;
+        if (tab == null) return cat.title;
+        for (Group g : cat.groups) {
+            for (Tab t : g.tabs) if (t.subs.contains(tab)) return t.title + " › " + tab.title;
+        }
+        return tab.title;
+    }
+
+    // ================================================================ отрисовка
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        if (classicMode != MenuOptions.classic()) switchMode();
+        x0 = (width - W) / 2;
+        y0 = Math.max(34, (height - H) / 2);
+        cx = x0 + STRIP + COL + 10;
+        cy = y0 + 30;
+        cw = W - STRIP - COL - 20;
+        ch = H - 40;
+        navTop = y0 + 30;
+        navBottom = y0 + H - 56;
+        navHits.clear();
+        stripHits.clear();
+        dropHits.clear();
+
+        boolean overDrop = dropdown;
+        int mx = overDrop ? -9999 : mouseX, my = overDrop ? -9999 : mouseY;
+
+        ctx.fill(0, 0, width, height, 0x80000000);
+        Render2D.round(ctx, x0, y0, W, H, Theme.bg());
+        boolean bg = MenuBackground.draw(ctx, x0, y0, W, H);
+        ctx.fill(x0 + 1, y0 + 1, x0 + STRIP, y0 + H - 1, bg ? 0xB00A0A0D : PAGE_BG);
+        ctx.fill(x0 + STRIP, y0 + 1, x0 + STRIP + COL, y0 + H - 1, bg ? 0x990E0E11 : Theme.sidebar());
+
+        if (!classicMode) drawTopBar(ctx, mx, my);
+        drawStrip(ctx, mx, my);
+        drawNav(ctx, mx, my);
+        drawBottomLeft(ctx, mx, my);
+
+        // заголовок и содержимое
+        ctx.text(font, Component.literal(title()).withStyle(ChatFormatting.BOLD), cx, y0 + 12, Theme.TEXT, false);
+        if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
+            cat.pageInstance().render(new PageContext(ctx, font, cx, cy, cw, ch), mx, my);
+        } else {
+            String empty = cat != null && cat.kind == Kind.TREE && tab == null && cat.direct.isEmpty()
+                    ? ("scripts".equals(cat.id) ? "Модулей пока нет: создай первый в категории «Создание модулей»" : "Выбери вкладку слева")
+                    : "Здесь пока нет функций";
+            view.render(ctx, font, contentModules(), cx, cy, cw, ch, mx, my, empty);
+        }
+
+        if (dropdown) drawDropdown(ctx, mouseX, mouseY);
+    }
+
+    /** Панель выбора меню в самом верху экрана. */
+    private void drawTopBar(GuiGraphicsExtractor ctx, int mx, int my) {
+        int pw = 190, ph = 20, px = (width - pw) / 2, py = 6;
+        boolean hov = mx >= px && mx < px + pw && my >= py && my < py + ph;
+        Render2D.round(ctx, px, py, pw, ph, hov || dropdown ? 0xF0262630 : 0xF0141418);
+        ctx.fill(px + 2, py + ph - 1, px + pw - 2, py + ph, 0x40FFFFFF);
+        ctx.text(font, "Меню", px + 8, py + 6, Theme.TEXT_DIM, false);
+        String cur = menu.title;
+        ctx.text(font, cur, px + pw - 18 - font.width(cur), py + 6, Theme.TEXT, false);
+        ctx.text(font, dropdown ? "▴" : "▾", px + pw - 12, py + 6, Theme.TEXT_DIM, false);
+        navHits.add(new NavHit(px, py, pw, ph, b -> { if (b == 0) dropdown = !dropdown; }));
+    }
+
+    private void drawStrip(GuiGraphicsExtractor ctx, int mx, int my) {
+        int count = 0;
+        for (Cat c : menu.cats) if (MenuVisibility.catVisible(c)) count++;
+        int top = y0 + 1, bottom = y0 + H - 1;
+        // иконок может быть больше, чем помещается по высоте (старое меню собирает категории всех меню) — полоса скроллится
+        double max = Math.max(0, 6 + count * ICON_STEP + 4 - (bottom - top));
+        stripScroll = Math.max(0, Math.min(max, stripScroll));
+        ctx.enableScissor(x0 + 1, top, x0 + STRIP, bottom);
+        int n = 0;
+        for (Cat c : menu.cats) {
+            if (!MenuVisibility.catVisible(c)) continue;
+            int i = n++;
+            int x = x0 + 3, y = y0 + 6 + i * ICON_STEP - (int) stripScroll;
+            if (y + ICON < top || y > bottom) continue;
+            boolean sel = c == cat && search.isEmpty();
+            boolean hov = mx >= x && mx < x + ICON && my >= Math.max(y, top) && my < Math.min(y + ICON, bottom);
+            Icons.draw(ctx, c.icon, x, y, ICON, sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
+            if (sel) ctx.fill(x0 + 1, y + 2, x0 + 3, y + ICON - 2, Theme.ACCENT);
+            int hy = Math.max(y, top), hh = Math.min(y + ICON, bottom) - hy;
+            stripHits.add(new NavHit(x, hy, ICON, hh, b -> { if (b == 0) selectCat(c); }));
+        }
+        ctx.disableScissor();
+        if (max > 0) {
+            int trackH = bottom - top - 4;
+            int thumbH = Math.max(12, (int) (trackH * (bottom - top) / (double) (bottom - top + max)));
+            int thumbY = top + 2 + (int) ((trackH - thumbH) * (stripScroll / max));
+            ctx.fill(x0 + STRIP - 3, thumbY, x0 + STRIP - 1, thumbY + thumbH, 0x66FFFFFF);
+        }
+    }
+
+    private void drawNav(GuiGraphicsExtractor ctx, int mx, int my) {
+        int x = x0 + STRIP;
+        ctx.text(font, Component.literal("OCL-CLIENT").withStyle(ChatFormatting.BOLD), x + 10, y0 + 7, Theme.TEXT, false);
+
+        if (cat == null || cat.kind != Kind.TREE || !search.isEmpty()) return;
+
+        // группы / вкладки / подвкладки
+        int total = 0;
+        for (Group g : cat.groups) {
+            if (!MenuVisibility.groupVisible(cat, g)) continue;
+            boolean flat = g.title.isEmpty();
+            if (!flat) total += GROUP_H + 2;
+            if (!flat && !OPEN.contains(g)) continue;
+            for (Tab t : g.tabs) {
+                if (!MenuVisibility.tabVisible(cat, g, t)) continue;
+                total += TAB_H + 1;
+                if (t.subs.isEmpty() || !OPEN.contains(t)) continue;
+                for (Tab s : t.subs) if (MenuVisibility.subVisible(cat, g, t, s)) total += SUB_H + 1;
+            }
+        }
+        double max = Math.max(0, total - (navBottom - navTop));
+        navScroll = Math.max(0, Math.min(max, navScroll));
+
+        ctx.enableScissor(x0 + STRIP, navTop, x0 + STRIP + COL, navBottom);
+        int y = navTop - (int) navScroll;
+        for (Group g : cat.groups) {
+            if (!MenuVisibility.groupVisible(cat, g)) continue;
+            boolean flat = g.title.isEmpty();
+            boolean open = flat || OPEN.contains(g);
+            if (!flat) drawRow(ctx, x + 6, y, COL - 12, GROUP_H, g.title, open ? "▴" : "▾", MenuBackground.panel(Theme.CARD), Theme.TEXT, false, mx, my,
+                    b -> groupClick(g, b));
+            if (!flat) y += GROUP_H + 2;
+            if (!open) continue;
+            for (Tab t : g.tabs) {
+                if (!MenuVisibility.tabVisible(cat, g, t)) continue;
+                boolean tOpen = !t.subs.isEmpty() && OPEN.contains(t);
+                boolean sel = tab == t;
+                drawRow(ctx, x + (flat ? 6 : 12), y, COL - (flat ? 12 : 18), TAB_H, t.title, t.subs.isEmpty() ? null : (tOpen ? "▴" : "▾"),
+                        sel ? Theme.CARD_HI : 0x00000000, sel ? Theme.TEXT : 0xFFB4B4BE, sel, mx, my, b -> tabClick(t, b));
+                y += TAB_H + 1;
+                if (!tOpen) continue;
+                for (Tab s : t.subs) {
+                    if (!MenuVisibility.subVisible(cat, g, t, s)) continue;
+                    boolean ss = tab == s;
+                    drawRow(ctx, x + 20, y, COL - 26, SUB_H, s.title, null,
+                            ss ? 0x40FFFFFF : 0x1CFFFFFF, ss ? Theme.TEXT : Theme.TEXT_DIM, ss, mx, my, b -> { if (b == 0) selectTab(s); });
+                    y += SUB_H + 1;
+                }
+            }
+        }
+        ctx.disableScissor();
+    }
+
+    private void drawRow(GuiGraphicsExtractor ctx, int x, int y, int w, int h, String label, String arrow, int bg, int fg,
+                         boolean selected, int mx, int my, IntConsumer action) {
+        boolean visible = y + h > navTop && y < navBottom;
+        if (!visible) return;
+        boolean hov = mx >= x && mx < x + w && my >= Math.max(y, navTop) && my < Math.min(y + h, navBottom);
+        int fill = bg;
+        if (hov && (bg >>> 24) == 0) fill = 0x14FFFFFF;
+        else if (hov) fill = brighten(bg);
+        if ((fill >>> 24) != 0) Render2D.round(ctx, x, y, w, h, fill);
+        if (selected) ctx.fill(x, y + 3, x + 2, y + h - 3, Theme.ACCENT);
+        ctx.text(font, label, x + 8, y + (h - 8) / 2 + 1, fg, false);
+        if (arrow != null) ctx.text(font, arrow, x + w - 12, y + (h - 8) / 2 + 1, Theme.TEXT_DIM, false);
+        int top = Math.max(y, navTop), bot = Math.min(y + h, navBottom);
+        navHits.add(new NavHit(x, top, w, bot - top, action));
+    }
+
+    private static int brighten(int argb) {
+        int a = argb >>> 24, r = (argb >> 16) & 255, g = (argb >> 8) & 255, b = argb & 255;
+        return (Math.min(255, a + 0x18) << 24) | (Math.min(255, r + 10) << 16) | (Math.min(255, g + 10) << 8) | Math.min(255, b + 10);
+    }
+
+    private void drawBottomLeft(GuiGraphicsExtractor ctx, int mx, int my) {
+        int x = x0 + STRIP;
+        // редактор HUD
+        int hy = y0 + H - 50, hx = x + 8, hw = COL - 16;
+        boolean hov = mx >= hx && mx < hx + hw && my >= hy && my < hy + 16;
+        Render2D.round(ctx, hx, hy, hw, 16, hov ? Theme.ACCENT : Theme.CARD_HI);
+        String hl = "Редактор HUD";
+        ctx.text(font, hl, hx + (hw - font.width(hl)) / 2, hy + 4, Theme.TEXT, false);
+        navHits.add(new NavHit(hx, hy, hw, 16, b -> { if (b == 0 && minecraft != null) Mc26.setScreen(new HudEditorScreen()); }));
+
+        // поиск
+        int sy = y0 + H - 28;
+        Render2D.round(ctx, hx, sy, hw, 16, searching ? Theme.CARD_HI : Theme.CARD);
+        String st = search.isEmpty() && !searching ? "Поиск"
+                : search + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+        ctx.text(font, st, hx + 6, sy + 4, search.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT, false);
+        navHits.add(new NavHit(hx, sy, hw, 16, b -> searching = true));
+    }
+
+    private void drawDropdown(GuiGraphicsExtractor ctx, int mx, int my) {
+        int pw = 190, px = (width - pw) / 2, py = 28;
+        List<Menu> menus = MenuLayout.available();
+        int h = menus.size() * 18 + 4;
+        Render2D.round(ctx, px, py, pw, h, 0xFF1A1A20);
+        for (int i = 0; i < menus.size(); i++) {
+            Menu m = menus.get(i);
+            int ry = py + 2 + i * 18;
+            boolean hov = mx >= px && mx < px + pw && my >= ry && my < ry + 18;
+            if (hov) Render2D.round(ctx, px + 2, ry, pw - 4, 18, Theme.CARD_HI);
+            if (m == menu) ctx.fill(px + 2, ry + 3, px + 4, ry + 15, Theme.ACCENT);
+            ctx.text(font, m.title, px + 10, ry + 5, m == menu ? Theme.TEXT : 0xFFB4B4BE, false);
+            dropHits.add(new NavHit(px, ry, pw, 18, b -> selectMenu(m)));
+        }
+    }
+
+    // ================================================================ ввод
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent oclClick, boolean oclDbl) { double mx = oclClick.x(); double my = oclClick.y(); int button = oclClick.button();
+        searching = false;
+
+        if (dropdown) {
+            dropdown = false;
+            for (NavHit h : dropHits) if (h.in(mx, my)) { h.action().accept(button); break; }
+            return true;
+        }
+
+        boolean inContent = mx >= cx && mx < cx + cw && my >= cy && my < cy + ch;
+        if (!inContent) blurPage();
+
+        if (button == 0) for (NavHit h : stripHits) if (h.in(mx, my)) { h.action().accept(button); return true; }
+        if (button <= 1) {
+            for (NavHit h : navHits) {
+                if (!h.in(mx, my)) continue;
+                h.action().accept(button);
+                return true;
+            }
+        }
+
+        if (inContent) {
+            if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
+                if (cat.pageInstance().mouseClicked(new PageContext(null, font, cx, cy, cw, ch), mx, my, button)) return true;
+            } else if (view.mouseClicked(mx, my, button)) {
+                return true;
+            }
+        }
+        return super.mouseClicked(oclClick, oclDbl);
+    }
+
+    @Override
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent oclClick, double oclDx, double oclDy) { double mx = oclClick.x(); double my = oclClick.y(); int button = oclClick.button(); double dx = oclDx; double dy = oclDy;
+        if (view.mouseDragged(mx, my)) return true;
+        if (pageActive() && cat.pageInstance().mouseDragged(mx)) return true;
+        return super.mouseDragged(oclClick, oclDx, oclDy);
+    }
+
+    @Override
+    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent oclClick) { double mx = oclClick.x(); double my = oclClick.y(); int button = oclClick.button();
+        view.mouseReleased();
+        if (pageActive()) cat.pageInstance().mouseReleased();
+        return super.mouseReleased(oclClick);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (mx >= x0 && mx < x0 + STRIP) {
+            stripScroll -= vertical * 24;
+            return true;
+        }
+        if (mx >= x0 + STRIP && mx < x0 + STRIP + COL) {
+            navScroll -= vertical * 20;
+            return true;
+        }
+        if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
+            return cat.pageInstance().scrolled(vertical);
+        }
+        view.scroll(vertical);
+        return true;
+    }
+
+    private boolean pageActive() {
+        return search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null;
+    }
+
+    @Override
+    public void onFilesDrop(List<Path> paths) {
+        if (pageActive()) cat.pageInstance().filesDropped(paths);
+        // .wav, брошенный на меню, попадает в папку звуков
+        boolean added = false;
+        for (Path p : paths) {
+            String name = p.getFileName().toString();
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".wav") || !Files.isRegularFile(p)) continue;
+            try {
+                Files.copy(p, MenuSounds.dir().toPath().resolve(name), StandardCopyOption.REPLACE_EXISTING);
+                added = true;
+            } catch (Exception ignored) {}
+        }
+        if (added) {
+            MenuSoundsModule.refreshIfOpened();
+            dev.ocl.client.util.Toasts.push("Звук добавлен — выбери его в «Звуки меню»");
+        }
+    }
+
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent oclKey) { int keyCode = oclKey.key(); int scanCode = 0; int modifiers = oclKey.modifiers();
+        if (dropdown && keyCode == GLFW.GLFW_KEY_ESCAPE) { dropdown = false; return true; }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !searching && view.inDetail() && !view.isEditing()) { view.closeDetail(); return true; }
+        if (view.keyPressed(keyCode)) return true;
+        if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
+                && cat.pageInstance().keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (searching) {
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
+                search = search.substring(0, search.length() - 1);
+                view.reset();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
+                searching = false;
+                return true;
+            }
+            return true;
+        }
+        return super.keyPressed(oclKey);
+    }
+
+    @Override
+    public boolean charTyped(net.minecraft.client.input.CharacterEvent oclChar) { char chr = (char) oclChar.codepoint(); int modifiers = 0;
+        if (view.charTyped(chr)) return true;
+        if (search.isEmpty() && !searching && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
+                && cat.pageInstance().charTyped(chr, modifiers)) return true;
+        if (searching && chr >= 32 && search.length() < 20) {
+            search += chr;
+            view.reset();
+            return true;
+        }
+        return super.charTyped(oclChar);
+    }
+}

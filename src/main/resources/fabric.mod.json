@@ -11,9 +11,9 @@
     "client": ["dev.ocl.client.OCLClient"]
   },
   "depends": {
-    "fabricloader": ">=0.16.10",
+    "fabricloader": "${loader_dep}",
     "minecraft": "${minecraft_dep}",
-    "java": ">=21",
+    "java": "${java_dep}",
     "fabric-api": "*"
   }
 }

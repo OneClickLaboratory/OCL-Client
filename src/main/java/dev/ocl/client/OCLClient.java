@@ -50,6 +50,7 @@ public class OCLClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        dev.ocl.universal.api.FeatureRegistry.logSummary();
         CombatTracker.init();
         PackFolderHook.init();
         ModuleManager.init();

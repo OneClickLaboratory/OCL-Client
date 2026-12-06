@@ -1,0 +1,210 @@
+// Сборка ветки 26.x: без обфускации, без Yarn, плагин net.fabricmc.fabric-loom (без remap), Java 25.
+// Исходники те же, что у остальных версий: общий код src/main + мигрированные на имена Mojang файлы
+// src/families/v26 (+ src/overlay/<mc>). Подробности: ../MULTIVERSION.md
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+def repoRoot = rootDir.parentFile
+def mc = project.property('mc').toString()
+def profileFile = new File(repoRoot, "versions/${mc}.properties")
+if (!profileFile.exists()) throw new GradleException("Нет файла versions/${mc}.properties")
+def profile = new Properties()
+profileFile.withInputStream { profile.load(it) }
+if (profile.getProperty('family') != 'v26') throw new GradleException("build26 собирает только семейство v26, а ${mc} — ${profile.getProperty('family')}")
+if (profile.getProperty('loom_version') != project.loom_version) {
+    throw new GradleException("loom_version в build26/gradle.properties (${project.loom_version}) не совпадает с профилем (${profile.getProperty('loom_version')})")
+}
+
+def rootProps = new Properties()
+new File(repoRoot, 'gradle.properties').withInputStream { rootProps.load(it) }
+version = "${rootProps.getProperty('mod_version')}+${mc}"
+group = rootProps.getProperty('maven_group')
+base { archivesName = rootProps.getProperty('archives_base_name') }
+def javaRelease = profile.getProperty('java_release', '25') as int
+
+layout.buildDirectory = new File(repoRoot, "build/v26-${mc}")
+
+def mainJava = new File(repoRoot, 'src/main/java')
+def mainRes = new File(repoRoot, 'src/main/resources')
+def layersJava = [new File(repoRoot, 'src/families/v26/java'), new File(repoRoot, "src/overlay/${mc}/java")].findAll { it.exists() }
+def layersRes = [new File(repoRoot, 'src/families/v26/resources'), new File(repoRoot, "src/overlay/${mc}/resources")].findAll { it.exists() }
+def genJava = new File(repoRoot, "build/v26-${mc}/gen/java")
+def genRes = new File(repoRoot, "build/v26-${mc}/gen/resources")
+
+def readList = { File f ->
+    f.exists() ? f.readLines('UTF-8').collect { it.trim() }.findAll { it && !it.startsWith('#') } : []
+}
+def excludedPaths = readList(new File(repoRoot, "versions/${mc}.exclude"))
+def excludedNames = excludedPaths.collect { it.tokenize('/').last().replace('.java', '') }
+def relPath = { File root, File f -> root.toPath().relativize(f.toPath()).toString().replace('\\', '/') }
+// файл трогает Minecraft/Fabric API напрямую => в 26.x его можно брать только из мигрированного слоя
+def touchesMc = { String text -> text =~ /\bnet\.(minecraft|fabricmc)\.|\bcom\.mojang\./ }
+
+tasks.register('prepareSources26') {
+    group = 'ocl'
+    description = "Собирает исходники ${mc}: общий код + слой v26"
+    inputs.dir(mainJava)
+    layersJava.each { inputs.dir(it) }
+    layersRes.each { inputs.dir(it) }
+    inputs.dir(mainRes)
+    inputs.files(fileTree(new File(repoRoot, 'versions')) { include "${mc}.*" })
+    outputs.dir(new File(repoRoot, "build/v26-${mc}/gen"))
+    doLast {
+        delete genJava, genRes
+        genJava.mkdirs(); genRes.mkdirs()
+        def missing = []
+        mainJava.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            if (!f.name.endsWith('.java')) return
+            def rel = relPath(mainJava, f)
+            if (excludedPaths.contains(rel)) return
+            if (layersJava.any { new File(it, rel).exists() }) return   // подменён слоем v26
+            def text = f.getText('UTF-8')
+            if (touchesMc(text)) { missing << rel; return }
+            def out = new File(genJava, rel); out.parentFile.mkdirs(); out.setText(text, 'UTF-8')
+        }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Не перенесены на Mojang-имена (${missing.size()} файлов), например:\n  " +
+                missing.take(25).join('\n  ') + "\nЗапусти: python build_and_install.py migrate26")
+        }
+        layersJava.each { layer ->
+            layer.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                if (!f.name.endsWith('.java')) return
+                def rel = relPath(layer, f)
+                if (excludedPaths.contains(rel)) return
+                def out = new File(genJava, rel); out.parentFile.mkdirs(); out.setText(f.getText('UTF-8'), 'UTF-8')
+            }
+        }
+        // ресурсы: общие -> слои (файл с тем же путём перекрывается)
+        copy { from mainRes; into genRes }
+        layersRes.each { layer -> copy { from layer; into genRes; exclude '.gitkeep' } }
+    }
+}
+sourceSets.main.java.setSrcDirs([genJava])
+sourceSets.main.resources.setSrcDirs([genRes])
+tasks.named('compileJava') { dependsOn 'prepareSources26' }
+tasks.named('processResources') { dependsOn 'prepareSources26' }
+tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'prepareSources26' }
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${profile.getProperty('minecraft_version')}"
+    // 26.x: без mappings и без mod*-конфигураций
+    implementation "net.fabricmc:fabric-loader:${profile.getProperty('loader_version')}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${profile.getProperty('fabric_version')}"
+
+    implementation "com.googlecode.soundlibs:jlayer:1.0.1.4"
+    include "com.googlecode.soundlibs:jlayer:1.0.1.4"
+}
+
+processResources {
+    def mixinCompat = profile.getProperty('mixin_compat', 'JAVA_21')
+    inputs.property "excluded", excludedNames.join(',')
+    inputs.property "mixin_compat", mixinCompat
+    inputs.property "version", project.version
+    filesMatching("oclclient*.mixins.json") {
+        filter { line -> excludedNames.any { n -> line.contains('"' + n + '"') } ? null : line }
+        filter { line -> line.replace('${mixin_compat}', mixinCompat) }
+    }
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version,
+               "minecraft_dep": profile.getProperty('minecraft_dep'),
+               "loader_dep": profile.getProperty('loader_dep'),
+               "java_dep": profile.getProperty('java_dep')
+    }
+    def unsupported = new File(repoRoot, "versions/${mc}.unsupported")
+    inputs.files(unsupported.exists() ? [unsupported] : [])
+    doLast {
+        new File(destinationDir, 'ocl-unsupported.txt').setText(unsupported.exists() ? unsupported.getText('UTF-8') : '', 'UTF-8')
+        new File(destinationDir, 'ocl-version.properties').setText("mc=${mc}\nfamily=v26\n", 'UTF-8')
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.compilerArgs.addAll(['-Xmaxerrs', '5000'])
+    it.options.release = javaRelease
+}
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.toVersion(javaRelease)
+    targetCompatibility = JavaVersion.toVersion(javaRelease)
+}
+
+// в no-remap Loom готовый мод — обычный jar
+tasks.register('dist', Copy) {
+    from(tasks.named('jar'))
+    into(new File(repoRoot, 'dist'))
+}
+tasks.named('build') { finalizedBy 'dist' }
+
+// ---------------------------------------------------------------------------------------------
+// python build_and_install.py dump26  ->  api-dump-26.3.txt в корне проекта.
+// Печатает публичные сигнатуры нужных классов Minecraft/Fabric API 26.x и ищет переименованные классы,
+// чтобы чинить v26-код по фактам, а не по догадкам. Компилировать проект для этого не нужно.
+// ---------------------------------------------------------------------------------------------
+tasks.register('dumpApi26') {
+    group = 'ocl'
+    description = 'Выгрузка API Minecraft/Fabric API для порта 26.x'
+    doLast {
+        def jars = sourceSets.main.compileClasspath.files.findAll { it.isFile() && it.name.endsWith('.jar') }
+        def cp = jars.collect { it.absolutePath }.join(File.pathSeparator)
+        // простое имя -> список полных имён
+        def byName = [:].withDefault { [] }
+        def hasGlfw = false
+        jars.each { jar ->
+            def zf = new java.util.zip.ZipFile(jar)
+            try {
+                zf.entries().each { e ->
+                    def n = e.name
+                    if (n == 'org/lwjgl/glfw/GLFW.class') hasGlfw = true
+                    if (!n.endsWith('.class')) return
+                    if (!(n.startsWith('net/minecraft/') || n.startsWith('com/mojang/blaze3d/') || n.startsWith('net/fabricmc/fabric/api/client/'))) return
+                    def fq = n.substring(0, n.length() - 6).replace('/', '.')
+                    def simple = fq.substring(fq.lastIndexOf('.') + 1)
+                    byName[simple] << fq
+                }
+            } finally { zf.close() }
+        }
+        def full = ['KeyEvent','CharacterEvent','MouseButtonEvent','InputConstants','InputConstants$Type','Window','KeyMapping',
+                    'Screens','ScreenEvents','ScreenKeyboardEvents','ScreenMouseEvents','HudElementRegistry','HudElement',
+                    'Screenshot','Util$OS','I18n','Language','SwingAnimation','ItemStackTemplate','ItemContainerContents',
+                    'MobEffect','ClientLevelData','MouseHandler','KeyboardHandler','ClickType','ContainerInput',
+                    'GuiMessage','GuiMessageTag','ChatComponent','ItemInHandRenderer','RenderType','MultiBufferSource',
+                    'Identifier','LevelRenderEvents','ItemRenderer','SubmitNodeCollector'] as Set
+        def filtered = ['Minecraft','Gui','Screen','GuiGraphicsExtractor','EditBox','AbstractWidget','Camera','GameRenderer',
+                        'LivingEntity','LocalPlayer','Player','Level','ClientLevel','Item','ItemStack','Options','PoseStack',
+                        'VertexConsumer','BlockRenderDispatcher','AbstractContainerScreen','InventoryScreen','EntityType',
+                        'Entity','Component','LightningBolt','Pack','PackResources','RepositorySource'] as Set
+        def keywords = ~/(?i)screen|chat|overlay|swing|rendertarget|camera|hidegui|time|getname|tags|instan|open|exists|blockrenderer|click|keydown|mouse|handle|center|message|resource|pack|input|item\(|text|fill|blit|sprite|tooltip|pose|scissor|guiwidth|guiheight|texture|renderstate|extract|lightning|bolt|template|stack|hide|options|gui\b|clock|day/
+        def fuzzy = ~/(?i)redstone|lightning|clicktype|containerinput|iteminhand|bufferSource|submitnode|guimessage|chatline|swing|template|renderstate|hudelement|levelrender|keyevent|glfw|sdl/
+        def out = new File(repoRoot, "api-dump-${mc}.txt")
+        def sb = new StringBuilder()
+        sb << "# Minecraft ${mc} API dump\n# org.lwjgl.glfw.GLFW в classpath: ${hasGlfw}\n# jars: ${jars.size()}\n\n"
+        sb << "## Классы с «подозрительными» именами (поиск переименований)\n"
+        byName.keySet().findAll { fuzzy.matcher(it).find() }.sort().each { s -> sb << "${s}: ${byName[s].join(', ')}\n" }
+        sb << "\n"
+        def javap = new File(System.getProperty('java.home'), 'bin/javap' + (System.getProperty('os.name').toLowerCase().contains('win') ? '.exe' : ''))
+        def wanted = (full + filtered).sort()
+        wanted.each { name ->
+            def simple = name.contains('$') ? name : name
+            def candidates = []
+            if (name.contains('$')) {
+                def outer = name.substring(0, name.indexOf('$'))
+                byName[outer].each { candidates << (it + name.substring(name.indexOf('$'))) }
+            } else candidates.addAll(byName[name])
+            if (candidates.isEmpty()) { sb << "## ${name}: КЛАСС НЕ НАЙДЕН\n\n"; return }
+            candidates.each { fq ->
+                def pb = new ProcessBuilder(javap.absolutePath, '-public', '-cp', cp, fq).redirectErrorStream(true)
+                def proc = pb.start()
+                def txt = proc.inputStream.getText('UTF-8'); proc.waitFor()
+                def lines = txt.readLines()
+                if (!(name in full)) lines = lines.findAll { it.startsWith('Compiled') || it.contains(' class ') || it.contains(' interface ') || keywords.matcher(it).find() }
+                sb << "## ${fq}\n" << lines.join('\n') << '\n\n'
+            }
+        }
+        out.setText(sb.toString(), 'UTF-8')
+        println "[OCL] Записано: ${out} (${(out.length() / 1024) as int} KB)"
+    }
+}

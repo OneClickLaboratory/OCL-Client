@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "dev.ocl.client.mixin",
+  "compatibilityLevel": "${mixin_compat}",
+  "client": [],
+  "injectors": { "defaultRequire": 0 }
+}

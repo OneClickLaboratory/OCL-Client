@@ -12,6 +12,17 @@ def profile = new Properties()
 profileFile.withInputStream { profile.load(it) }
 profile.each { k, v -> project.ext.set(k.toString(), v.toString()) }
 
+// ---------- семейство версий (v1_16 | v1_21 | v26) и защита от недоделанных профилей ----------
+def family = profile.getProperty('family', 'v1_21')
+def javaRelease = profile.getProperty('java_release', '21') as int
+if (profile.getProperty('verified', 'true') != 'true' && !project.hasProperty('ocl.allowUnverified')) {
+    throw new GradleException("Профиль ${mc} помечен verified=false: версии зависимостей не проверены, а адаптер ${family} может быть не готов. " +
+            "Проверь versions/${mc}.properties и поставь verified=true (или собери экспериментально с -Pocl.allowUnverified).")
+}
+if (profile.getProperty('mappings_type', 'yarn') == 'official') {
+    logger.warn("[OCL] ${mc}: имена Mojang (без Yarn) — блок dependencies для этой версии нужно переписать (см. MULTIVERSION.md).")
+}
+
 version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
 base { archivesName = project.archives_base_name }
@@ -28,8 +39,17 @@ layout.buildDirectory = file("build/${mc}")
 //      - новое API ввода (Click / KeyInput / CharInput) в экранах и InputUtil.fromKeyCode, PlayerInventory.selectedSlot
 def mainJava = file('src/main/java')
 def mainRes = file('src/main/resources')
+def familyJava = file("src/families/${family}/java")
+def familyRes = file("src/families/${family}/resources")
 def overlayJava = file("src/overlay/${mc}/java")
 def overlayRes = file("src/overlay/${mc}/resources")
+// порядок слоёв: каждый следующий перекрывает предыдущий (и src/main) файлом с тем же путём
+def javaLayers = [familyJava, overlayJava].findAll { it.exists() }
+def resLayers = [familyRes, overlayRes].findAll { it.exists() }
+// файл слоя i перекрыт, если такой же путь есть в любом более позднем слое
+def shadowedBy = { List<File> layers, File layer, String rel ->
+    layers.subList(layers.indexOf(layer) + 1, layers.size()).any { new File(it, rel).exists() }
+}
 def genJava = file("build/${mc}/gen/java")
 def transform = profile.getProperty('transform', 'false') == 'true'
 
@@ -104,7 +124,7 @@ if (transform) {
     tasks.register('prepareSources') {
         inputs.dir(mainJava)
         inputs.files(fileTree('versions') { include "${mc}.*" })
-        if (overlayJava.exists()) inputs.dir(overlayJava)
+        javaLayers.each { inputs.dir(it) }
         inputs.property('mc', mc)
         outputs.dir(genJava)
         doLast {
@@ -114,15 +134,15 @@ if (transform) {
                 if (!f.name.endsWith('.java')) return
                 def rel = relPath(mainJava, f)
                 if (excludedPaths.contains(rel)) return
-                if (new File(overlayJava, rel).exists()) return
+                if (javaLayers.any { new File(it, rel).exists() }) return
                 def out = new File(genJava, rel)
                 out.parentFile.mkdirs()
                 out.setText(transformSource(f.getText('UTF-8')), 'UTF-8')
             }
-            if (overlayJava.exists()) {
-                overlayJava.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            javaLayers.each { layer ->
+                layer.eachFileRecurse(groovy.io.FileType.FILES) { f ->
                     if (!f.name.endsWith('.java')) return
-                    def out = new File(genJava, relPath(overlayJava, f))
+                    def out = new File(genJava, relPath(layer, f))
                     out.parentFile.mkdirs()
                     out.setText(f.getText('UTF-8'), 'UTF-8')
                 }
@@ -132,22 +152,28 @@ if (transform) {
     sourceSets.main.java.setSrcDirs([genJava])
     tasks.named('compileJava') { dependsOn 'prepareSources' }
     tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'prepareSources' }
-} else if (overlayJava.exists()) {
+} else if (!javaLayers.isEmpty()) {
     sourceSets.main {
-        java.srcDir overlayJava
+        javaLayers.each { java.srcDir it }
         java.exclude { el ->
-            !el.isDirectory() && el.file.path.startsWith(mainJava.path) &&
-                    new File(overlayJava, el.relativePath.pathString).exists()
+            if (el.isDirectory()) return false
+            def rel = el.relativePath.pathString
+            if (el.file.path.startsWith(mainJava.path)) return javaLayers.any { new File(it, rel).exists() }
+            def own = javaLayers.find { el.file.path.startsWith(it.path) }
+            return own != null && shadowedBy(javaLayers, own, rel)
         }
     }
 }
 
 sourceSets.main {
-    if (overlayRes.exists()) {
-        resources.srcDir overlayRes
+    if (!resLayers.isEmpty()) {
+        resLayers.each { resources.srcDir it }
         resources.exclude { el ->
-            !el.isDirectory() && el.file.path.startsWith(mainRes.path) &&
-                    new File(overlayRes, el.relativePath.pathString).exists()
+            if (el.isDirectory()) return false
+            def rel = el.relativePath.pathString
+            if (el.file.path.startsWith(mainRes.path)) return resLayers.any { new File(it, rel).exists() }
+            def own = resLayers.find { el.file.path.startsWith(it.path) }
+            return own != null && shadowedBy(resLayers, own, rel)
         }
     }
 }
@@ -170,26 +196,41 @@ dependencies {
 processResources {
     inputs.property "excluded", excludedNames.join(',')
     // отключённые в этой версии миксины убираем из mixin-конфигов
+    def mixinCompat = profile.getProperty('mixin_compat', 'JAVA_21')
+    def loaderDep = profile.getProperty('loader_dep', '>=0.16.10')
+    def javaDep = profile.getProperty('java_dep', '>=21')
+    inputs.property "mixin_compat", mixinCompat
     filesMatching("oclclient*.mixins.json") {
         filter { line -> excludedNames.any { n -> line.contains('"' + n + '"') } ? null : line }
+        filter { line -> line.replace('${mixin_compat}', mixinCompat) }
     }
     inputs.property "version", project.version
     inputs.property "minecraft_dep", project.minecraft_dep
+    inputs.property "loader_dep", loaderDep
+    inputs.property "java_dep", javaDep
     filesMatching("fabric.mod.json") {
-        expand "version": project.version, "minecraft_dep": project.minecraft_dep
+        expand "version": project.version, "minecraft_dep": project.minecraft_dep,
+               "loader_dep": loaderDep, "java_dep": javaDep
+    }
+    // реестр несовместимостей для dev.ocl.universal.api.FeatureRegistry
+    def unsupportedFile = file("versions/${mc}.unsupported")
+    inputs.files(unsupportedFile.exists() ? [unsupportedFile] : [])
+    doLast {
+        new File(destinationDir, 'ocl-unsupported.txt').setText(unsupportedFile.exists() ? unsupportedFile.getText('UTF-8') : '', 'UTF-8')
+        new File(destinationDir, 'ocl-version.properties').setText("mc=${mc}\nfamily=${family}\n", 'UTF-8')
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
     it.options.compilerArgs.addAll(['-Xmaxerrs', '5000'])   // не обрезать список ошибок на 100
-    it.options.release = 21
+    it.options.release = javaRelease
 }
 
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.toVersion(javaRelease)
+    targetCompatibility = JavaVersion.toVersion(javaRelease)
 }
 
 // готовые jar'ы всех собранных версий складываются в dist/
@@ -198,3 +239,9 @@ tasks.register('dist', Copy) {
     into(rootProject.file('dist'))
 }
 tasks.named('build') { finalizedBy 'dist' }
+
+// Loom migrateMappings (Yarn -> Mojang, см. build_and_install.py migrate26) читает build/<mc>/gen/java,
+// который готовит prepareSources: объявляем зависимость явно, иначе Gradle отклоняет задачу.
+tasks.matching { it.name == 'migrateMappings' }.configureEach { t ->
+    if (transform) t.dependsOn('prepareSources')
+}

@@ -1,0 +1,265 @@
+package dev.ocl.client.module;
+
+import dev.ocl.client.util.Compat;
+
+import dev.ocl.client.module.hud.ArmorHud;
+import dev.ocl.client.module.pvp.PotionHelperModule;
+import dev.ocl.client.module.hud.InterfaceOpacityModule;
+import dev.ocl.client.module.render.ArmorVisibilityModule;
+import dev.ocl.client.module.render.BackToolsModule;
+import dev.ocl.client.module.render.ChatBubblesModule;
+import dev.ocl.client.module.render.CustomSkyboxModule;
+import dev.ocl.client.module.render.FakeTrimModule;
+import dev.ocl.client.module.render.InspectAnimationsModule;
+import dev.ocl.client.module.render.EmissiveOresModule;
+import dev.ocl.client.module.render.GlowItemsModule;
+import dev.ocl.client.module.render.PulseTrimsModule;
+import dev.ocl.client.module.render.EnchantGlintModule;
+import dev.ocl.client.module.misc.ActionSoundsModule;
+import dev.ocl.client.module.misc.EnchantInfoHud;
+import dev.ocl.client.module.misc.KeySoundsModule;
+import dev.ocl.client.module.misc.SoundMixerModule;
+import dev.ocl.client.module.hud.CoordinatesHud;
+import dev.ocl.client.module.hud.CpsHud;
+import dev.ocl.client.module.hud.FpsPingHud;
+import dev.ocl.client.module.hud.ItemCounterHud;
+import dev.ocl.client.module.hud.PotionHud;
+import dev.ocl.client.module.hud.WatermarkHud;
+import dev.ocl.client.module.misc.AssetEditorModule;
+import dev.ocl.client.module.misc.AutoSethomeModule;
+import dev.ocl.client.module.misc.QuickReportModule;
+import dev.ocl.client.module.pvp.TrapAlertModule;
+import dev.ocl.client.module.pvp.HitShiftModule;
+import dev.ocl.client.module.pvp.PvpSafeModule;
+import dev.ocl.client.module.render.OptimizationModule;
+import dev.ocl.client.module.misc.AutoSortModule;
+import dev.ocl.client.module.misc.CreativeHelperModule;
+import dev.ocl.client.module.misc.EnchantHelperModule;
+import dev.ocl.client.module.misc.DiscordRpcModule;
+import dev.ocl.client.module.player.DropGuardModule;
+import dev.ocl.client.module.player.JunkDropModule;
+import dev.ocl.client.module.misc.BinderModule;
+import dev.ocl.client.module.misc.FastQuitModule;
+import dev.ocl.client.module.misc.ItemScrollerModule;
+import dev.ocl.client.module.misc.MenuSoundsModule;
+import dev.ocl.client.module.misc.ReplayModModule;
+import dev.ocl.client.module.player.AppleSkinModule;
+import dev.ocl.client.module.movement.QuickTurnModule;
+import dev.ocl.client.module.movement.SnapTapModule;
+import dev.ocl.client.module.pvp.AppleAlertModule;
+import dev.ocl.client.module.pvp.ArmorForecastHud;
+import dev.ocl.client.module.pvp.CombatAnalyticsModule;
+import dev.ocl.client.module.pvp.DeathRecapModule;
+import dev.ocl.client.module.pvp.ExplosionPredictorModule;
+import dev.ocl.client.module.pvp.ServerGhostModule;
+import dev.ocl.client.module.pvp.ShieldStatusHud;
+import dev.ocl.client.module.pvp.TntTimerModule;
+import dev.ocl.client.module.redstone.RedstoneInspectorModule;
+import dev.ocl.client.module.render.ArmorDamageModule;
+import dev.ocl.client.module.render.CustomFovModule;
+import dev.ocl.client.module.render.MotionBlurModule;
+import dev.ocl.client.module.misc.ChatToolsModule;
+import dev.ocl.client.module.misc.ChestSearchModule;
+import dev.ocl.client.module.misc.ClipboardScreenshotModule;
+import dev.ocl.client.module.misc.ContainerPreviewModule;
+import dev.ocl.client.module.misc.MacrosModule;
+import dev.ocl.client.module.misc.NotesModule;
+import dev.ocl.client.module.misc.QuickSettingsModule;
+import dev.ocl.client.module.misc.StreamerModeModule;
+import dev.ocl.client.module.movement.AutoSprintModule;
+import dev.ocl.client.module.player.AlertsModule;
+import dev.ocl.client.module.player.AutoClickerModule;
+import dev.ocl.client.module.player.SwapperModule;
+import dev.ocl.client.module.pvp.KillEffectModule;
+import dev.ocl.client.module.pvp.PearlHelperModule;
+import dev.ocl.client.module.render.ColorFilterModule;
+import dev.ocl.client.module.render.HitBoxModule;
+import dev.ocl.client.module.render.HitColorModule;
+import dev.ocl.client.module.render.HitRadiusModule;
+import dev.ocl.client.module.render.StretchModule;
+import dev.ocl.client.module.player.PickupLogHud;
+import dev.ocl.client.module.player.SpeedHud;
+import dev.ocl.client.module.player.ToolDurabilityModule;
+import dev.ocl.client.module.pvp.ArmorWarningModule;
+import dev.ocl.client.module.pvp.ComboReachHud;
+import dev.ocl.client.module.pvp.CooldownsHud;
+import dev.ocl.client.module.pvp.DamageNumbersModule;
+import dev.ocl.client.module.pvp.HealthBarModule;
+import dev.ocl.client.module.pvp.TargetHud;
+import dev.ocl.client.module.pvp.TotemPopsHud;
+import dev.ocl.client.module.render.CrosshairModule;
+import dev.ocl.client.module.render.FullbrightModule;
+import dev.ocl.client.module.render.LightLevelModule;
+import dev.ocl.client.module.render.FreeLookModule;
+import dev.ocl.client.module.render.NoRenderModule;
+import dev.ocl.client.module.render.ViewModelModule;
+import dev.ocl.client.module.render.WorldEnvModule;
+import dev.ocl.client.module.util.MusicModule;
+import dev.ocl.client.module.util.WaypointsModule;
+import dev.ocl.client.util.WorldRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import dev.ocl.client.module.render.ZoomModule;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+public final class ModuleManager {
+    private static final List<Module> MODULES = new ArrayList<>();
+
+    private ModuleManager() {}
+
+    public static void init() {
+        register(new WatermarkHud());
+        register(new FpsPingHud());
+        register(new CoordinatesHud());
+        register(new CpsHud());
+        register(new ArmorHud());
+        register(new ItemCounterHud());
+        register(new PotionHud());
+        register(new ViewModelModule());
+        register(new ZoomModule());
+        register(new WorldEnvModule());
+        register(new NoRenderModule());
+        register(new FreeLookModule());
+        register(new WaypointsModule());
+        register(new MusicModule());
+        // PvP
+        register(new TargetHud());
+        register(new HealthBarModule());
+        register(new ComboReachHud());
+        register(new TotemPopsHud());
+        register(new CooldownsHud());
+        register(new ArmorWarningModule());
+        register(new DamageNumbersModule());
+        register(new KillEffectModule());
+        register(new PearlHelperModule());
+        // Визуал
+        register(new CrosshairModule());
+        register(new LightLevelModule());
+        register(new FullbrightModule());
+        register(new HitBoxModule());
+        register(new HitRadiusModule());
+        register(new HitColorModule());
+        register(new ColorFilterModule());
+        register(new StretchModule());
+        // Игрок / движение
+        register(new ToolDurabilityModule());
+        register(new AlertsModule());
+        register(new SpeedHud());
+        register(new AutoSprintModule());
+        register(new SwapperModule());
+        register(new AutoClickerModule());
+        register(new PickupLogHud());
+        // Утилиты
+        register(new ContainerPreviewModule());
+        register(new ChestSearchModule());
+        register(new MacrosModule());
+        register(new ChatToolsModule());
+        register(new StreamerModeModule());
+        register(new ClipboardScreenshotModule());
+        register(new NotesModule());
+        register(new QuickSettingsModule());
+        register(new BinderModule());
+        register(new ItemScrollerModule());
+        register(new AssetEditorModule());
+        // Редстоун
+        register(new RedstoneInspectorModule());
+        // Новые
+        register(new MotionBlurModule());
+        register(new CustomFovModule());
+        register(new ArmorDamageModule());
+        register(new ArmorVisibilityModule());
+        register(new PotionHelperModule());
+        register(new InterfaceOpacityModule());
+        register(new ShieldStatusHud());
+        register(new TntTimerModule());
+        register(new AppleAlertModule());
+        register(new SnapTapModule());
+        register(new QuickTurnModule());
+        register(new ExplosionPredictorModule());
+        register(new ArmorForecastHud());
+        register(new CombatAnalyticsModule());
+        register(new ServerGhostModule());
+        register(new DeathRecapModule());
+        register(new FastQuitModule());
+        register(new ReplayModModule());
+        register(new AppleSkinModule());
+        register(new MenuSoundsModule());
+        register(new SoundMixerModule());
+        register(new ActionSoundsModule());
+        register(new KeySoundsModule());
+        register(new EnchantGlintModule());
+        register(new PulseTrimsModule());
+        register(new GlowItemsModule());
+        register(new BackToolsModule());
+        register(new ChatBubblesModule());
+        register(new EmissiveOresModule());
+        register(new CustomSkyboxModule());
+        register(new InspectAnimationsModule());
+        register(new FakeTrimModule());
+        register(new EnchantInfoHud());
+        register(new DropGuardModule());
+        register(new JunkDropModule());
+        register(new AutoSortModule());
+        register(new EnchantHelperModule());
+        register(new CreativeHelperModule());
+        register(new DiscordRpcModule());
+        register(new OptimizationModule());
+        register(new HitShiftModule());
+        register(new PvpSafeModule());
+        register(new AutoSethomeModule());
+        register(new QuickReportModule());
+        register(new TrapAlertModule());
+        register(new dev.ocl.client.module.misc.MultiHotbarModule());
+        register(new dev.ocl.client.module.misc.HotbarDragModule());
+        register(new dev.ocl.client.module.misc.FastXpModule());
+        register(new dev.ocl.client.module.misc.DeathSorterModule());
+        register(new dev.ocl.client.module.misc.HighlighterModule());
+    }
+
+    public static void register(Module m) { MODULES.add(m); }
+
+    public static void unregister(Module m) { MODULES.remove(m); }
+
+
+    /** Модуль по классу или null. */
+    public static <T extends Module> T get(Class<T> type) {
+        for (Module m : MODULES) if (type.isInstance(m)) return type.cast(m);
+        return null;
+    }
+    public static List<Module> all() { return MODULES; }
+
+    public static List<Module> byCategory(Category c) {
+        return MODULES.stream().filter(m -> m.category == c).collect(Collectors.toList());
+    }
+
+    public static void preTick() {
+        for (Module m : MODULES) if (m.isEnabled()) m.onPreTick();
+    }
+
+    public static void tick() {
+        for (Module m : MODULES) if (m.isEnabled()) m.onTick();
+    }
+
+    public static void frame() {
+        for (Module m : MODULES) if (m.isEnabled()) m.onFrame();
+    }
+
+    public static void renderWorld(WorldRenderContext ctx) {
+        for (Module m : MODULES) if (m.isEnabled()) m.renderWorld(ctx);
+    }
+
+    public static void renderHud(GuiGraphicsExtractor ctx) {
+        for (Module m : MODULES) {
+            if (!m.isEnabled()) continue;
+            if (m.isMovable()) {
+                Compat.push(ctx);
+                Compat.translate(ctx, (float) m.hudOffX(), (float) m.hudOffY(), 0f);
+                m.renderHud(ctx);
+                Compat.pop(ctx);
+            } else {
+                m.renderHud(ctx);
+            }
+        }
+    }
+}

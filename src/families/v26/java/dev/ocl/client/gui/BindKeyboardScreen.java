@@ -1,0 +1,504 @@
+package dev.ocl.client.gui;
+
+import dev.ocl.client.util.Mc26;
+
+import dev.ocl.client.module.Module;
+import dev.ocl.client.module.ModuleManager;
+import dev.ocl.client.util.BindManager;
+import dev.ocl.client.util.KeyConflicts;
+import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.GLFW;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Клавиатура биндов: рисует клавиатуру, по клику на клавишу открывается панель, где ей назначают
+ * текст/команду, функцию (включить-выключить) или предмет хотбара. Клавиши с биндами подсвечены.
+ * Открывается: клавишей меню биндов (K), кнопкой в настройках «Биндер» и иконкой «Клавиатура биндов» в главном меню.
+ */
+public class BindKeyboardScreen extends OclScreen {
+    private record Key(String label, int code, float x, float y, float w) {}
+
+    private record Hit(int x, int y, int w, int h, Runnable run) {
+        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
+    private static final int NONE = -2;
+    private static final int MODE_TEXT = 0, MODE_FUNC = 1, MODE_ITEM = 2;
+    private static final int EH = 142;          // высота панели
+    private static final int LIST_ROWS = 4, LIST_ROW_H = 12;
+    private static final float KB_W = 18.5f;    // ширина клавиатуры в «клавишах»
+    private static final float KB_H = 6.5f;
+
+    private final Screen parent;
+    private final List<Key> keys = new ArrayList<>();
+    private final List<Hit> hits = new ArrayList<>();
+
+    private int selKey = NONE;
+    private int mode = MODE_TEXT;
+    private boolean wheel;
+    private String picked;
+    private String msg;
+    private String conflict;
+    private double funcScroll;
+    private EditBox input;
+
+    private float unit;
+    private int top, panelX, panelY, panelW, leftW, kbX, kbY;
+
+    public BindKeyboardScreen(Screen parent) {
+        super(Component.literal("Клавиатура биндов"));
+        this.parent = parent;
+    }
+
+    @Override public boolean isPauseScreen() { return false; }
+
+    // ============================================================ раскладка
+
+    private void k(String label, int code, float x, float y, float w) { keys.add(new Key(label, code, x, y, w)); }
+
+    private void buildKeys() {
+        keys.clear();
+        // ряд 0: Esc и F1–F12
+        k("Esc", GLFW.GLFW_KEY_ESCAPE, 0, 0, 1);
+        float fx = 2;
+        for (int i = 0; i < 12; i++) {
+            if (i == 4 || i == 8) fx += 0.5f;
+            k("F" + (i + 1), GLFW.GLFW_KEY_F1 + i, fx, 0, 1);
+            fx += 1;
+        }
+        // ряд 1
+        float x = 0, y = 1.5f;
+        k("`", GLFW.GLFW_KEY_GRAVE_ACCENT, x, y, 1); x += 1;
+        for (int i = 1; i <= 9; i++) { k(String.valueOf(i), GLFW.GLFW_KEY_0 + i, x, y, 1); x += 1; }
+        k("0", GLFW.GLFW_KEY_0, x, y, 1); x += 1;
+        k("-", GLFW.GLFW_KEY_MINUS, x, y, 1); x += 1;
+        k("=", GLFW.GLFW_KEY_EQUAL, x, y, 1); x += 1;
+        k("Bksp", GLFW.GLFW_KEY_BACKSPACE, x, y, 2);
+        // ряд 2
+        x = 0; y = 2.5f;
+        k("Tab", GLFW.GLFW_KEY_TAB, x, y, 1.5f); x += 1.5f;
+        for (char ch : "QWERTYUIOP".toCharArray()) { k(String.valueOf(ch), GLFW.GLFW_KEY_A + (ch - 'A'), x, y, 1); x += 1; }
+        k("[", GLFW.GLFW_KEY_LEFT_BRACKET, x, y, 1); x += 1;
+        k("]", GLFW.GLFW_KEY_RIGHT_BRACKET, x, y, 1); x += 1;
+        k("\\", GLFW.GLFW_KEY_BACKSLASH, x, y, 1.5f);
+        // ряд 3
+        x = 0; y = 3.5f;
+        k("Caps", GLFW.GLFW_KEY_CAPS_LOCK, x, y, 1.75f); x += 1.75f;
+        for (char ch : "ASDFGHJKL".toCharArray()) { k(String.valueOf(ch), GLFW.GLFW_KEY_A + (ch - 'A'), x, y, 1); x += 1; }
+        k(";", GLFW.GLFW_KEY_SEMICOLON, x, y, 1); x += 1;
+        k("'", GLFW.GLFW_KEY_APOSTROPHE, x, y, 1); x += 1;
+        k("Enter", GLFW.GLFW_KEY_ENTER, x, y, 2.25f);
+        // ряд 4
+        x = 0; y = 4.5f;
+        k("Shift", GLFW.GLFW_KEY_LEFT_SHIFT, x, y, 2.25f); x += 2.25f;
+        for (char ch : "ZXCVBNM".toCharArray()) { k(String.valueOf(ch), GLFW.GLFW_KEY_A + (ch - 'A'), x, y, 1); x += 1; }
+        k(",", GLFW.GLFW_KEY_COMMA, x, y, 1); x += 1;
+        k(".", GLFW.GLFW_KEY_PERIOD, x, y, 1); x += 1;
+        k("/", GLFW.GLFW_KEY_SLASH, x, y, 1); x += 1;
+        k("Shift", GLFW.GLFW_KEY_RIGHT_SHIFT, x, y, 2.75f);
+        // ряд 5
+        x = 0; y = 5.5f;
+        k("Ctrl", GLFW.GLFW_KEY_LEFT_CONTROL, x, y, 1.25f); x += 1.25f;
+        k("Win", GLFW.GLFW_KEY_LEFT_SUPER, x, y, 1.25f); x += 1.25f;
+        k("Alt", GLFW.GLFW_KEY_LEFT_ALT, x, y, 1.25f); x += 1.25f;
+        k("Пробел", GLFW.GLFW_KEY_SPACE, x, y, 6.25f); x += 6.25f;
+        k("Alt", GLFW.GLFW_KEY_RIGHT_ALT, x, y, 1.25f); x += 1.25f;
+        k("Win", GLFW.GLFW_KEY_RIGHT_SUPER, x, y, 1.25f); x += 1.25f;
+        k("Menu", GLFW.GLFW_KEY_MENU, x, y, 1.25f); x += 1.25f;
+        k("Ctrl", GLFW.GLFW_KEY_RIGHT_CONTROL, x, y, 1.25f);
+        // правый блок
+        float rx = 15.5f;
+        k("М3", BindManager.MOUSE_BASE + 2, rx, 0, 1);
+        k("М4", BindManager.MOUSE_BASE + 3, rx + 1, 0, 1);
+        k("М5", BindManager.MOUSE_BASE + 4, rx + 2, 0, 1);
+        k("Ins", GLFW.GLFW_KEY_INSERT, rx, 1.5f, 1);
+        k("Home", GLFW.GLFW_KEY_HOME, rx + 1, 1.5f, 1);
+        k("PgUp", GLFW.GLFW_KEY_PAGE_UP, rx + 2, 1.5f, 1);
+        k("Del", GLFW.GLFW_KEY_DELETE, rx, 2.5f, 1);
+        k("End", GLFW.GLFW_KEY_END, rx + 1, 2.5f, 1);
+        k("PgDn", GLFW.GLFW_KEY_PAGE_DOWN, rx + 2, 2.5f, 1);
+        k("▴", GLFW.GLFW_KEY_UP, rx + 1, 4.5f, 1);
+        k("◀", GLFW.GLFW_KEY_LEFT, rx, 5.5f, 1);
+        k("▾", GLFW.GLFW_KEY_DOWN, rx + 1, 5.5f, 1);
+        k("▶", GLFW.GLFW_KEY_RIGHT, rx + 2, 5.5f, 1);
+    }
+
+    @Override
+    protected void init() {
+        String keep = input == null ? "" : input.getValue();
+        buildKeys();
+        float byW = (width - 16) / KB_W;
+        float byH = (height - 18 - EH - 8 - 8 - 24 - 8) / KB_H;
+        unit = Math.max(13f, Math.min(28f, Math.min(byW, byH)));
+        int kw = Math.round(KB_W * unit);
+        int total = 18 + EH + 8 + Math.round(KB_H * unit) + 8 + 20;
+        top = Math.max(4, (height - total) / 2);
+        panelX = (width - kw) / 2;
+        panelW = kw;
+        panelY = top + 18;
+        leftW = Math.min(panelW - 140, Math.max(230, panelW * 6 / 10));
+        kbX = panelX;
+        kbY = panelY + EH + 8;
+
+        input = new EditBox(font, panelX + 10, panelY + 44, leftW - 20 - 22, 18, Component.empty());
+        input.setMaxLength(256);
+        input.setResponder(s -> { if (mode == MODE_FUNC) funcScroll = 0; });
+        input.setValue(keep);
+        addRenderableWidget(input);
+        refreshInput();
+    }
+
+    private void refreshInput() {
+        if (input == null) return;
+        input.visible = selKey != NONE;
+        input.active = selKey != NONE;
+        input.setHint(Component.literal(switch (mode) {
+            case MODE_FUNC -> "Поиск функции…";
+            case MODE_ITEM -> "golden_apple";
+            default -> "Текст чата или /команда";
+        }));
+        if (selKey == NONE) input.setFocused(false);
+    }
+
+    private void select(int code) {
+        selKey = code;
+        msg = null;
+        picked = null;
+        funcScroll = 0;
+        conflict = KeyConflicts.findExternal(code);
+        if (conflict != null) conflict = "Занята: " + conflict;
+        input.setValue("");
+        refreshInput();
+        input.setFocused(true);
+        setFocused(input);
+    }
+
+    private void setMode(int m) {
+        mode = m;
+        picked = null;
+        msg = null;
+        funcScroll = 0;
+        input.setValue("");
+        refreshInput();
+        input.setFocused(true);
+        setFocused(input);
+    }
+
+    // ============================================================ действия
+
+    private void add() {
+        if (selKey == NONE) return;
+        String v;
+        String type;
+        if (mode == MODE_FUNC) {
+            v = picked;
+            type = BindManager.FUNCTION;
+            if (v == null) { msg = "Выбери функцию из списка"; return; }
+        } else {
+            v = input.getValue().trim();
+            type = mode == MODE_ITEM ? BindManager.ITEM : BindManager.COMMAND;
+            if (v.isEmpty()) { msg = mode == MODE_ITEM ? "Введи id предмета" : "Введи текст или команду"; return; }
+            if (mode == MODE_ITEM && BindManager.item(v) == null) { msg = "Неизвестный предмет: " + v; return; }
+        }
+        BindManager.Bind b = new BindManager.Bind();
+        b.key = selKey;
+        b.type = type;
+        b.value = v;
+        b.wheel = wheel;
+        BindManager.all().add(b);
+        BindManager.save();
+        input.setValue("");
+        picked = null;
+        msg = null;
+    }
+
+    private void remove(BindManager.Bind b) {
+        BindManager.all().remove(b);
+        BindManager.save();
+    }
+
+    private static String typeTag(BindManager.Bind b) {
+        return b.isItem() ? "Предмет" : b.isFunction() ? "Функция" : "Текст";
+    }
+
+    private static int typeColor(BindManager.Bind b) {
+        return b.isItem() ? 0xFFFFB347 : b.isFunction() ? 0xFF6BE08A : Theme.ACCENT;
+    }
+
+    // ============================================================ отрисовка
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        // фон рисуется в render(): ванильный блюр размывал бы уже нарисованное
+    }
+
+    private static boolean in(int mx, int my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+        hits.clear();
+        ctx.fill(0, 0, width, height, 0xB0000000);
+        ctx.text(font, "Клавиатура биндов", panelX, top + 4, Theme.TEXT, true);
+        String sub = "Клик по клавише — назначить текст, функцию или предмет";
+        ctx.text(font, sub, panelX + panelW - font.width(sub), top + 5, Theme.TEXT_DIM, false);
+
+        Map<Integer, List<BindManager.Bind>> byKey = new HashMap<>();
+        for (BindManager.Bind b : BindManager.all()) {
+            if (b.key >= 0) byKey.computeIfAbsent(b.key, kk -> new ArrayList<>()).add(b);
+        }
+
+        drawPanel(ctx, mx, my, byKey);
+        String tip = drawKeyboard(ctx, mx, my, byKey);
+
+        int by = kbY + Math.round(KB_H * unit) + 8;
+        button(ctx, kbX, by, 110, 18, "Список биндов", mx, my, () -> {
+            BindManager.save();
+            if (minecraft != null) Mc26.setScreen(new BindScreen(parent));
+        });
+        button(ctx, kbX + panelW - 90, by, 90, 18, "Готово", mx, my, this::onClose);
+
+        super.extractRenderState(ctx, mx, my, delta);
+        if (tip != null) Render2D.tooltip(ctx, font, tip, mx, my, width);
+    }
+
+    private void button(GuiGraphicsExtractor ctx, int x, int y, int w, int h, String t, int mx, int my, Runnable run) {
+        boolean hov = in(mx, my, x, y, w, h);
+        Render2D.round(ctx, x, y, w, h, hov ? Theme.ACCENT : Theme.CARD_HI);
+        ctx.text(font, t, x + (w - font.width(t)) / 2, y + (h - 8) / 2 + 1, Theme.TEXT, false);
+        hits.add(new Hit(x, y, w, h, run));
+    }
+
+    private String drawKeyboard(GuiGraphicsExtractor ctx, int mx, int my, Map<Integer, List<BindManager.Bind>> byKey) {
+        String tip = null;
+        for (Key kk : keys) {
+            int x = kbX + Math.round(kk.x() * unit), y = kbY + Math.round(kk.y() * unit);
+            int w = Math.round(kk.w() * unit) - 2, h = Math.round(unit) - 2;
+            List<BindManager.Bind> bl = byKey.get(kk.code());
+            boolean sel = kk.code() == selKey, hov = in(mx, my, x, y, w, h);
+            int bg = sel ? Theme.ACCENT : bl != null ? 0xFF2B3F66 : hov ? Theme.CARD_HI : Theme.CARD;
+            Render2D.round(ctx, x, y, w, h, bg);
+            if (hov && !sel) Render2D.outline(ctx, x, y, w, h, Theme.ACCENT);
+            String lab = font.plainSubstrByWidth(kk.label(), w - 2);
+            ctx.text(font, lab, x + (w - font.width(lab)) / 2, y + (h - 8) / 2 + 1,
+                    sel || bl != null ? Theme.TEXT : Theme.TEXT_DIM, false);
+            if (bl != null) {
+                int bx = x + w - 5, byy = y + 2;
+                ctx.fill(bx, byy, bx + 3, byy + 3, 0xFFFFD84A);
+                if (bl.size() > 1) ctx.text(font, String.valueOf(bl.size()), x + 3, y + 2, 0xFFFFD84A, false);
+            }
+            hits.add(new Hit(x, y, w, h, () -> select(kk.code())));
+            if (hov) {
+                if (bl == null) {
+                    tip = BindManager.keyName(kk.code()) + " — свободна";
+                } else {
+                    BindManager.Bind f = bl.get(0);
+                    String v = f.isItem() ? BindManager.label(f) : f.value;
+                    tip = BindManager.keyName(kk.code()) + ": " + trim(v, 28) + (bl.size() > 1 ? " (+" + (bl.size() - 1) + ")" : "");
+                }
+            }
+        }
+        return tip;
+    }
+
+    private static String trim(String s, int n) {
+        if (s == null) return "";
+        return s.length() <= n ? s : s.substring(0, n - 1) + "…";
+    }
+
+    private void drawPanel(GuiGraphicsExtractor ctx, int mx, int my, Map<Integer, List<BindManager.Bind>> byKey) {
+        Render2D.round(ctx, panelX, panelY, panelW, EH, Theme.bg());
+        if (selKey == NONE) {
+            String a = "Выбери клавишу на клавиатуре ниже";
+            String b = "Подсвеченные клавиши уже имеют бинды (жёлтая точка, число — сколько их)";
+            ctx.text(font, a, panelX + (panelW - font.width(a)) / 2, panelY + EH / 2 - 12, Theme.TEXT, false);
+            ctx.text(font, b, panelX + (panelW - font.width(b)) / 2, panelY + EH / 2 + 2, Theme.TEXT_DIM, false);
+            return;
+        }
+
+        // заголовок
+        String kn = BindManager.keyName(selKey);
+        String head = "Клавиша: " + kn;
+        int hw = font.width(head) + 14;
+        Render2D.round(ctx, panelX + 10, panelY + 6, hw, 14, Theme.ACCENT);
+        ctx.text(font, head, panelX + 17, panelY + 9, Theme.TEXT, false);
+        String note = msg != null ? msg : conflict;
+        if (note != null) {
+            int room = leftW - 20 - hw - 8;
+            ctx.text(font, font.plainSubstrByWidth(note, Math.max(20, room)), panelX + 10 + hw + 8, panelY + 9, 0xFFFFB347, false);
+        }
+
+        // вкладки режима
+        String[] tabs = {"Текст", "Функция", "Предмет"};
+        for (int i = 0; i < 3; i++) {
+            int tx = panelX + 10 + i * 68, ty = panelY + 24, tw = 64;
+            boolean s = mode == i, hov = in(mx, my, tx, ty, tw, 16);
+            Render2D.round(ctx, tx, ty, tw, 16, s ? Theme.ACCENT : hov ? Theme.CARD_HI : Theme.CARD);
+            ctx.text(font, tabs[i], tx + (tw - font.width(tabs[i])) / 2, ty + 4, s ? Theme.TEXT : Theme.TEXT_DIM, false);
+            int idx = i;
+            hits.add(new Hit(tx, ty, tw, 16, () -> setMode(idx)));
+        }
+
+        int lx = panelX + 10, lw = leftW - 20;
+        int ly = panelY + 66;
+        if (mode == MODE_TEXT) {
+            ctx.text(font, font.plainSubstrByWidth("Отправится в чат. Команда: /home. Несколько: /a ;; /b", lw), lx, ly, Theme.TEXT_DIM, false);
+        } else if (mode == MODE_ITEM) {
+            ItemStack ic = BindManager.icon(itemProbe());
+            int ix = input.getX() + input.getWidth() + 4;
+            if (!ic.isEmpty()) ctx.item(ic, ix, panelY + 45);
+            else ctx.text(font, "?", ix + 5, panelY + 49, Theme.TEXT_DIM, false);
+            ctx.text(font, "id предмета; сработает, если он есть в хотбаре", lx, ly, Theme.TEXT_DIM, false);
+            button(ctx, lx, ly + 14, 120, 14, "✋ Взять из руки", mx, my, () -> {
+                if (minecraft != null && minecraft.player != null && !minecraft.player.getMainHandItem().isEmpty()) {
+                    input.setValue(BuiltInRegistries.ITEM.getKey(minecraft.player.getMainHandItem().getItem()).toString());
+                }
+            });
+        } else {
+            drawFuncList(ctx, mx, my, lx, ly, lw);
+        }
+
+        // нижний ряд: колесо и добавить
+        int bY = panelY + EH - 24;
+        boolean wh = in(mx, my, lx, bY, 96, 16);
+        Render2D.round(ctx, lx, bY, 96, 16, wh ? Theme.CARD_HI : Theme.CARD);
+        String wl = wheel ? "В колесо ✓" : "В колесо ✗";
+        ctx.text(font, wl, lx + (96 - font.width(wl)) / 2, bY + 4, wheel ? Theme.TEXT : Theme.TEXT_DIM, false);
+        hits.add(new Hit(lx, bY, 96, 16, () -> wheel = !wheel));
+        button(ctx, lx + lw - 100, bY, 100, 16, "+ Добавить", mx, my, this::add);
+
+        // разделитель и список биндов клавиши
+        ctx.fill(panelX + leftW, panelY + 8, panelX + leftW + 1, panelY + EH - 8, 0x22FFFFFF);
+        List<BindManager.Bind> bl = byKey.getOrDefault(selKey, List.of());
+        int rx = panelX + leftW + 10, rw = panelW - leftW - 20;
+        ctx.text(font, "Бинды на клавише (" + bl.size() + ")", rx, panelY + 9, Theme.TEXT_DIM, false);
+        if (bl.isEmpty()) {
+            ctx.text(font, "Пока пусто", rx, panelY + 28, 0xFF6E6E78, false);
+        }
+        int maxRows = (EH - 30 - 6) / 16;
+        for (int i = 0; i < bl.size() && i < maxRows; i++) {
+            BindManager.Bind b = bl.get(i);
+            int ry = panelY + 24 + i * 16;
+            boolean hov = in(mx, my, rx, ry, rw, 14);
+            Render2D.round(ctx, rx, ry, rw, 14, hov ? Theme.CARD_HI : Theme.CARD);
+            ctx.fill(rx, ry + 2, rx + 2, ry + 12, typeColor(b));
+            String v = b.isItem() ? BindManager.label(b) : b.value == null ? "" : b.value;
+            ctx.text(font, font.plainSubstrByWidth(v, rw - 32), rx + 6, ry + 3, Theme.TEXT, false);
+            int xx = rx + rw - 14;
+            boolean xh = in(mx, my, xx, ry, 14, 14);
+            ctx.text(font, "×", xx + 4, ry + 3, xh ? 0xFFFF6B6B : Theme.TEXT_DIM, false);
+            hits.add(new Hit(xx, ry, 14, 14, () -> remove(b)));
+            if (hov && !xh) {
+                // тип бинда — в подсказку строки
+                String t = typeTag(b) + (b.wheel ? " · колесо" : "");
+                ctx.text(font, t, rx + rw - 16 - font.width(t), ry + 3, 0xFF6E6E78, false);
+            }
+        }
+        if (bl.size() > maxRows) {
+            ctx.text(font, "…ещё " + (bl.size() - maxRows) + " (см. «Список биндов»)", rx, panelY + 24 + maxRows * 16, 0xFF6E6E78, false);
+        }
+    }
+
+    private BindManager.Bind itemProbe() {
+        BindManager.Bind p = new BindManager.Bind();
+        p.type = BindManager.ITEM;
+        p.value = input.getValue();
+        return p;
+    }
+
+    private List<String> filteredModules() {
+        String q = input.getValue().trim().toLowerCase();
+        List<String> r = new ArrayList<>();
+        for (Module m : ModuleManager.all()) if (q.isEmpty() || m.name.toLowerCase().contains(q)) r.add(m.name);
+        r.sort(String::compareToIgnoreCase);
+        return r;
+    }
+
+    private int listX, listY, listW;
+
+    private void drawFuncList(GuiGraphicsExtractor ctx, int mx, int my, int x, int y, int w) {
+        listX = x; listY = y; listW = w;
+        List<String> names = filteredModules();
+        int h = LIST_ROWS * LIST_ROW_H;
+        double max = Math.max(0, names.size() * LIST_ROW_H - h);
+        funcScroll = Math.max(0, Math.min(max, funcScroll));
+        Render2D.round(ctx, x, y, w, h, 0x40000000);
+        ctx.enableScissor(x, y, x + w, y + h);
+        if (names.isEmpty()) ctx.text(font, "Ничего не найдено", x + 4, y + 2, Theme.TEXT_DIM, false);
+        int ry = y - (int) funcScroll;
+        for (String n : names) {
+            if (ry + LIST_ROW_H > y && ry < y + h) {
+                boolean sel = n.equals(picked);
+                int ct = Math.max(ry, y), cb = Math.min(ry + LIST_ROW_H, y + h);
+                boolean hov = mx >= x && mx < x + w && my >= ct && my < cb;
+                if (sel || hov) ctx.fill(x, ry, x + w, ry + LIST_ROW_H, sel ? Theme.ACCENT : Theme.CARD_HI);
+                ctx.text(font, font.plainSubstrByWidth(n, w - 16), x + 4, ry + 2, sel ? Theme.TEXT : 0xFFB4B4BE, false);
+                Module m = BindManager.module(n);
+                if (m != null && m.isEnabled()) ctx.fill(x + w - 8, ry + 4, x + w - 4, ry + 8, 0xFF50E070);
+                hits.add(new Hit(x, ct, w, cb - ct, () -> picked = n));
+            }
+            ry += LIST_ROW_H;
+        }
+        ctx.disableScissor();
+    }
+
+    // ============================================================ ввод
+
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent oclKey) { int keyCode = oclKey.key(); int scanCode = 0; int modifiers = oclKey.modifiers();
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (input != null && input.isFocused()) {
+                input.setFocused(false);
+                setFocused(null);
+            } else {
+                onClose();
+            }
+            return true;
+        }
+        if (input != null && input.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+            add();
+            return true;
+        }
+        return super.keyPressed(oclKey);
+    }
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent oclClick, boolean oclDbl) { double mx = oclClick.x(); double my = oclClick.y(); int button = oclClick.button();
+        if (button == 0) {
+            for (Hit h : hits) {
+                if (h.in(mx, my)) {
+                    h.run().run();
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(oclClick, oclDbl);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (selKey != NONE && mode == MODE_FUNC
+                && mx >= listX && mx < listX + listW && my >= listY && my < listY + LIST_ROWS * LIST_ROW_H) {
+            funcScroll -= vertical * LIST_ROW_H;
+            return true;
+        }
+        return super.mouseScrolled(mx, my, horizontal, vertical);
+    }
+
+    @Override
+    public void onClose() {
+        BindManager.save();
+        if (minecraft != null) Mc26.setScreen(parent);
+    }
+}

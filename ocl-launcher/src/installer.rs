@@ -15,10 +15,19 @@ pub struct Outcome {
     pub new_build_id: Option<String>,
 }
 
-fn write_jar(mods: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+/// Сначала пишем новый файл рядом как .part, и только потом удаляем старую версию:
+/// если запись упадёт, старый мод останется на месте.
+fn install_jar(mods: &Path, name: &str, bytes: &[u8], id: &str) -> Result<(), String> {
     fs::create_dir_all(mods).map_err(|e| format!("Не удалось создать папку mods: {e}"))?;
     let tmp = mods.join(format!("{name}.part"));
-    fs::write(&tmp, bytes).map_err(|e| format!("Не удалось записать файл: {e}"))?;
+    if let Err(e) = fs::write(&tmp, bytes) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Не удалось записать файл: {e}"));
+    }
+    if let Err(e) = remove_old(mods, id) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
     fs::rename(&tmp, mods.join(name)).map_err(|e| format!("Не удалось сохранить файл: {e}"))
 }
 
@@ -195,24 +204,22 @@ pub fn install(
     if let Some(a) = &api {
         let label = "Скачиваем Fabric API…";
         report(step, 0.0, label);
-        let bytes = github::download(&a.url, &mut |p| report(step, p, label))?;
+        let bytes = github::download(&a.url, None, &mut |p| report(step, p, label))?;
         match jar::mod_info_bytes(&bytes) {
             Some((id, _)) if id == "fabric-api" => {}
             _ => return Err("Скачанный файл не похож на Fabric API".into()),
         }
-        remove_old(&build.mods_dir, "fabric-api")?;
-        write_jar(&build.mods_dir, &a.filename, &bytes)?;
+        install_jar(&build.mods_dir, &a.filename, &bytes, "fabric-api")?;
         parts.push("Fabric API".into());
         step += 1.0;
     }
 
     let label = "Скачиваем OCL Client…";
     report(step, 0.0, label);
-    let bytes = github::download(&found.url, &mut |p| report(step, p, label))?;
+    let bytes = github::download(&found.url, found.size, &mut |p| report(step, p, label))?;
     let (id, _) = jar::mod_info_bytes(&bytes)
         .ok_or("Скачанный файл не похож на Fabric-мод (нет fabric.mod.json)")?;
-    remove_old(&build.mods_dir, &id)?;
-    write_jar(&build.mods_dir, &found.asset_name, &bytes)?;
+    install_jar(&build.mods_dir, &found.asset_name, &bytes, &id)?;
     parts.push(format!("OCL Client {}", found.tag));
 
     let mut msg = format!("Установлено: {}.", parts.join(", "));
@@ -222,4 +229,35 @@ pub fn install(
         msg.push('.');
     }
     Ok(Outcome { message: msg, new_build_id: new_id })
+}
+
+/// Обновление самого лаунчера: качаем новый exe, подменяем текущий (работающий exe в Windows
+/// можно переименовать, но нельзя перезаписать) и запускаем новую копию.
+pub fn update_launcher(
+    found: &github::LauncherFound,
+    progress: &mut dyn FnMut(f32),
+) -> Result<(), String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("Не удалось определить путь к лаунчеру: {e}"))?;
+    let bytes = github::download(&found.url, found.size, progress)?;
+    if bytes.len() < 2 || &bytes[..2] != b"MZ" {
+        return Err("Скачанный файл не похож на программу (exe)".into());
+    }
+    let new = exe.with_extension("new");
+    let old = exe.with_extension("old");
+    fs::write(&new, &bytes).map_err(|e| format!("Не удалось записать файл рядом с лаунчером: {e}"))?;
+    let _ = fs::remove_file(&old);
+    if let Err(e) = fs::rename(&exe, &old) {
+        let _ = fs::remove_file(&new);
+        return Err(format!("Не удалось заменить лаунчер (нет прав на папку?): {e}"));
+    }
+    if let Err(e) = fs::rename(&new, &exe) {
+        let _ = fs::rename(&old, &exe); // откат
+        return Err(format!("Не удалось заменить лаунчер: {e}"));
+    }
+    std::process::Command::new(&exe)
+        .arg("--after-update")
+        .spawn()
+        .map_err(|e| format!("Лаунчер обновлён, но не запустился сам ({e}). Запусти его вручную"))?;
+    Ok(())
 }

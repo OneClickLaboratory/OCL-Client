@@ -1,0 +1,80 @@
+package dev.ocl.client.module.render;
+
+import dev.ocl.client.module.Category;
+import dev.ocl.client.module.Module;
+import dev.ocl.client.setting.BoolSetting;
+import net.minecraft.client.OptionInstance;
+
+/** Отключает назойливые экранные эффекты. Только визуально, на геймплей не влияет. */
+public class NoRenderModule extends Module {
+    public static NoRenderModule INSTANCE;
+
+    // через настройки доступности игры (значение временно ставится в 0)
+    private final BoolSetting nausea = add(new BoolSetting("Тошнота и искажение портала", true));
+    private final BoolSetting darkness = add(new BoolSetting("Затемнение (Варден, Darkness)", true));
+    private final BoolSetting fovEffects = add(new BoolSetting("Изменение FOV от скорости/эффектов", false));
+    // через перехват отрисовки
+    private final BoolSetting fire = add(new BoolSetting("Огонь на экране", true));
+    private final BoolSetting water = add(new BoolSetting("Вода на экране", false));
+    private final BoolSetting inWall = add(new BoolSetting("Блок в стене (затемнение)", true));
+    private final BoolSetting pumpkin = add(new BoolSetting("Тыква на голове", true));
+    private final BoolSetting snow = add(new BoolSetting("Порошковый снег (заморозка)", true));
+    private final BoolSetting vignette = add(new BoolSetting("Виньетка по краям", false));
+    private final BoolSetting portal = add(new BoolSetting("Оверлей портала", true));
+    private final BoolSetting hurtTilt = add(new BoolSetting("Тряска камеры при уроне", false));
+    private final BoolSetting totem = add(new BoolSetting("Анимация тотема", false));
+    private final BoolSetting spyglass = add(new BoolSetting("Оверлей подзорной трубы", false));
+    private final BoolSetting bobber = add(new BoolSetting("Поплавок удочки (и леска)", false));
+
+    private final Double[] saved = new Double[3];
+
+    public NoRenderModule() {
+        super("NoRender", "Отключает экранные эффекты: тошноту, огонь, затемнение Хранителя, поплавок удочки и др.", Category.RENDER);
+        INSTANCE = this;
+    }
+
+    @Override public void onDisable() { restoreOptions(); }
+
+    @Override
+    public void onFrame() {
+        if (mc.options == null) return;
+        apply(mc.options.screenEffectScale(), 0, nausea.get());
+        apply(mc.options.darknessEffectScale(), 1, darkness.get());
+        apply(mc.options.fovEffectScale(), 2, fovEffects.get());
+    }
+
+    private void apply(OptionInstance<Double> opt, int i, boolean on) {
+        if (on) {
+            if (saved[i] == null) saved[i] = opt.get();
+            if (opt.get() != 0.0) opt.set(0.0);
+        } else if (saved[i] != null) {
+            opt.set(saved[i]);
+            saved[i] = null;
+        }
+    }
+
+    /** Возвращает настройки доступности игры к исходным значениям. */
+    public void restoreOptions() {
+        if (mc.options == null) return;
+        if (saved[0] != null) mc.options.screenEffectScale().set(saved[0]);
+        if (saved[1] != null) mc.options.darknessEffectScale().set(saved[1]);
+        if (saved[2] != null) mc.options.fovEffectScale().set(saved[2]);
+        saved[0] = saved[1] = saved[2] = null;
+    }
+
+    private static boolean on(BoolSetting s) {
+        return INSTANCE != null && INSTANCE.isEnabled() && s.get();
+    }
+
+    public static boolean noFire()     { return INSTANCE != null && on(INSTANCE.fire); }
+    public static boolean noWater()    { return INSTANCE != null && on(INSTANCE.water); }
+    public static boolean noInWall()   { return INSTANCE != null && on(INSTANCE.inWall); }
+    public static boolean noPumpkin()  { return INSTANCE != null && on(INSTANCE.pumpkin); }
+    public static boolean noSnow()     { return INSTANCE != null && on(INSTANCE.snow); }
+    public static boolean noVignette() { return INSTANCE != null && on(INSTANCE.vignette); }
+    public static boolean noPortal()   { return INSTANCE != null && on(INSTANCE.portal); }
+    public static boolean noHurtTilt() { return INSTANCE != null && on(INSTANCE.hurtTilt); }
+    public static boolean noTotem()    { return INSTANCE != null && on(INSTANCE.totem); }
+    public static boolean noSpyglass() { return INSTANCE != null && on(INSTANCE.spyglass); }
+    public static boolean noBobber()   { return INSTANCE != null && on(INSTANCE.bobber); }
+}

@@ -1,0 +1,36 @@
+package dev.ocl.client.module.hud;
+
+import dev.ocl.client.gui.Theme;
+import dev.ocl.client.module.HudModule;
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.util.Render2D;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+
+public class CoordinatesHud extends HudModule {
+    private final BoolSetting direction = add(new BoolSetting("Направление", true));
+
+    public CoordinatesHud() { super("Координаты", "XYZ и направление взгляда"); setEnabled(true); }
+
+    private String text() {
+        if (mc.player == null) return "XYZ: 0 0 0";
+        String text = String.format("XYZ: %d %d %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
+        if (direction.get()) text += "  |  " + mc.player.getDirection().getSerializedName();
+        return text;
+    }
+
+    @Override
+    public int[] hudBounds() {
+        return new int[]{6, mc.getWindow().getGuiScaledHeight() - 22, mc.font.width(text()) + 12, 16};
+    }
+
+    @Override
+    public void render(GuiGraphicsExtractor ctx) {
+        if (mc.player == null) return;
+        String text = text();
+        int w = mc.font.width(text) + 12;
+        int y = mc.getWindow().getGuiScaledHeight() - 22;
+        Render2D.round(ctx, 6, y, w, 16, Theme.hudBg());
+        ctx.fill(6, y, 8, y + 16, Theme.ACCENT);
+        ctx.text(mc.font, text, 12, y + 4, Theme.TEXT, true);
+    }
+}

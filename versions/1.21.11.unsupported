@@ -1,0 +1,11 @@
+# feature_id | причина (показывается в логе и в GUI; формат: одна строка на функцию)
+cosmetics.bandana | слои рендера игрока в 1.21.11 переписаны (OrderedRenderCommandQueue); BandanaFeatureRenderer не портирован
+cosmetics.back_tools | то же самое, BackToolsFeatureRenderer не портирован
+render.world_overlays | WorldCompat — заглушки: 3D-оверлеи (HitBox, HitRadius и т.п.) ничего не рисуют
+render.skybox | CustomSkyboxModule отключён: RenderPhase/небо переписаны
+render.glint | GlintDrawMixin исключён: класс RenderPhase больше не существует
+render.skin_textures | AbstractClientPlayerEntityMixin исключён: SkinTextures изменился
+optimization.entity | OptimizationEntityMixin исключён: диспетчеры рендера сущностей переписаны
+optimization.block_entity | OptimizationBlockEntityMixin исключён: диспетчер рендера блок-сущностей переписан
+gui.inventory_fade | HandledScreenFadeMixin пустой: прозрачность окна инвентаря отключена
+gui.chat_rmb | ChatScreenMixin без перехвата ПКМ по координатам
