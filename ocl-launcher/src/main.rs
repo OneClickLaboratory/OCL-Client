@@ -963,10 +963,11 @@ fn big_button(ui: &mut Ui, icon: Option<icons::Icon>, title: &str, sub: &str, ki
 
 // ───────────────────────── Ресурсы ─────────────────────────
 /// Доступные фоны: (название для подсказки, файл). Чтобы добавить фон — положи картинку в assets и допиши сюда.
-const BACKGROUNDS: [(&str, &[u8]); 3] = [
+const BACKGROUNDS: [(&str, &[u8]); 4] = [
     ("Пещера", include_bytes!("../assets/bg.jpg")),
     ("Океан", include_bytes!("../assets/bg_ocean.jpg")),
     ("Рассвет", include_bytes!("../assets/bg_dawn.jpg")),
+	("Эндер мир", include_bytes!("../assets/enderworld.jpg")),
 ];
 
 /// Сила размытия фона (на ширине 1280 px) — как у встроенных фонов.

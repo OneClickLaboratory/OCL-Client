@@ -4,7 +4,7 @@ use std::{io::Read, time::Duration};
 /// Версия лаунчера — меняй только здесь (должна совпадать с числом в имени ocl-launcher-X.Y.Z.exe).
 macro_rules! launcher_version {
     () => {
-        "1.1.0"
+        "1.2.0"
     };
 }
 pub const VERSION: &str = launcher_version!();
