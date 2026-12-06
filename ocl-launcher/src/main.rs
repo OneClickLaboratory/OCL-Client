@@ -102,7 +102,8 @@ struct App {
     online: bool,
     net_checking: bool,
     last_net: std::time::Instant,
-    bg: egui::TextureHandle,
+    bgs: Vec<egui::TextureHandle>, // сначала встроенные фоны (BACKGROUNDS), затем свои
+    bg_error: Option<String>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     ctx: egui::Context,
@@ -111,8 +112,11 @@ struct App {
 impl App {
     fn new(ctx: egui::Context) -> Self {
         let (tx, rx) = channel();
+        let mut cfg = Config::load();
+        let bgs = load_bgs(&ctx, &mut cfg);
+        cfg.background = cfg.background.min(bgs.len() - 1);
         let mut app = Self {
-            cfg: Config::load(),
+            cfg,
             builds: vec![],
             screen: Screen::Home,
             op: Op::Idle,
@@ -132,7 +136,8 @@ impl App {
             online: true,
             net_checking: false,
             last_net: std::time::Instant::now(),
-            bg: load_bg(&ctx),
+            bgs,
+            bg_error: None,
             tx,
             rx,
             ctx,
@@ -140,6 +145,69 @@ impl App {
         app.start_scan();
         app.start_net_check();
         app
+    }
+
+    /// Кнопка «+»: выбрать свою картинку, размыть, скопировать в папку лаунчера и выбрать её.
+    fn add_custom_background(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Выбери картинку для фона")
+            .add_filter("Картинки", &["png", "jpg", "jpeg", "webp", "bmp"])
+            .pick_file()
+        else {
+            return;
+        };
+        self.bg_error = None;
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                self.bg_error = Some(format!("Не удалось прочитать файл: {e}"));
+                return;
+            }
+        };
+        let img = match blurred_image(&bytes) {
+            Ok(i) => i,
+            Err(e) => {
+                self.bg_error = Some(e);
+                return;
+            }
+        };
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_else(|| "img".into());
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let file = format!("bg-{stamp}.{ext}");
+        let dir = config::backgrounds_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        if let Err(e) = std::fs::write(dir.join(&file), &bytes) {
+            self.bg_error = Some(format!("Не удалось сохранить фон: {e}"));
+            return;
+        }
+        let tex = self.ctx.load_texture(format!("bg-custom-{stamp}"), img, egui::TextureOptions::LINEAR);
+        self.bgs.push(tex);
+        self.cfg.custom_backgrounds.push(file);
+        self.cfg.background = self.bgs.len() - 1;
+        self.cfg.save();
+    }
+
+    /// Удаляет свой фон по номеру в общем списке.
+    fn remove_custom_background(&mut self, i: usize) {
+        let first = BACKGROUNDS.len();
+        if i < first || i >= self.bgs.len() {
+            return;
+        }
+        let file = self.cfg.custom_backgrounds.remove(i - first);
+        let _ = std::fs::remove_file(config::backgrounds_dir().join(file));
+        self.bgs.remove(i);
+        if self.cfg.background == i {
+            self.cfg.background = 0;
+        } else if self.cfg.background > i {
+            self.cfg.background -= 1;
+        }
+        self.cfg.save();
     }
 
     fn start_net_check(&mut self) {
@@ -358,7 +426,8 @@ impl App {
     fn paint_background(&self, ctx: &egui::Context) {
         let screen = ctx.screen_rect();
         let p = ctx.layer_painter(egui::LayerId::background());
-        let ts = self.bg.size_vec2();
+        let bg = &self.bgs[self.cfg.background.min(self.bgs.len() - 1)];
+        let ts = bg.size_vec2();
         let (ta, sa) = (ts.x / ts.y, screen.width() / screen.height());
         let uv = if sa > ta {
             let vh = ta / sa;
@@ -367,7 +436,7 @@ impl App {
             let uw = sa / ta;
             Rect::from_min_max(pos2((1.0 - uw) / 2.0, 0.0), pos2((1.0 + uw) / 2.0, 1.0))
         };
-        p.image(self.bg.id(), screen, uv, Color32::WHITE);
+        p.image(bg.id(), screen, uv, Color32::WHITE);
         // лёгкое затемнение, чтобы текст читался
         p.rect_filled(screen, 0.0, Color32::from_black_alpha(105));
     }
@@ -637,11 +706,84 @@ impl App {
         }
         ui.add_space(10.0);
         card(ui, |ui| {
+            ui.label(b("Фон", 14.5));
+            ui.add_space(8.0);
+            let mut picked = None;
+            let mut remove = None;
+            let mut add = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+                for i in 0..self.bgs.len() {
+                    let name = BACKGROUNDS.get(i).map_or("Свой фон", |(n, _)| *n);
+                    let tex = &self.bgs[i];
+                    let (rect, resp) = ui.allocate_exact_size(vec2(76.0, 76.0), Sense::click());
+                    // квадратный кадр по центру картинки
+                    let ts = tex.size_vec2();
+                    let uv = if ts.x > ts.y {
+                        let w = ts.y / ts.x;
+                        Rect::from_min_max(pos2((1.0 - w) / 2.0, 0.0), pos2((1.0 + w) / 2.0, 1.0))
+                    } else {
+                        let h = ts.x / ts.y;
+                        Rect::from_min_max(pos2(0.0, (1.0 - h) / 2.0), pos2(1.0, (1.0 + h) / 2.0))
+                    };
+                    let p = ui.painter();
+                    p.image(tex.id(), rect, uv, Color32::WHITE);
+                    if self.cfg.background == i {
+                        p.rect_stroke(rect.expand(2.0), Rounding::same(2.0), Stroke::new(2.0, ACCENT));
+                    } else if resp.hovered() {
+                        p.rect_stroke(rect, Rounding::same(0.0), Stroke::new(1.5, ACCENT.gamma_multiply(0.7)));
+                    }
+                    if resp.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    let resp = resp.on_hover_text(name);
+                    if resp.clicked() {
+                        picked = Some(i);
+                    }
+                    if i >= BACKGROUNDS.len() {
+                        resp.context_menu(|ui| {
+                            if ui.button("Удалить фон").clicked() {
+                                remove = Some(i);
+                                ui.close_menu();
+                            }
+                        });
+                    }
+                }
+
+                // квадратик «+» — добавить свою картинку
+                let (rect, resp) = ui.allocate_exact_size(vec2(76.0, 76.0), Sense::click());
+                let hov = resp.hovered();
+                let col = if hov { ACCENT } else { Color32::from_gray(190) };
+                let p = ui.painter();
+                p.rect_filled(rect, 0.0, glass(if hov { 210 } else { 160 }));
+                let c = rect.center();
+                p.rect_filled(Rect::from_center_size(c, vec2(32.0, 5.0)), Rounding::same(2.0), col);
+                p.rect_filled(Rect::from_center_size(c, vec2(5.0, 32.0)), Rounding::same(2.0), col);
+                if hov {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if resp.on_hover_text("Добавить свою картинку").clicked() {
+                    add = true;
+                }
+            });
+            if let Some(e) = &self.bg_error {
+                ui.add_space(6.0);
+                ui.label(RichText::new(e).color(RED).size(12.0));
+            }
+            if let Some(i) = remove {
+                self.remove_custom_background(i);
+            } else if let Some(i) = picked {
+                self.cfg.background = i;
+                self.cfg.save();
+            }
+            if add {
+                self.add_custom_background();
+            }
+        });
+        ui.add_space(10.0);
+        card(ui, |ui| {
             ui.label(b(format!("Версия лаунчера: {}", github::VERSION), 14.5));
         });
-        ui.add_space(12.0);
-        ui.label(RichText::new(format!("Обновления: github.com/{}", config::REPO)).color(DIM).size(12.0));
-        ui.label(RichText::new(format!("Конфиг: {}", config::config_path().display())).color(DIM).size(11.0));
     }
 }
 
@@ -820,16 +962,55 @@ fn big_button(ui: &mut Ui, icon: Option<icons::Icon>, title: &str, sub: &str, ki
 }
 
 // ───────────────────────── Ресурсы ─────────────────────────
-fn load_bg(ctx: &egui::Context) -> egui::TextureHandle {
-    let img = image::load_from_memory(include_bytes!("../assets/bg.jpg"))
-        .expect("bg.jpg")
-        .to_rgba8();
-    let size = [img.width() as usize, img.height() as usize];
-    ctx.load_texture(
-        "bg",
-        egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-        egui::TextureOptions::LINEAR,
-    )
+/// Доступные фоны: (название для подсказки, файл). Чтобы добавить фон — положи картинку в assets и допиши сюда.
+const BACKGROUNDS: [(&str, &[u8]); 3] = [
+    ("Пещера", include_bytes!("../assets/bg.jpg")),
+    ("Океан", include_bytes!("../assets/bg_ocean.jpg")),
+    ("Рассвет", include_bytes!("../assets/bg_dawn.jpg")),
+];
+
+/// Сила размытия фона (на ширине 1280 px) — как у встроенных фонов.
+const BG_BLUR_SIGMA: f32 = 3.0;
+
+/// Декодирует картинку и размывает её. Сначала уменьшаем до 1280 px: так быстрее,
+/// а на размытом фоне потери резкости всё равно не видно.
+fn blurred_image(bytes: &[u8]) -> Result<egui::ColorImage, String> {
+    let img = image::load_from_memory(bytes)
+        .map_err(|e| format!("Не удалось открыть картинку (подойдут PNG, JPG, WEBP, BMP): {e}"))?;
+    let img = img.resize(1280, 1280, image::imageops::FilterType::Triangle);
+    let blurred = image::imageops::blur(&img.to_rgba8(), BG_BLUR_SIGMA);
+    let size = [blurred.width() as usize, blurred.height() as usize];
+    Ok(egui::ColorImage::from_rgba_unmultiplied(size, blurred.as_raw()))
+}
+
+/// Встроенные фоны, затем свои. Своих, которые не удалось открыть, из конфига убираем.
+fn load_bgs(ctx: &egui::Context, cfg: &mut Config) -> Vec<egui::TextureHandle> {
+    let mut out: Vec<egui::TextureHandle> = BACKGROUNDS
+        .iter()
+        .enumerate()
+        .map(|(i, (name, bytes))| {
+            let img = image::load_from_memory(bytes)
+                .unwrap_or_else(|_| panic!("фон {name}"))
+                .to_rgba8();
+            let size = [img.width() as usize, img.height() as usize];
+            ctx.load_texture(
+                format!("bg{i}"),
+                egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
+                egui::TextureOptions::LINEAR,
+            )
+        })
+        .collect();
+    let dir = config::backgrounds_dir();
+    let mut kept = Vec::new();
+    for file in &cfg.custom_backgrounds {
+        let img = std::fs::read(dir.join(file)).ok().and_then(|b| blurred_image(&b).ok());
+        if let Some(img) = img {
+            out.push(ctx.load_texture(format!("bg-custom-{file}"), img, egui::TextureOptions::LINEAR));
+            kept.push(file.clone());
+        }
+    }
+    cfg.custom_backgrounds = kept;
+    out
 }
 
 /// Берём системный Segoe UI (есть на любом Windows) — выглядит нативно и поддерживает кириллицу.
@@ -945,6 +1126,7 @@ fn main() -> eframe::Result<()> {
             .with_resizable(true)
             .with_maximize_button(true)
             .with_icon(app_icon()),
+        centered: true, // окно при запуске — по центру экрана
         ..Default::default()
     };
     eframe::run_native(

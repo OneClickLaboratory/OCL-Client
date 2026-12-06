@@ -19,6 +19,10 @@ pub struct Config {
     pub manual_builds: Vec<ManualBuild>,
     /// id сборки -> тег релиза, который мы туда ставили
     pub installed: HashMap<String, String>,
+    /// Номер выбранного фона в списке BACKGROUNDS (main.rs)
+    pub background: usize,
+    /// Свои фоны: имена файлов в папке backgrounds рядом с конфигом
+    pub custom_backgrounds: Vec<String>,
 }
 
 impl Default for Config {
@@ -28,6 +32,8 @@ impl Default for Config {
             selected: None,
             manual_builds: Vec::new(),
             installed: HashMap::new(),
+            background: 0,
+            custom_backgrounds: Vec::new(),
         }
     }
 }
@@ -37,6 +43,11 @@ pub fn config_path() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("OCLLauncher").join("config.json")
+}
+
+/// Папка, куда копируются выбранные пользователем фоны.
+pub fn backgrounds_dir() -> PathBuf {
+    config_path().with_file_name("backgrounds")
 }
 
 impl Config {
