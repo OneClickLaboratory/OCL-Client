@@ -15,3 +15,12 @@ mixin/extra/KeySoundMixin.java, MouseClickSoundMixin.java — новые сиг�
 resources/assets/oclclient/lang/en_us.json — ключ категории key.category.oclclient.main.
 
 Публичные сигнатуры Compat/WorldCompat/OclScreen в src/main и здесь ДОЛЖНЫ совпадать.
+
+=== Косметика / броня на 1.21.11 (добавлено) ===
+mixin/extra/PlayerEntityRendererMixin.java      — дескриптор updateRenderState(PlayerLikeEntity,...): метка «это я» снова ставится
+mixin/extra/AbstractClientPlayerEntityMixin.java — getSkin() + новый SkinTextures (плащ/скин)
+mixin/extra/ArmorFeatureRendererMixin.java      — render(..., OrderedRenderCommandQueue, ...): скрыть / прозрачность / Fake Trim
+mixin/extra/EquipmentRendererMixin.java         — Fake Trim, armorTranslucent вместо armorCutoutNoCull, альфа в getDyeColor
+mixin/extra/ShieldCosmeticMixin.java + cosmetics/ShieldDraw.java — щит через очередь команд
+cosmetics/BandanaFeatureRenderer.java           — бандана через submitModelPart
+cosmetics/BackToolsFeatureRenderer.java         — заглушка (не портировано)

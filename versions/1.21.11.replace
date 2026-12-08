@@ -7,8 +7,6 @@ net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents => net.fabricmc.fa
 # ModelTransformationMode переехал (по отчёту компилятора)
 net.minecraft.item.ModelTransformationMode => net.minecraft.client.render.item.ModelTransformationMode
 
-# Бандана и инструменты на спине: слои рендера игрока в 1.21.11 переписаны (OrderedRenderCommandQueue) — пока отключены
+# Бандана включена (есть версия под OrderedRenderCommandQueue в overlay/1.21.11). Инструменты на спине в 1.21.11 пока отключены
 import dev.ocl.client.cosmetics.BackToolsFeatureRenderer; =>
-import dev.ocl.client.cosmetics.BandanaFeatureRenderer; =>
-helper.register(new BandanaFeatureRenderer(per)); =>
 helper.register(new BackToolsFeatureRenderer(per)); =>

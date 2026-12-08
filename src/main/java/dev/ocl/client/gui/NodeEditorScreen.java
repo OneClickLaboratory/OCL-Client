@@ -42,6 +42,20 @@ public class NodeEditorScreen extends OclScreen {
     private int curScript = 1;
     private final Map<Integer, double[]> pans = new HashMap<>();
     private double panX = 20, panY = 20;
+    /** Масштаб холста (колесо мыши). Центр масштабирования — курсор. */
+    private double zoom = 1.0;
+    private static final double ZMIN = 0.35, ZMAX = 2.0;
+    private static final int CX0 = PALETTE + 16, CY0 = TOP + 6;
+    // видимая часть холста в координатах без масштаба: по ней отсекаются невидимые блоки и провода
+    private int viewX0, viewY0, viewX1, viewY1;
+    /** Упрощённая отрисовка при сильном отдалении: без полей, подписей и сетки — иначе кадр рисуется слишком долго. */
+    private boolean lod;
+    private static final double LOD_ZOOM = 0.7;
+    /** Блоки текущего скрипта по id: нужны, чтобы за O(1) найти конец провода (раньше порты каждого блока заново собирались в карту каждый кадр). */
+    private final Map<Integer, Node> nodeById = new HashMap<>();
+    /** Раскладка блока зависит только от его типа, поэтому считается один раз и больше не пересоздаётся каждый кадр. */
+    private final Map<Type, Layout> layouts = new IdentityHashMap<>();
+    private final Set<String> linkedIn = new HashSet<>();
     private double paletteScroll, sideContentH;
     private Node selected;
     private String hint = "";
@@ -121,6 +135,7 @@ public class NodeEditorScreen extends OclScreen {
         curScript = graph.scripts.get(0).id;
         panX = 20;
         panY = 20;
+        zoom = 1.0;
         menuOpen = false;
         dropLabels = null;
         cancelEdit();
@@ -364,6 +379,15 @@ public class NodeEditorScreen extends OclScreen {
         if (c != null) { selected = c; changed(true); }
     }
 
+    /** Экран → координаты холста без масштаба (в них хранятся попадания по блокам, портам и полям). */
+    private double zx(double sx) { return CX0 + (sx - CX0) / zoom; }
+    private double zy(double sy) { return CY0 + (sy - CY0) / zoom; }
+    /** Координаты холста без масштаба → экран. */
+    private int toSx(double ux) { return (int) Math.round(CX0 + (ux - CX0) * zoom); }
+    private int toSy(double uy) { return (int) Math.round(CY0 + (uy - CY0) * zoom); }
+    /** Радиус попадания по порту: на экране не меньше базового даже при уменьшении. */
+    private double portR(double base) { return Math.max(base, base / zoom); }
+
     private Node nodeAt(double mx, double my) {
         for (int i = nodeHits.size() - 1; i >= 0; i--) {
             NodeHit h = nodeHits.get(i);
@@ -414,6 +438,10 @@ public class NodeEditorScreen extends OclScreen {
             return true;
         }
         if (!onCanvas(mx, my)) return super.mouseClicked(mx, my, button);
+        // дальше работаем в координатах холста без масштаба; меню, которые открываются у курсора, — в экранных
+        final double smx = mx, smy = my;
+        mx = zx(smx);
+        my = zy(smy);
 
         // удалить блок крестиком
         for (int i = 0; i < closeBoxes.size(); i++) {
@@ -426,7 +454,7 @@ public class NodeEditorScreen extends OclScreen {
         // порты
         for (int i = ports.size() - 1; i >= 0; i--) {
             PortHit p = ports.get(i);
-            if (Math.abs(mx - p.x) <= 6 && Math.abs(my - p.y) <= 6) {
+            if (Math.abs(mx - p.x) <= portR(6) && Math.abs(my - p.y) <= portR(6)) {
                 if (button == 1) {
                     graph.links.removeIf(l -> p.output ? (l.from == p.node.id && l.fromPort.equals(p.port.id)) : (l.to == p.node.id && l.toPort.equals(p.port.id)));
                     changed(true);
@@ -462,7 +490,7 @@ public class NodeEditorScreen extends OclScreen {
         if (n != null) {
             selected = n;
             bringToFront(n);
-            if (button == 1) { openNodeMenu(n, (int) mx, (int) my); return true; }
+            if (button == 1) { openNodeMenu(n, (int) smx, (int) smy); return true; }
             dragNode = n;
             dragDx = mx - (n.x + panX);
             dragDy = my - (n.y + panY);
@@ -472,8 +500,8 @@ public class NodeEditorScreen extends OclScreen {
             // ПКМ по пустому месту: меню добавления блока
             selected = null;
             menuOpen = true;
-            menuX = (int) mx;
-            menuY = (int) my;
+            menuX = (int) smx;
+            menuY = (int) smy;
             menuWx = mx - panX;
             menuWy = my - panY;
             menuQuery = "";
@@ -534,7 +562,7 @@ public class NodeEditorScreen extends OclScreen {
             editBuf = "";
             editMax = 40;
         });
-        openDrop(f.x, f.y + ROW, Math.max(f.w, 150), labels, acts);
+        openDrop(toSx(f.x), toSy(f.y + ROW), Math.max(f.w, 150), labels, acts);
     }
 
     private void openFnPicker(FieldHit f, String cur) {
@@ -546,7 +574,7 @@ public class NodeEditorScreen extends OclScreen {
             labels.add((name.equals(cur) ? "● " : "") + name);
             acts.add(() -> { f.node.params.put(f.param.id, name); changed(true); });
         }
-        openDrop(f.x, f.y + ROW, Math.max(f.w, 130), labels, acts);
+        openDrop(toSx(f.x), toSy(f.y + ROW), Math.max(f.w, 130), labels, acts);
     }
 
     private void openNodeMenu(Node n, int x, int y) {
@@ -569,22 +597,23 @@ public class NodeEditorScreen extends OclScreen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (dragNode != null) {
-            dragNode.x = mx - dragDx - panX;
-            dragNode.y = my - dragDy - panY;
+            dragNode.x = zx(mx) - dragDx - panX;
+            dragNode.y = zy(my) - dragDy - panY;
             dirty = true;
             return true;
         }
-        if (panning) { panX += dx; panY += dy; return true; }
-        if (wireNode != null) { wireX = mx; wireY = my; return true; }
+        if (panning) { panX += dx / zoom; panY += dy / zoom; return true; }
+        if (wireNode != null) { wireX = zx(mx); wireY = zy(my); return true; }
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         if (wireNode != null) {
+            double ux = zx(mx), uy = zy(my);
             for (int i = ports.size() - 1; i >= 0; i--) {
                 PortHit p = ports.get(i);
-                if (p.node == wireNode || Math.abs(mx - p.x) > 8 || Math.abs(my - p.y) > 8) continue;
+                if (p.node == wireNode || Math.abs(ux - p.x) > portR(8) || Math.abs(uy - p.y) > portR(8)) continue;
                 if (wireFromOutput && !p.output) {
                     if (graph.connect(wireNode.id, wirePort.id, p.node.id, p.port.id)) { changed(true); hint = ""; }
                     else hint = refuse(wireNode, wirePort, p.node, p.port);
@@ -606,8 +635,16 @@ public class NodeEditorScreen extends OclScreen {
         if (menuOpen) { menuScroll = Math.max(0, menuScroll - v); return true; }
         if (dropLabels != null) return true;
         if (mx < PALETTE + 8) { paletteScroll = Math.max(0, paletteScroll - v * 20); return true; }
-        if (Compat.shiftDown()) panX += v * 24;
-        else panY += v * 24;
+        // Shift + колесо — сдвиг вбок, Ctrl + колесо — вверх/вниз, просто колесо — масштаб вокруг курсора
+        if (Compat.shiftDown()) { panX += v * 24 / zoom; return true; }
+        if (Compat.ctrlDown()) { panY += v * 24 / zoom; return true; }
+        if (!onCanvas(mx, my)) return true;
+        double z0 = zoom, z1 = Math.max(ZMIN, Math.min(ZMAX, z0 * Math.pow(1.1, v)));
+        if (z1 == z0) return true;
+        double ux0 = zx(mx), uy0 = zy(my);
+        zoom = z1;
+        panX += zx(mx) - ux0;
+        panY += zy(my) - uy0;
         return true;
     }
 
@@ -768,6 +805,32 @@ public class NodeEditorScreen extends OclScreen {
     // ---------------- раскладка блока ----------------
     private record RowDef(Port left, Port right, Param field) {}
 
+    private record PortPos(Port port, int dy) {}
+    private static final class Layout {
+        final List<RowDef> rows;
+        final int h;
+        /** Положение порта по вертикали от верха блока: ключ «>id» (выход) или «<id» (вход). */
+        final Map<String, PortPos> pos = new HashMap<>();
+        Layout(List<RowDef> rows) { this.rows = rows; this.h = HEAD + rows.size() * ROW + 6; }
+    }
+
+    private Layout layout(Node n) {
+        Type t = n.def();
+        Layout l = layouts.get(t);
+        if (l == null) {
+            l = new Layout(rows(n));
+            int ry = HEAD + 2;
+            for (RowDef r : l.rows) {
+                int dy = ry + ROW / 2 - 1;
+                if (r.left != null) l.pos.put("<" + r.left.id, new PortPos(r.left, dy));
+                if (r.right != null) l.pos.put(">" + r.right.id, new PortPos(r.right, dy));
+                ry += ROW;
+            }
+            layouts.put(t, l);
+        }
+        return l;
+    }
+
     private List<RowDef> rows(Node n) {
         Type t = n.def();
         List<RowDef> r = new ArrayList<>();
@@ -834,6 +897,8 @@ public class NodeEditorScreen extends OclScreen {
 
     private String portType(Node n, Port p) {
         if (p.flow) return "flow";
+        // у большинства портов тип задан прямо в описании — обходить граф ради этого не нужно
+        if (!p.dtype.startsWith("=") && !n.type.equals("var.get")) return p.dtype;
         String t = graph.outType(n, p);
         return t.startsWith("=") ? "any" : t;
     }
@@ -864,6 +929,8 @@ public class NodeEditorScreen extends OclScreen {
         // пока открыто меню, под ним ничего не подсвечивается и не нажимается
         boolean covered = menuOpen || dropLabels != null;
         int hmx = covered ? -1000 : mx, hmy = covered ? -1000 : my;
+        // то же положение курсора в координатах холста без масштаба: по ним подсвечиваются блоки и порты
+        int uhx = covered ? -1000 : (int) zx(mx), uhy = covered ? -1000 : (int) zy(my);
 
         ctx.fill(0, 0, width, height, 0xE00B0B0E);
         Render2D.round(ctx, 6, 6, width - 12, height - 12, Theme.bg());
@@ -893,10 +960,24 @@ public class NodeEditorScreen extends OclScreen {
         int cx0 = PALETTE + 16, cy0 = TOP + 6, cx1 = (showCode ? width - codeW() - 6 : width - 10), cy1 = height - 12;
         Render2D.round(ctx, cx0, cy0, cx1 - cx0, cy1 - cy0, 0xFF101015);
         ctx.enableScissor(cx0, cy0, cx1, cy1);
+        // всё, что внутри холста, рисуем в масштабе; обрезка (scissor) уже задана в экранных координатах
+        Compat.push(ctx);
+        Compat.translate(ctx, cx0, cy0, 0);
+        Compat.scale(ctx, zoom, zoom, 1);
+        Compat.translate(ctx, -cx0, -cy0, 0);
+        int ucx1 = cx0 + (int) Math.ceil((cx1 - cx0) / zoom), ucy1 = cy0 + (int) Math.ceil((cy1 - cy0) / zoom);
+        viewX0 = cx0; viewY0 = cy0; viewX1 = ucx1; viewY1 = ucy1;
+        lod = zoom < LOD_ZOOM;
+        linkedIn.clear();
+        for (Link lk : graph.links) linkedIn.add(lk.to + ":" + lk.toPort);
+        nodeById.clear();
+        for (Node nd : graph.nodes) nodeById.put(nd.id, nd);
         // сетка из точек
-        int step = 24;
+        // при отдалении точки реже (шаг растёт), иначе их тысячи и каждая — отдельный элемент отрисовки
+        int step = zoom >= 0.8 ? 24 : 24 * (int) Math.ceil(36.0 / (24 * zoom));
+        int dot = zoom >= 1 ? 1 : (int) Math.ceil(1 / zoom);
         int gx0 = (int) (((panX % step) + step) % step), gy0 = (int) (((panY % step) + step) % step);
-        for (int gx = cx0 + gx0; gx < cx1; gx += step) for (int gy = cy0 + gy0; gy < cy1; gy += step) ctx.fill(gx, gy, gx + 1, gy + 1, 0xFF23232B);
+        for (int gx = cx0 + gx0; gx < ucx1; gx += step) for (int gy = cy0 + gy0; gy < ucy1; gy += step) ctx.fill(gx, gy, gx + dot, gy + dot, 0xFF23232B);
 
         // блоки текущего скрипта (раскладка + провода считаются по тем же координатам)
         Map<Integer, int[]> heights = new HashMap<>();
@@ -904,7 +985,7 @@ public class NodeEditorScreen extends OclScreen {
         for (Node n : graph.nodes) {
             if (n.script != curScript || n.def() == null) continue;
             any = true;
-            drawNode(ctx, tr, n, hmx, hmy, heights);
+            drawNode(ctx, tr, n, uhx, uhy, heights);
         }
         // провода поверх блоков, но под курсором
         for (Link l : graph.links) {
@@ -917,17 +998,18 @@ public class NodeEditorScreen extends OclScreen {
             PortHit a = findPort(wireNode.id, wirePort.id, wireFromOutput);
             if (a != null) wire(ctx, wireFromOutput ? a.x : (int) wireX, wireFromOutput ? a.y : (int) wireY, wireFromOutput ? (int) wireX : a.x, wireFromOutput ? (int) wireY : a.y, 0xFFFFC840);
         }
+        Compat.pop(ctx);
         if (!any) {
             ctx.drawText(tr, "Пусто. Нажми ПРАВОЙ кнопкой по холсту — откроется меню блоков (группы и поиск).", cx0 + 16, cy0 + 24, Theme.TEXT_DIM, false);
             ctx.drawText(tr, "Начни с группы «Событие». Тяни от кружка к кружку, чтобы соединить. ПКМ по кружку — убрать провод.", cx0 + 16, cy0 + 38, Theme.TEXT_DIM, false);
         }
         Script cs = graph.script(curScript);
-        if (cs != null) ctx.drawText(tr, "Скрипт: " + cs.name, cx0 + 8, cy0 + 6, 0xFF5A5A66, false);
+        if (cs != null) ctx.drawText(tr, "Скрипт: " + cs.name + "  ·  " + Math.round(zoom * 100) + "%", cx0 + 8, cy0 + 6, 0xFF5A5A66, false);
         ctx.disableScissor();
 
         // подсказка с типом порта
-        if (!covered0(hmx)) for (PortHit ph : ports) {
-            if (ph.port.flow || Math.abs(hmx - ph.x) > 6 || Math.abs(hmy - ph.y) > 6) continue;
+        if (!covered0(hmx) && onCanvas(hmx, hmy)) for (PortHit ph : ports) {
+            if (ph.port.flow || Math.abs(uhx - ph.x) > portR(6) || Math.abs(uhy - ph.y) > portR(6)) continue;
             String tip = NodeGraph.typeLabel(portType(ph.node, ph.port)) + (ph.output ? " (выход)" : " (вход)");
             int tw = tr.getWidth(tip) + 8, tx = Math.min(hmx + 10, cx1 - tw - 2);
             Render2D.round(ctx, tx, hmy - 16, tw, 13, 0xF0101015);
@@ -1107,7 +1189,7 @@ public class NodeEditorScreen extends OclScreen {
     private void addNodeAtView(String type, String varName) {
         int cx0 = PALETTE + 16, cy0 = TOP + 6;
         int k = graph.nodeCount(curScript) % 6;
-        double x = cx0 + 30 - panX + k * 22, y = cy0 + 30 - panY + k * 22;
+        double x = cx0 + 30 / zoom - panX + k * 22, y = cy0 + 30 / zoom - panY + k * 22;
         Node n = graph.add(type, Math.round(x / 4) * 4.0, Math.round(y / 4) * 4.0, curScript);
         if (n == null) return;
         n.params.put("name", varName);
@@ -1115,9 +1197,17 @@ public class NodeEditorScreen extends OclScreen {
         changed(true);
     }
 
+    private void addPort(Node n, Port p, boolean output, int x, int y) {
+        ports.add(new PortHit(n, p, output, x, y));
+    }
+
+    /** Положение порта считается по раскладке типа и координатам блока — блок не обязан быть на экране. */
     private PortHit findPort(int nodeId, String portId, boolean output) {
-        for (PortHit p : ports) if (p.node.id == nodeId && p.port.id.equals(portId) && p.output == output) return p;
-        return null;
+        Node n = nodeById.get(nodeId);
+        if (n == null || n.def() == null) return null;
+        PortPos pp = layout(n).pos.get((output ? ">" : "<") + portId);
+        if (pp == null) return null;
+        return new PortHit(n, pp.port, output, (int) (n.x + panX) + (output ? NODE_W : 0), (int) (n.y + panY) + pp.dy);
     }
 
     private int topBtn(DrawContext ctx, TextRenderer tr, int mx, int my, int right, String label, Runnable a) {
@@ -1131,9 +1221,44 @@ public class NodeEditorScreen extends OclScreen {
 
     private void drawNode(DrawContext ctx, TextRenderer tr, Node n, int mx, int my, Map<Integer, int[]> heights) {
         Type t = n.def();
-        List<RowDef> rows = rows(n);
+        Layout lay = layout(n);
+        List<RowDef> rows = lay.rows;
         int x = (int) (n.x + panX), y = (int) (n.y + panY);
-        int h = HEAD + rows.size() * ROW + 6;
+        int h = lay.h;
+        // блок за пределами видимой части: не рисуем (порты для проводов считаются по раскладке в findPort)
+        if (x + NODE_W + 8 < viewX0 || x - 8 > viewX1 || y + h + 8 < viewY0 || y - 8 > viewY1) return;
+        if (lod) {
+            // упрощённый блок: меньше элементов отрисовки, но весь текст на месте
+            int lc = catColor(t.cat) & 0x00FFFFFF | 0xFF000000;
+            ctx.fill(x - 1, y - 1, x + NODE_W + 1, y + h + 1, n == selected ? 0xFFFFFFFF : 0xFF2A2A33);
+            ctx.fill(x, y, x + NODE_W, y + h, Theme.CARD);
+            ctx.fill(x, y, x + NODE_W, y + HEAD, lc);
+            ctx.drawText(tr, tr.trimToWidth(t.title, NODE_W - 12), x + 5, y + 4, 0xFF111114, false);
+            nodeHits.add(new NodeHit(n, x, y, NODE_W, h));
+            boolean fieldBg = zoom >= 0.5;
+            int sry = y + HEAD + 2;
+            for (RowDef r : rows) {
+                int scy = sry + ROW / 2 - 1;
+                if (r.left != null) {
+                    addPort(n, r.left, false, x, scy);
+                    ctx.fill(x - 3, scy - 3, x + 3, scy + 3, r.left.flow ? 0xFFE8E8EE : 0xFF000000 | typeColor(portType(n, r.left)));
+                    if (!r.left.flow) {
+                        if (r.field != null && !linkedIn.contains(n.id + ":" + r.left.id)) lodField(ctx, tr, n, r.field, x + 10, sry, NODE_W - 20, fieldBg);
+                        else ctx.drawText(tr, tr.trimToWidth(r.left.label, NODE_W - 24), x + 10, sry + 2, Theme.TEXT_DIM, false);
+                    }
+                } else if (r.field != null) {
+                    lodField(ctx, tr, n, r.field, x + 8, sry, NODE_W - 16, fieldBg);
+                }
+                if (r.right != null) {
+                    addPort(n, r.right, true, x + NODE_W, scy);
+                    ctx.fill(x + NODE_W - 3, scy - 3, x + NODE_W + 3, scy + 3, r.right.flow ? 0xFFE8E8EE : 0xFF000000 | typeColor(portType(n, r.right)));
+                    String lab = r.right.label;
+                    if (!lab.isEmpty()) ctx.drawText(tr, lab, x + NODE_W - 10 - tr.getWidth(lab), sry + 2, Theme.TEXT_DIM, false);
+                }
+                sry += ROW;
+            }
+            return;
+        }
         int col = catColor(t.cat);
         boolean sel = n == selected;
         Render2D.round(ctx, x - 1, y - 1, NODE_W + 2, h + 2, sel ? 0xFFFFFFFF : 0xFF2A2A33);
@@ -1150,11 +1275,11 @@ public class NodeEditorScreen extends OclScreen {
         for (RowDef r : rows) {
             int cy = ry + ROW / 2 - 1;
             if (r.left != null) {
-                Link l = graph.linkInto(n.id, r.left.id);
+                boolean linked = linkedIn.contains(n.id + ":" + r.left.id);
                 drawPort(ctx, x, cy, r.left, typeColor(portType(n, r.left)));
-                ports.add(new PortHit(n, r.left, false, x, cy));
+                addPort(n, r.left, false, x, cy);
                 if (!r.left.flow) {
-                    if (l == null && r.field != null) {
+                    if (!linked && r.field != null) {
                         fields.add(new FieldHit(n, r.field, x + 10, ry, NODE_W - 20));
                         drawField(ctx, tr, n, r.field, x + 10, ry, NODE_W - 20, mx, my);
                     } else ctx.drawText(tr, tr.trimToWidth(r.left.label, NODE_W - 24), x + 10, ry + 2, Theme.TEXT_DIM, false);
@@ -1165,13 +1290,23 @@ public class NodeEditorScreen extends OclScreen {
             }
             if (r.right != null) {
                 drawPort(ctx, x + NODE_W, cy, r.right, typeColor(portType(n, r.right)));
-                ports.add(new PortHit(n, r.right, true, x + NODE_W, cy));
+                addPort(n, r.right, true, x + NODE_W, cy);
                 String lab = r.right.label;
                 if (!lab.isEmpty()) ctx.drawText(tr, lab, x + NODE_W - 10 - tr.getWidth(lab), ry + 2, Theme.TEXT_DIM, false);
             }
             ry += ROW;
         }
         heights.put(n.id, new int[]{h});
+    }
+
+    /** Поле в упрощённом режиме: одна подложка (или без неё) и одна строка текста «название: значение». */
+    private void lodField(DrawContext ctx, TextRenderer tr, Node n, Param p, int x, int y, int w, boolean bg) {
+        if (bg) ctx.fill(x, y, x + w, y + ROW - 2, 0xFF1A1A21);
+        String val = n.param(p.id);
+        if (p.type.equals("bool")) val = val.equals("true") ? "да" : "нет";
+        if (val.isEmpty()) val = p.type.equals("var") || p.type.equals("fn") ? "выбрать…" : "…";
+        int vcol = p.type.equals("var") ? 0xFFFF8A5C : p.type.equals("fn") ? 0xFFF06EB0 : Theme.TEXT;
+        ctx.drawText(tr, tr.trimToWidth(p.label + ": " + val, w - 8), x + 4, y + 2, vcol, false);
     }
 
     private void drawPort(DrawContext ctx, int x, int y, Port p, int col) {
@@ -1202,8 +1337,28 @@ public class NodeEditorScreen extends OclScreen {
 
     private void wire(DrawContext ctx, int x1, int y1, int x2, int y2, int color) {
         double dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
+        // провод целиком за пределами видимой части холста — не рисуем
+        if (Math.max(x1, x2) + dx < viewX0 || Math.min(x1, x2) - dx > viewX1
+                || Math.max(y1, y2) + 4 < viewY0 || Math.min(y1, y2) - 4 > viewY1) return;
         double c1x = x1 + dx, c2x = x2 - dx;
-        int steps = (int) Math.max(12, (Math.abs(x2 - x1) + Math.abs(y2 - y1)) / 3);
+        int dist = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+        if (lod) {
+            // при отдалении точность выше экранного пикселя не нужна: шаг и толщина привязаны к масштабу,
+            // а каждый кусок провода — один прямоугольник вместо длинной «лесенки» из fill
+            int th = (int) Math.max(2, Math.round(1.2 / zoom));
+            int n = (int) Math.max(6, Math.min(40, dist * zoom / 4));
+            int px = x1, py = y1;
+            for (int i = 1; i <= n; i++) {
+                double t = i / (double) n, u = 1 - t;
+                int qx = (int) (u * u * u * x1 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x2);
+                int qy = (int) (u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2);
+                ctx.fill(Math.min(px, qx), Math.min(py, qy), Math.max(px, qx) + th, Math.max(py, qy) + th, color);
+                px = qx;
+                py = qy;
+            }
+            return;
+        }
+        int steps = (int) Math.max(8, Math.min(60, dist / 6));
         int px = x1, py = y1;
         for (int i = 1; i <= steps; i++) {
             double t = i / (double) steps, u = 1 - t;
@@ -1215,12 +1370,32 @@ public class NodeEditorScreen extends OclScreen {
         }
     }
 
+    /** Линия толщиной 2: соседние пиксели с одной координатой сливаются в один fill (раньше — по fill на каждый пиксель). */
     private void line(DrawContext ctx, int x1, int y1, int x2, int y2, int color) {
-        int n = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        if (n == 0) { ctx.fill(x1, y1, x1 + 2, y1 + 2, color); return; }
-        for (int i = 0; i <= n; i++) {
-            int x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n;
-            ctx.fill(x, y, x + 2, y + 2, color);
+        int adx = Math.abs(x2 - x1), ady = Math.abs(y2 - y1);
+        if (adx == 0 && ady == 0) { ctx.fill(x1, y1, x1 + 2, y1 + 2, color); return; }
+        if (adx >= ady) {
+            int dir = x2 >= x1 ? 1 : -1, curY = y1, runStart = x1;
+            for (int i = 1; i <= adx; i++) {
+                int x = x1 + dir * i, y = y1 + (int) Math.round((double) (y2 - y1) * i / adx);
+                if (y != curY) {
+                    ctx.fill(Math.min(runStart, x - dir), curY, Math.max(runStart, x - dir) + 2, curY + 2, color);
+                    runStart = x;
+                    curY = y;
+                }
+            }
+            ctx.fill(Math.min(runStart, x2), curY, Math.max(runStart, x2) + 2, curY + 2, color);
+        } else {
+            int dir = y2 >= y1 ? 1 : -1, curX = x1, runStart = y1;
+            for (int i = 1; i <= ady; i++) {
+                int y = y1 + dir * i, x = x1 + (int) Math.round((double) (x2 - x1) * i / ady);
+                if (x != curX) {
+                    ctx.fill(curX, Math.min(runStart, y - dir), curX + 2, Math.max(runStart, y - dir) + 2, color);
+                    runStart = y;
+                    curX = x;
+                }
+            }
+            ctx.fill(curX, Math.min(runStart, y2), curX + 2, Math.max(runStart, y2) + 2, color);
         }
     }
 }
