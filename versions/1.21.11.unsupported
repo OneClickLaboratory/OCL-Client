@@ -9,3 +9,4 @@ optimization.entity | OptimizationEntityMixin исключён: диспетче
 optimization.block_entity | OptimizationBlockEntityMixin исключён: диспетчер рендера блок-сущностей переписан
 gui.inventory_fade | HandledScreenFadeMixin пустой: прозрачность окна инвентаря отключена
 gui.chat_rmb | ChatScreenMixin без перехвата ПКМ по координатам
+ui.skins_handled | HandledScreenSkinMixin исключён: скины окон с предметами (инвентарь, сундуки) ждут переноса; скины меню паузы/главного меню/GUI клиента работают

@@ -8,6 +8,8 @@ import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.BuilderPalettePage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
+import dev.ocl.client.gui.menu.pages.AnimationsPage;
+import dev.ocl.client.gui.menu.pages.InterfacePage;
 import dev.ocl.client.gui.menu.pages.LightPage;
 import dev.ocl.client.gui.menu.pages.SoundsPage;
 import dev.ocl.client.gui.menu.pages.LayoutEditorPage;
@@ -33,12 +35,15 @@ public final class MenuLayout {
 
     /** Функции про звук: показываются только в меню «Sounds». */
     public static final String[] SOUND_MODULES = {"Звуки меню", "Микшер звуков", "Звуки действий", "Звуки клавиш"};
+    /** Настройки анимаций: показываются только в меню «Game engine». */
+    public static final String[] ANIM_MODULES = {"Анимации"};
     /** Функции «Builder studio»: показываются только в своём меню. */
     public static final String[] BUILDER_MODULES = {"Несколько хотбаров"};
 
     /** Относится ли функция к отдельным меню (Sounds / Builder studio) и не должна попадать в обычное. */
     public static boolean isSeparate(Module m) {
         for (String n : SOUND_MODULES) if (n.equals(m.name)) return true;
+        for (String n : ANIM_MODULES) if (n.equals(m.name)) return true;
         for (String n : BUILDER_MODULES) if (n.equals(m.name)) return true;
         return false;
     }
@@ -183,6 +188,12 @@ public final class MenuLayout {
             Module sm = m(n, placed);
             if (sm != null) soundMods.add(sm);
         }
+        // настройки анимаций живут только в «Game engine»
+        List<Module> animMods = new ArrayList<>();
+        for (String n : ANIM_MODULES) {
+            Module am = m(n, placed);
+            if (am != null) animMods.add(am);
+        }
         // функции «Builder studio» тоже живут только в своём меню
         List<Module> builderMods = new ArrayList<>();
         for (String n : BUILDER_MODULES) {
@@ -215,10 +226,13 @@ public final class MenuLayout {
 
         all.add(main);
 
-        // ---------------- Меню «Game engine»: Sounds (студия звуков + функции звука) и Light (динамический свет) ----------------
+        // ---------------- Меню «Game engine»: Sounds (студия звуков + функции звука), Light (динамический свет) и Интерфейс (скины окон игры и свой GUI) ----------------
         Menu engine = new Menu("engine", "Game engine");
         engine.cat("studio", "Sounds", "sounds").page(SoundsPage::new);
         engine.cat("light", "Light", "light").page(LightPage::new);
+        engine.cat("interface", "Интерфейс", "gamepad").page(InterfacePage::new);
+        engine.cat("animations", "Анимации", "anim").page(AnimationsPage::new);
+        engine.cat("anim_modules", "Функции анимаций", "settings").add(animMods.toArray(new Module[0]));
         engine.cat("sound_modules", "Функции звука", "settings").add(soundMods.toArray(new Module[0]));
         all.add(engine);
 

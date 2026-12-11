@@ -24,6 +24,7 @@ public class HeldItemRendererMixin {
                            OrderedRenderCommandQueue vertexConsumers, int light, CallbackInfo ci) {
         ViewModelModule.begin(hand, player, matrices);
         try { InspectAnimationsModule.begin(hand, player, item, matrices); } catch (Throwable ignored) {}
+        try { dev.ocl.client.anim.AnimHooks.handBegin(hand, player, item, matrices); } catch (Throwable ignored) {}
         ShieldStatusHud.heldBegin(item);
     }
 
@@ -31,6 +32,7 @@ public class HeldItemRendererMixin {
     private void ocl$end(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand,
                          float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices,
                          OrderedRenderCommandQueue vertexConsumers, int light, CallbackInfo ci) {
+        try { dev.ocl.client.anim.AnimHooks.handEnd(matrices); } catch (Throwable ignored) {}
         try { InspectAnimationsModule.end(matrices); } catch (Throwable ignored) {}
         ViewModelModule.end(matrices);
         ShieldStatusHud.heldEnd();

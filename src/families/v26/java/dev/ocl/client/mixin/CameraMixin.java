@@ -12,12 +12,12 @@ public class CameraMixin {
     @ModifyVariable(method = "setRotation", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private float ocl$yaw(float yaw) {
         FreeLookModule f = FreeLookModule.INSTANCE;
-        return f != null && f.isActive() ? f.yaw : yaw;
+        return (f != null && f.isActive() ? f.yaw : yaw) + dev.ocl.client.anim.AnimEngine.camYaw();
     }
 
     @ModifyVariable(method = "setRotation", at = @At("HEAD"), argsOnly = true, ordinal = 1)
     private float ocl$pitch(float pitch) {
         FreeLookModule f = FreeLookModule.INSTANCE;
-        return f != null && f.isActive() ? f.pitch : pitch;
+        return Math.max(-90f, Math.min(90f, (f != null && f.isActive() ? f.pitch : pitch) + dev.ocl.client.anim.AnimEngine.camPitch()));
     }
 }

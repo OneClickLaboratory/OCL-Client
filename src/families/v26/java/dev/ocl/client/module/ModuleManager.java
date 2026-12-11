@@ -16,6 +16,7 @@ import dev.ocl.client.module.render.GlowItemsModule;
 import dev.ocl.client.module.render.PulseTrimsModule;
 import dev.ocl.client.module.render.EnchantGlintModule;
 import dev.ocl.client.module.misc.ActionSoundsModule;
+import dev.ocl.client.module.misc.AnimationsModule;
 import dev.ocl.client.module.misc.EnchantInfoHud;
 import dev.ocl.client.module.misc.KeySoundsModule;
 import dev.ocl.client.module.misc.SoundMixerModule;
@@ -187,6 +188,7 @@ public final class ModuleManager {
         register(new MenuSoundsModule());
         register(new SoundMixerModule());
         register(new ActionSoundsModule());
+        register(new AnimationsModule());
         register(new KeySoundsModule());
         register(new EnchantGlintModule());
         register(new PulseTrimsModule());

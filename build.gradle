@@ -233,6 +233,14 @@ java {
     targetCompatibility = JavaVersion.toVersion(javaRelease)
 }
 
+// Заглушки .gitkeep (держат пустые каталоги src/families и src/overlay в git) не являются
+// исходным кодом/контентом, но попадают в source-слои. Когда .gitkeep стоит у корня нескольких
+// слоёв (java + resources семейства), их копий с одним и тем же путём в архиве становится две —
+// запись «.gitkeep» дублируется и :sourcesJar падает. Исключаем их из всех артефактов.
+['sourcesJar', 'jar'].each { name ->
+    tasks.named(name) { exclude '**/.gitkeep' }
+}
+
 // готовые jar'ы всех собранных версий складываются в dist/
 tasks.register('dist', Copy) {
     from(remapJar)

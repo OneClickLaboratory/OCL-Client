@@ -272,6 +272,22 @@ public final class ScriptManager {
         }
     }
 
+    /** Событие анимаций клиента: сработало встроенное или своё событие (on("anim", (событие, сила, текст) => …)). */
+    public static void onAnim(String event, double power, String ctx) {
+        if (SCRIPTS.isEmpty()) return;
+        for (ScriptInstance s : SCRIPTS.values()) {
+            if (s.module != null && s.module.isEnabled() && s.handlers.containsKey("anim")) s.emit("anim", event, power, ctx);
+        }
+    }
+
+    /** Анимация закончилась (on("animend", (имя) => …)). */
+    public static void onAnimEnd(String name) {
+        if (SCRIPTS.isEmpty()) return;
+        for (ScriptInstance s : SCRIPTS.values()) {
+            if (s.module != null && s.module.isEnabled() && s.handlers.containsKey("animend")) s.emit("animend", name);
+        }
+    }
+
     /** Отправка в чат или команды сервера: не чаще 2 в секунду на все скрипты вместе, не длиннее 256 символов. */
     static boolean sendChat(ScriptInstance inst, String msg) {
         Minecraft mc = Minecraft.getInstance();

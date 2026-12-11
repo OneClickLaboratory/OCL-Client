@@ -20,10 +20,10 @@ public final class NodeTypes {
     public static final String EVENT = "Событие", FLOW = "Поток", FUNC = "Функции", VAR = "Переменные", LOGIC = "Логика",
             MATH = "Математика", TEXT = "Текст", LIST = "Списки", MAP = "Словари", GAME = "Игра", ITEM = "Предмет",
             ENTITY = "Существо", VEC = "Вектор / позиция", COLOR = "Цвет", CONT = "Контейнер", ACTION = "Действие",
-            DRAW = "Рисование", SETTING = "Настройки", VALUE = "Значения", JAVA = "Java", CODE = "Код";
+            DRAW = "Рисование", ANIM = "Анимации", SETTING = "Настройки", VALUE = "Значения", JAVA = "Java", CODE = "Код";
 
     /** Порядок групп в меню. */
-    public static final String[] CATS = {EVENT, FLOW, FUNC, VAR, LOGIC, MATH, TEXT, LIST, MAP, GAME, ITEM, ENTITY, VEC, COLOR, CONT, ACTION, DRAW, SETTING, VALUE, JAVA, CODE};
+    public static final String[] CATS = {EVENT, FLOW, FUNC, VAR, LOGIC, MATH, TEXT, LIST, MAP, GAME, ITEM, ENTITY, VEC, COLOR, CONT, ACTION, DRAW, ANIM, SETTING, VALUE, JAVA, CODE};
 
     public static final class Port {
         public final String id, label;
@@ -719,6 +719,40 @@ public final class NodeTypes {
                 .kw("world render 3d мир рисовать WorldRenderContext").tpl("on(\"world\", (ctx) => {\n{flow:next}\n});");
         t("flow.cancel", "Отменить действие (в событиях клика)", FLOW).perm("java").flowIn().kw("cancel отмена запретить клик")
                 .tpl("return true;");
+
+        // --- Анимации (Game engine → Анимации): только клиент, управляют объектом anim ---
+        t("ev.anim", "Событие анимаций (своё или встроенное)", ANIM).entry().text("event", "Событие", "my_event").flowOut("next", "▶")
+                .outv("power", "Сила", "power").outv("ctx", "Подробности (текст)", "ctx").kw("anim событие анимация свое custom удар блок окно")
+                .tpl("on(\"anim\", (ev, power, ctx) => {\nif (ev !== {p:event}) return;\n{flow:next}\n});");
+        t("ev.animend", "Анимация закончилась", ANIM).entry().text("name", "Название анимации", "Отдача при ударе").flowOut("next", "▶")
+                .kw("anim animend конец завершилась")
+                .tpl("on(\"animend\", (name) => {\nif (name !== {p:name}) return;\n{flow:next}\n});");
+        t("an.play", "Проиграть анимацию", ANIM).flowIn().inp("name", "Название", "text", "Отдача при ударе").inp("power", "Сила (1 = как задано)", "number", "1").flowOut("next", "▶")
+                .kw("anim animation запустить анимация").tpl("anim.play({in:name}, {in:power});\n{flow:next}");
+        t("an.stop", "Остановить анимацию", ANIM).flowIn().inp("name", "Название (пусто — все)", "text", "").flowOut("next", "▶")
+                .kw("anim stop остановить").tpl("anim.stop({in:name});\n{flow:next}");
+        t("an.fire", "Вызвать событие анимаций", ANIM).flowIn().inp("event", "Событие", "text", "my_event").inp("power", "Сила", "number", "1").flowOut("next", "▶")
+                .kw("anim fire событие свое custom вызвать").tpl("anim.fire({in:event}, {in:power});\n{flow:next}");
+        t("an.pulse", "Импульс канала (туда и обратно)", ANIM).flowIn().enmc("channel", "Канал", "Основная рука: Поворот вверх/вниз", dev.ocl.client.anim.AnimChannels.enumPairs(false))
+                .inp("amount", "Значение в пике", "number", "20").inp("ms", "Длительность, мс", "number", "300")
+                .enmc("ease", "Плавность", "Плавно", dev.ocl.client.anim.Easing.enumPairs()).flowOut("next", "▶")
+                .kw("anim pulse импульс рука камера тряска вспышка").tpl("anim.pulse({raw:channel}, {in:amount}, {in:ms}, {raw:ease});\n{flow:next}");
+        t("an.tween", "Плавно изменить канал и держать", ANIM).flowIn().enmc("channel", "Канал", "Камера: Поле зрения", dev.ocl.client.anim.AnimChannels.enumPairs(false))
+                .inp("value", "Значение", "number", "-10").inp("ms", "Длительность, мс", "number", "400")
+                .enmc("ease", "Плавность", "Плавно", dev.ocl.client.anim.Easing.enumPairs()).flowOut("next", "▶")
+                .kw("anim tween плавно удерживать поле зрения").tpl("anim.tween({raw:channel}, {in:value}, {in:ms}, {raw:ease});\n{flow:next}");
+        t("an.release", "Вернуть канал в ноль", ANIM).flowIn().enmc("channel", "Канал", "Все каналы", dev.ocl.client.anim.AnimChannels.enumPairs(true))
+                .inp("ms", "Длительность, мс", "number", "300").flowOut("next", "▶")
+                .kw("anim release сбросить вернуть").tpl("anim.release({raw:channel}, {in:ms});\n{flow:next}");
+        value("an.value", "Значение канала анимации", ANIM).enmc("channel", "Канал", "Основная рука: Поворот вверх/вниз", dev.ocl.client.anim.AnimChannels.enumPairs(false))
+                .kw("anim value канал значение").expr("anim.value({raw:channel})");
+        value("an.playing", "Анимация сейчас идёт?", ANIM).inp("name", "Название", "text", "Отдача при ударе")
+                .kw("anim playing идёт играет").expr("anim.playing({in:name})");
+        value("an.ease", "Плавность по времени (0..1)", ANIM).inp("t", "Время 0..1", "number", "0.5")
+                .enmc("ease", "Плавность", "Плавно", dev.ocl.client.anim.Easing.enumPairs())
+                .kw("anim ease easing плавность кривая").expr("anim.ease({raw:ease}, {in:t})");
+        ret("number", "an.value", "an.ease");
+        ret("bool", "an.playing");
 
         // --- типы выходов ---
         ret("number", "li.len", "li.index", "mp.size", "val.math", "m.fn", "val.round", "m.pow", "m.atan2", "m.clamp", "m.lerp", "m.remap", "m.dist", "m.const", "m.bit", "m.tonum",

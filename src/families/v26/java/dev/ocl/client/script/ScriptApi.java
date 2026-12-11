@@ -101,6 +101,7 @@ final class ScriptApi {
             Alerts.raise("script:" + inst.file + ":" + str(a, 0), str(a, 0), ScriptModule.parseColor(arg(a, 1), 0xFF5555) | 0xFF000000, false, 1500);
             return JS.UNDEF;
         }));
+        AnimApi.install(inst);
         in.global("sound", in.fn("sound", (i, s, a) -> {
             try {
                 String id = str(a, 0);

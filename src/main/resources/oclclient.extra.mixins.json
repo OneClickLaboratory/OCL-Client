@@ -38,6 +38,8 @@
     "ScreenDimMixin",
     "ClickableWidgetAlphaMixin",
     "HandledScreenFadeMixin",
+    "HandledScreenSkinMixin",
+    "SlotAccessor",
     "SoundVolumeMixin",
     "SoundManagerPlayMixin",
     "ShieldCosmeticMixin",

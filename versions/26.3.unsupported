@@ -13,3 +13,4 @@ render.armor_equipment_mixins | ArmorFeatureRenderer/EquipmentRenderer: ренд
 render.held_item_glint | HeldItemGlintMixin: нет MultiBufferSource, ждёт порта
 render.shield_cosmetic | ShieldCosmeticMixin: нет MultiBufferSource/ItemRenderer
 optimization.sign_text | OptimizationSignTextMixin: нет MultiBufferSource
+ui.skins_handled | HandledScreenSkinMixin исключён: скины окон с предметами (инвентарь, сундуки) ждут переноса на новый рендер GUI

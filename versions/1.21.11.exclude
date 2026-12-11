@@ -7,3 +7,4 @@ dev/ocl/client/mixin/extra/GlintDrawMixin.java
 dev/ocl/client/mixin/extra/AbstractClientPlayerEntityMixin.java
 dev/ocl/client/mixin/extra/OptimizationBlockEntityMixin.java
 dev/ocl/client/mixin/extra/OptimizationEntityMixin.java
+dev/ocl/client/mixin/extra/HandledScreenSkinMixin.java

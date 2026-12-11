@@ -23,6 +23,7 @@ public class GameRendererMixin {
         float f = cir.getReturnValueF();
         CustomFovModule c = CustomFovModule.INSTANCE;
         if (c != null && c.isEnabled()) f = c.modify(f);
+        f += dev.ocl.client.anim.AnimEngine.fovDelta();
         ZoomModule z = ZoomModule.INSTANCE;
         if (z != null) f = (float) z.modifyFov(f);
         cir.setReturnValue(f);

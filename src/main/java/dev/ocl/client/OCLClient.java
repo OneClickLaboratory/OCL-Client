@@ -73,6 +73,9 @@ public class OCLClient implements ClientModInitializer {
             if (client.player != null) ModuleManager.preTick();
         });
 
+        // Скины интерфейса (Game engine → Интерфейс)
+        dev.ocl.client.ui.UiManager.init();
+
         // Кнопка «Профили биндов» в Настройки → Управление → Клавиши
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (screen instanceof HandledScreen<?> hs && ItemScrollerModule.INSTANCE != null) {
@@ -94,7 +97,7 @@ public class OCLClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (openGui.wasPressed()) client.setScreen(new ClickGuiScreen());
+            while (openGui.wasPressed()) client.setScreen(dev.ocl.client.ui.UiManager.openClientGui());
             if (client.player != null) {
                 CombatTracker.tick();
                 ModuleManager.tick();

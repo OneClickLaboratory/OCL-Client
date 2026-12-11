@@ -866,6 +866,7 @@ public class NodeEditorScreen extends OclScreen {
             case NodeTypes.GAME: return 0xFF8FA8FF;
             case NodeTypes.ACTION: return 0xFF4C8DFF;
             case NodeTypes.DRAW: return 0xFFB4E04C;
+            case NodeTypes.ANIM: return 0xFFFF9F43;
             case NodeTypes.ITEM: return 0xFFFFA64D;
             case NodeTypes.ENTITY: return 0xFFFF6E6E;
             case NodeTypes.VEC: return 0xFFB38CFF;
