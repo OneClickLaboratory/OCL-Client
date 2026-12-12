@@ -8,13 +8,12 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 /**
  * Лёгкий экран с курсором: хотбар крупно внизу, предметы перетаскиваются мышью.
- * Обмен идёт через левую руку тремя SWAP-кликами, так что инвентарь открывать не нужно.
+ * Обмен идёт через левую руку (выбор слота + F), так что инвентарь открывать не нужно.
  * Пока экран открыт, клавиши движения продолжают работать — можно бежать.
  */
 public class HotbarDragScreen extends OclScreen {
@@ -83,6 +82,8 @@ public class HotbarDragScreen extends OclScreen {
         if (button == 0) {
             int s = slotAt(mx, my);
             MinecraftClient mc = MinecraftClient.getInstance();
+            HotbarDragModule hm = HotbarDragModule.INSTANCE;
+            if (hm != null && hm.busy()) return true;
             if (s >= 0 && mc.player != null && !mc.player.getInventory().getStack(s).isEmpty()) {
                 dragFrom = s;
                 return true;
@@ -102,14 +103,10 @@ public class HotbarDragScreen extends OclScreen {
         return super.mouseReleased(mx, my, button);
     }
 
-    /** A↔B через левую руку: A↔рука, B↔рука, A↔рука — рука в итоге остаётся как была. */
+    /** A↔B через левую руку: выбор слота + F (обмен с рукой), как у обычного игрока — рука в итоге остаётся как была. */
     private void swap(int a, int b) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.interactionManager == null) return;
-        int sync = mc.player.playerScreenHandler.syncId;
-        mc.interactionManager.clickSlot(sync, 36 + a, 40, SlotActionType.SWAP, mc.player);
-        mc.interactionManager.clickSlot(sync, 36 + b, 40, SlotActionType.SWAP, mc.player);
-        mc.interactionManager.clickSlot(sync, 36 + a, 40, SlotActionType.SWAP, mc.player);
+        HotbarDragModule m = HotbarDragModule.INSTANCE;
+        if (m != null) m.requestSwap(a, b);
     }
 
     @Override
