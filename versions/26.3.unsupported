@@ -16,3 +16,5 @@ optimization.sign_text | OptimizationSignTextMixin: нет MultiBufferSource
 ui.skins_handled | HandledScreenSkinMixin исключён: скины окон с предметами (инвентарь, сундуки) ждут переноса на новый рендер GUI
 
 render.armor_color | «Цвет брони»: модуль и настройки есть, но окраска не применяется — миксины брони в 26.3 исключены (render.armor_equipment_mixins)
+
+friends.beam | луч, рамка и подпись друга в мире — 3D-оверлеи (render.world_overlays) не рисуются; список на экране и меню работают

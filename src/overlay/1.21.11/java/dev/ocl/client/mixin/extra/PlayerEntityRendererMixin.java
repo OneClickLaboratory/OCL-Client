@@ -30,9 +30,22 @@ public class PlayerEntityRendererMixin {
     private void ocl$markLocal(@Coerce Object player, PlayerEntityRenderState state, float tickDelta, CallbackInfo ci) {
         if (((Object) state) instanceof LocalFlag lf) {
             lf.oclSetLocal(player == MinecraftClient.getInstance().player);
-            if (player instanceof net.minecraft.entity.Entity pe) lf.oclSetColorKey(pe.getUuid().hashCode());
+            if (player instanceof net.minecraft.entity.Entity pe) {
+                lf.oclSetColorKey(pe.getUuid().hashCode());
+                lf.oclSetFriendArmor(dev.ocl.client.module.player.FriendsModule.armorFor(pe.getName().getString()));
+            }
         }
         if (player instanceof AbstractClientPlayerEntity p) {
+            // nametag: цвет и метка друзей, здоровье/дистанция
+            try {
+                if (state.displayName != null) {
+                    MinecraftClient mc = MinecraftClient.getInstance();
+                    float dist = mc.player == null ? 0f : mc.player.distanceTo(p);
+                    net.minecraft.text.Text t = dev.ocl.client.module.player.FriendsModule.nametag(state.displayName, p.getName().getString(),
+                            p.getHealth() + p.getAbsorptionAmount(), dist);
+                    if (t != null) state.displayName = t;
+                }
+            } catch (Throwable ignored) {}
             try { BackToolsModule.capture(state, p); } catch (Throwable ignored) {}
             // Плащ и скин из меню: подменяем skinTextures прямо в состоянии рендера. Хук на getSkin() не работал:
             // в 1.21.11 этот метод есть только в интерфейсе ClientPlayerLikeEntity, а не в AbstractClientPlayerEntity.

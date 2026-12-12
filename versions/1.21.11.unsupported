@@ -10,3 +10,5 @@ optimization.block_entity | OptimizationBlockEntityMixin исключён: ди�
 gui.inventory_fade | HandledScreenFadeMixin пустой: прозрачность окна инвентаря отключена
 gui.chat_rmb | ChatScreenMixin без перехвата ПКМ по координатам
 ui.skins_handled | HandledScreenSkinMixin исключён: скины окон с предметами (инвентарь, сундуки) ждут переноса; скины меню паузы/главного меню/GUI клиента работают
+
+friends.beam | луч, рамка и подпись друга в мире — 3D-оверлеи (WorldCompat) пока заглушки; список на экране, nametag и меню работают

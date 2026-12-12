@@ -11,6 +11,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPlayerInteractionManager.class)
 public abstract class HitShiftAttackMixin {
+    /** Друзья: не бить. */
+    @Inject(method = "attackEntity", at = @At("HEAD"), cancellable = true, require = 0)
+    private void ocl$noFriendHit(PlayerEntity player, Entity target, CallbackInfo ci) {
+        if (dev.ocl.client.module.player.FriendsModule.blocksAttack(target)) ci.cancel();
+    }
+
     /** HitShift: в момент удара запоминаем, был ли он критическим (до самого удара). */
     @Inject(method = "attackEntity", at = @At("HEAD"), require = 0)
     private void ocl$hitShift(PlayerEntity player, Entity target, CallbackInfo ci) {

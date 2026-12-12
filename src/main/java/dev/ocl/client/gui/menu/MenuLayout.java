@@ -152,6 +152,7 @@ public final class MenuLayout {
         Tab input = player.tab("Управление");
         input.add(m("Биндер", placed), m("Макросы и автоответы", placed), m("Быстрые настройки", placed), m("FastQuit", placed));
         player.tab("Механики").add(m("AppleSkin", placed));
+        player.tab("Друзья").add(m("Друзья", placed));
 
         Group world = home.group("Мир");
         Tab survival = world.tab("Выживание");

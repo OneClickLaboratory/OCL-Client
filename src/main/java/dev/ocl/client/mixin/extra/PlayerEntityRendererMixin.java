@@ -6,6 +6,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
+import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +21,18 @@ public class PlayerEntityRendererMixin {
         if (((Object) state) instanceof LocalFlag lf) {
             lf.oclSetLocal(player == MinecraftClient.getInstance().player);
             lf.oclSetColorKey(player.getUuid().hashCode());
+            lf.oclSetFriendArmor(dev.ocl.client.module.player.FriendsModule.armorFor(player.getName().getString()));
         }
+        // nametag: цвет и метка друзей, здоровье/дистанция
+        try {
+            if (state.displayName != null) {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                float dist = mc.player == null ? 0f : mc.player.distanceTo(player);
+                Text t = dev.ocl.client.module.player.FriendsModule.nametag(state.displayName, player.getName().getString(),
+                        player.getHealth() + player.getAbsorptionAmount(), dist);
+                if (t != null) state.displayName = t;
+            }
+        } catch (Throwable ignored) {}
         try { BackToolsModule.capture(state, player); } catch (Throwable ignored) {}
     }
 }

@@ -27,6 +27,7 @@ public class ArmorColorModule extends Module {
 
     /** true, пока рисуется броня игрока, которую нужно покрасить (выставляет миксин ArmorFeatureRenderer). */
     public static boolean active;
+    private static boolean friend;
     private static int current;
 
     /** Ключ игрока (hash UUID) → порядковый номер, выданный при первой встрече. */
@@ -47,8 +48,13 @@ public class ArmorColorModule extends Module {
     /** Вызывается в начале отрисовки брони игрока: решает, красить ли её, и какой цвет взять. */
     public static void begin(Object state) {
         active = false;
+        friend = false;
+        if (!(state instanceof LocalFlag lf)) return;
+        // броня друга красится отдельно (настройки модуля «Друзья»), независимо от этого модуля
+        int fa = lf.oclFriendArmor();
+        if (fa != 0) { current = fa & 0xFFFFFF; friend = true; active = true; return; }
         ArmorColorModule m = INSTANCE;
-        if (m == null || !m.isEnabled() || !(state instanceof LocalFlag lf)) return;
+        if (m == null || !m.isEnabled()) return;
         boolean self = lf.oclIsLocal();
         String s = m.scope.get();
         if (s.equals("Только я") && !self) return;
@@ -67,8 +73,8 @@ public class ArmorColorModule extends Module {
     /** Цвет слоя брони: кожаные слои (серая текстура + цвет красителя) красятся целиком, остальные умножаются на цвет. */
     public static int tint(int argb) {
         ArmorColorModule m = INSTANCE;
-        if (!active || m == null) return argb;
-        float p = (float) (m.power.get() / 100.0);
+        if (!active || (m == null && !friend)) return argb;
+        float p = friend ? 1f : (float) (m.power.get() / 100.0);
         return (argb & 0xFF000000) | lerp(argb & 0xFFFFFF, current, p);
     }
 

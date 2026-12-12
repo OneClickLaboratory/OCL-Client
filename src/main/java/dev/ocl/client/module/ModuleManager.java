@@ -98,6 +98,7 @@ import dev.ocl.client.module.render.ViewModelModule;
 import dev.ocl.client.module.render.WorldEnvModule;
 import dev.ocl.client.module.util.MusicModule;
 import dev.ocl.client.module.util.WaypointsModule;
+import dev.ocl.client.module.player.FriendsModule;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import dev.ocl.client.module.render.ZoomModule;
 import net.minecraft.client.gui.DrawContext;
@@ -125,6 +126,7 @@ public final class ModuleManager {
         register(new NoRenderModule());
         register(new FreeLookModule());
         register(new WaypointsModule());
+        register(new FriendsModule());
         register(new MusicModule());
         // PvP
         register(new TargetHud());

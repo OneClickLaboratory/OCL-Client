@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public class PlayerEntityRenderStateMixin implements LocalFlag, BackItems {
     private boolean oclLocal;
     private int oclColorKey;
+    private int oclFriendArmor;
     private ItemRenderState[] oclBack;
     private int oclBackN;
     private float oclBackZ;
@@ -18,6 +19,8 @@ public class PlayerEntityRenderStateMixin implements LocalFlag, BackItems {
     @Override public void oclSetLocal(boolean v) { oclLocal = v; }
     @Override public int oclColorKey() { return oclColorKey; }
     @Override public void oclSetColorKey(int k) { oclColorKey = k; }
+    @Override public int oclFriendArmor() { return oclFriendArmor; }
+    @Override public void oclSetFriendArmor(int argb) { oclFriendArmor = argb; }
 
     @Override public ItemRenderState[] oclBackStates() { return oclBack; }
     @Override public int oclBackCount() { return oclBackN; }
