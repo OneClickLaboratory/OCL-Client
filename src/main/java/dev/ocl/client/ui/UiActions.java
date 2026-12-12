@@ -1,6 +1,8 @@
 package dev.ocl.client.ui;
 
+import dev.ocl.client.anim.AnimEngine;
 import dev.ocl.client.gui.ClickGuiScreen;
+import dev.ocl.client.script.ScriptManager;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.util.Compat;
@@ -34,6 +36,27 @@ public final class UiActions {
         } else if (a.startsWith("module:")) {
             String name = a.substring(7).trim();
             for (Module m : ModuleManager.all()) if (m.name.equalsIgnoreCase(name)) { m.toggle(); return; }
+        } else if (a.startsWith("event:") || a.startsWith("graph:")) {
+            // логика кнопки собирается в графе: блок «Кнопка интерфейса» с этим именем
+            String name = a.substring(a.indexOf(':') + 1).trim();
+            if (!name.isEmpty()) {
+                ScriptManager.onUiEvent(name, "action");
+                AnimEngine.fire("ui:action:" + name);
+            }
+        } else if (a.startsWith("set:")) {
+            // set:имя=число — запомнить значение, по нему блоки показываются условием («имя == 2»)
+            String body = a.substring(4);
+            int eq = body.indexOf('=');
+            if (eq > 0) {
+                try { UiState.set(body.substring(0, eq).trim(), Double.parseDouble(body.substring(eq + 1).trim())); } catch (NumberFormatException ignored) {}
+            }
+        } else if (a.startsWith("toggle:")) {
+            String name = a.substring(7).trim();
+            if (!name.isEmpty()) UiState.set(name, UiState.get(name) == 0 ? 1 : 0);
+        } else if (a.startsWith("anim:")) {
+            AnimEngine.playByName(a.substring(5).trim(), 1);
+        } else if (a.startsWith("animstop:")) {
+            AnimEngine.stop(a.substring(9).trim());
         } else if (a.startsWith("widget:")) {
             if (cur == null) return;
             ClickableWidget w = findWidget(Screens.getButtons(cur), a.substring(7).trim());

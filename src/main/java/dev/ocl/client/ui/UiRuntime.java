@@ -6,6 +6,7 @@ import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.Render2D;
+import net.minecraft.text.Text;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.Identifier;
@@ -39,7 +40,15 @@ public final class UiRuntime {
         public boolean preview;
         /** Рисовать общее затемнение фона (для экранов, где его нет само). */
         public boolean dim;
+        /** Ширина текста с учётом шрифта и жирности; null — считать обычным шрифтом. */
+        public StyledWidth styledW;
+        /** В превью рисовать синие метки на слотах (редактор рисует вместо них настоящие предметы). */
+        public boolean slotMarks = true;
+        /** Подсказка блока под курсором, которую надо нарисовать поверх всего. */
+        public String tooltip;
     }
+
+    public interface StyledWidth { int width(String text, String font, boolean bold); }
 
     public static final class Item {
         public UiGraph.Node n;
@@ -58,7 +67,12 @@ public final class UiRuntime {
     /** Прокрутка списков функций по id блока (живёт между кадрами). */
     public static final class State {
         public final Map<Integer, Double> scroll = new HashMap<>();
+        /** Блоки, для которых уже сработало «открыто», и блоки под курсором в прошлом кадре. */
+        public final java.util.Set<Integer> opened = new java.util.HashSet<>(), hovered = new java.util.HashSet<>();
     }
+
+    /** Прозрачность, с которой сейчас рисуется блок: применяется ко всем цветам внутри draw(). */
+    private static double alphaMul = 1.0;
 
     // ------------------------------------------------------------------ значения и условия
 
@@ -115,6 +129,10 @@ public final class UiRuntime {
     }
 
     public static int color(String s, int def) {
+        return mulAlpha(rawColor(s, def), alphaMul);
+    }
+
+    public static int rawColor(String s, int def) {
         if (s == null) return def;
         String t = s.trim();
         if (t.startsWith("#")) t = t.substring(1);
@@ -125,6 +143,12 @@ public final class UiRuntime {
         } catch (Exception e) {
             return def;
         }
+    }
+
+    public static int mulAlpha(int argb, double k) {
+        if (k >= 0.999) return argb;
+        int a = (int) Math.round(((argb >>> 24) & 255) * Math.max(0, k));
+        return (a << 24) | (argb & 0xFFFFFF);
     }
 
     // ------------------------------------------------------------------ раскладка
@@ -166,7 +190,7 @@ public final class UiRuntime {
             double sc = Math.max(0.1, n.num("scale", 1));
             String txt = template(n.get("text"), env.vars);
             int w = dim(n.get("w"), box.w, 0);
-            if (w <= 0) w = (int) Math.ceil(env.textW.applyAsInt(txt) * sc);
+            if (w <= 0) w = (int) Math.ceil(textWidth(env, n, txt) * sc);
             int h = dim(n.get("h"), box.h, 0);
             if (h <= 0) h = (int) Math.ceil(9 * sc);
             return new int[]{w, h};
@@ -210,6 +234,13 @@ public final class UiRuntime {
             default: w = totalW; h = totalH;
         }
         return new int[]{w + 2 * pad, h + 2 * pad};
+    }
+
+    static int textWidth(Env env, UiGraph.Node n, String txt) {
+        String font = n.get("font");
+        boolean bold = n.bool("bold");
+        if (env.styledW != null && !UiText.plain(font, bold)) return env.styledW.width(txt, font, bold);
+        return env.textW.applyAsInt(txt);
     }
 
     private static Item slotItem(UiGraph.Node n, Env env) {
@@ -310,6 +341,26 @@ public final class UiRuntime {
         else ctx.fill(x, y, x + w, y + h, color);
     }
 
+    /** Закрашенный круг: строками. */
+    private static void circle(DrawContext ctx, int cx, int cy, int r, int color) {
+        if ((color >>> 24) == 0 || r <= 0) return;
+        for (int dy = -r; dy < r; dy++) {
+            double yy = dy + 0.5;
+            int half = (int) Math.round(Math.sqrt(Math.max(0, (double) r * r - yy * yy)));
+            ctx.fill(cx - half, cy + dy, cx + half, cy + dy + 1, color);
+        }
+    }
+
+    private static void disc(DrawContext ctx, Item it, int fill, int border) {
+        int r = Math.min(it.w, it.h) / 2, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+        if ((border >>> 24) != 0) { circle(ctx, cx, cy, r, border); circle(ctx, cx, cy, r - 1, fill); }
+        else circle(ctx, cx, cy, r, fill);
+    }
+
+    private static boolean isCircle(UiGraph.Node n) {
+        return (n.type.equals("panel") || n.type.equals("button")) && n.get("shape").equals("circle");
+    }
+
     private static List<Module> modulesOf(String cat) {
         List<Module> r = new ArrayList<>();
         for (Module m : ModuleManager.all()) {
@@ -323,67 +374,131 @@ public final class UiRuntime {
         if (root != null && root.bool("dim") && env.dim) {
             ctx.fill(0, 0, env.sw, env.sh, 0x90000000);
         }
-        for (Item it : lay.items) {
-            UiGraph.Node n = it.n;
-            switch (n.type) {
-                case "panel" -> {
-                    boolean round = n.bool("round");
-                    rect(ctx, it.x, it.y, it.w, it.h, color(n.get("color"), 0xF0141418), round);
-                    int bc = color(n.get("border"), 0);
-                    if ((bc >>> 24) != 0) Render2D.outline(ctx, it.x, it.y, it.w, it.h, bc);
+        env.tooltip = null;
+        try {
+            for (Item it : lay.items) {
+                UiGraph.Node n = it.n;
+                if (n.type.equals("screen")) continue;
+                if (!env.preview) triggers(n, it, env, st);
+                UiAnim.Fx fx = UiAnim.fx(n);
+                double op = Math.max(0, Math.min(1, n.num("opacity", 100) / 100.0 + fx.alpha()));
+                if (op <= 0.003) continue;
+                alphaMul = op;
+                boolean moved = !fx.identity();
+                if (moved) {
+                    double cx = it.x + it.w / 2.0, cy = it.y + it.h / 2.0;
+                    Compat.push(ctx);
+                    Compat.translate(ctx, cx + fx.dx(), cy + fx.dy(), 0);
+                    Compat.scale(ctx, fx.scale(), fx.scale(), 1);
+                    Compat.translate(ctx, -cx, -cy, 0);
                 }
-                case "text" -> {
-                    String txt = template(n.get("text"), env.vars);
-                    double sc = Math.max(0.1, n.num("scale", 1));
-                    int tw = (int) (env.textW.applyAsInt(txt) * sc);
-                    int tx = it.x;
-                    String al = n.get("align");
-                    if (al.equals("c")) tx = it.x + (it.w - tw) / 2;
-                    else if (al.equals("r")) tx = it.x + it.w - tw;
-                    int col = color(n.get("color"), 0xFFFFFFFF);
-                    boolean sh = n.bool("shadow");
-                    if (sc == 1.0) {
-                        ctx.drawText(tr, txt, tx, it.y, col, sh);
-                    } else {
-                        Compat.push(ctx);
-                        Compat.translate(ctx, tx, it.y, 0);
-                        Compat.scale(ctx, sc, sc, 1);
-                        ctx.drawText(tr, txt, 0, 0, col, sh);
-                        Compat.pop(ctx);
-                    }
-                }
-                case "image" -> drawImage(ctx, n, it);
-                case "bar" -> {
-                    double v = value(n.get("value"), env.vars), mx = Math.max(1e-6, value(n.get("max"), env.vars));
-                    double f = Math.max(0, Math.min(1, v / mx));
-                    rect(ctx, it.x, it.y, it.w, it.h, color(n.get("bg"), 0xFF26262E), true);
-                    int col = color(n.get("color"), 0xFFE04050);
-                    if (n.bool("vertical")) {
-                        int fh = (int) (it.h * f);
-                        rect(ctx, it.x, it.y + it.h - fh, it.w, fh, col, true);
-                    } else {
-                        rect(ctx, it.x, it.y, (int) (it.w * f), it.h, col, true);
-                    }
-                }
-                case "button" -> {
-                    boolean hov = it.in(env.mx, env.my);
-                    rect(ctx, it.x, it.y, it.w, it.h, color(n.get(hov ? "hover" : "color"), hov ? 0xFF26262E : 0xFF1D1D23), n.bool("round"));
-                    String label = template(n.get("label"), env.vars);
-                    String t = tr.trimToWidth(label, Math.max(4, it.w - 6));
-                    ctx.drawText(tr, t, it.x + (it.w - tr.getWidth(t)) / 2, it.y + (it.h - 8) / 2, color(n.get("textColor"), 0xFFFFFFFF), false);
-                }
-                case "slots" -> drawSlots(ctx, tr, n, it, env);
-                case "widget" -> {
-                    if (env.preview) {
-                        Render2D.outline(ctx, it.x, it.y, it.w, it.h, 0xFF8A8A94);
-                        String t = tr.trimToWidth("[" + n.get("bind") + "]", Math.max(4, it.w - 6));
-                        ctx.drawText(tr, t, it.x + 3, it.y + (it.h - 8) / 2, 0xFF8A8A94, false);
-                    }
-                }
-                case "modules" -> drawModules(ctx, tr, n, it, env, st);
-                default -> {}
+                drawItem(ctx, tr, n, it, env, st);
+                if (moved) Compat.pop(ctx);
+                alphaMul = 1.0;
             }
+        } finally {
+            alphaMul = 1.0;
         }
+        if (env.tooltip != null && !env.preview) Render2D.tooltip(ctx, tr, env.tooltip, env.mx, env.my, env.sw);
+    }
+
+    /** События блока без кликов: «окно открыто», «наведён», «по кругу». */
+    private static void triggers(UiGraph.Node n, Item it, Env env, State st) {
+        boolean hov = it.in(env.mx, env.my);
+        if (hov) {
+            String tip = n.get("tooltip");
+            if (!tip.isEmpty()) env.tooltip = template(tip, env.vars);
+        }
+        if (!UiAnim.wired(n)) return;
+        if (st.opened.add(n.id)) UiAnim.fire(n, "open");
+        if (hov) { if (st.hovered.add(n.id)) UiAnim.fire(n, "hover"); }
+        else st.hovered.remove(n.id);
+        UiAnim.keepLooping(n);
+    }
+
+    private static void drawItem(DrawContext ctx, TextRenderer tr, UiGraph.Node n, Item it, Env env, State st) {
+        switch (n.type) {
+            case "panel" -> {
+                UiAssets.Tex tx = UiAssets.resolve(n.get("tex"));
+                if (tx != null) {
+                    UiAssets.drawNine(ctx, tx, it.x, it.y, it.w, it.h, (int) n.num("slice", 0), color(n.get("tint"), 0xFFFFFFFF));
+                } else if (isCircle(n)) {
+                    disc(ctx, it, color(n.get("color"), 0xF0141418), color(n.get("border"), 0));
+                    return;
+                } else {
+                    rect(ctx, it.x, it.y, it.w, it.h, color(n.get("color"), 0xF0141418), n.bool("round"));
+                }
+                int bc = color(n.get("border"), 0);
+                if ((bc >>> 24) != 0) Render2D.outline(ctx, it.x, it.y, it.w, it.h, bc);
+            }
+            case "text" -> {
+                String txt = template(n.get("text"), env.vars);
+                double sc = Math.max(0.1, n.num("scale", 1));
+                int tw = (int) (textWidth(env, n, txt) * sc);
+                int tx = it.x;
+                String al = n.get("align");
+                if (al.equals("c")) tx = it.x + (it.w - tw) / 2;
+                else if (al.equals("r")) tx = it.x + it.w - tw;
+                int col = color(n.get("color"), 0xFFFFFFFF);
+                if ((col >>> 24) < 4) return;       // игра считает почти прозрачный текст непрозрачным
+                boolean sh = n.bool("shadow");
+                String font = n.get("font");
+                boolean bold = n.bool("bold");
+                if (sc == 1.0) {
+                    drawStr(ctx, tr, txt, font, bold, tx, it.y, col, sh);
+                } else {
+                    Compat.push(ctx);
+                    Compat.translate(ctx, tx, it.y, 0);
+                    Compat.scale(ctx, sc, sc, 1);
+                    drawStr(ctx, tr, txt, font, bold, 0, 0, col, sh);
+                    Compat.pop(ctx);
+                }
+            }
+            case "image" -> drawImage(ctx, n, it);
+            case "bar" -> {
+                double v = value(n.get("value"), env.vars), mx = Math.max(1e-6, value(n.get("max"), env.vars));
+                double f = Math.max(0, Math.min(1, v / mx));
+                rect(ctx, it.x, it.y, it.w, it.h, color(n.get("bg"), 0xFF26262E), true);
+                int col = color(n.get("color"), 0xFFE04050);
+                if (n.bool("vertical")) {
+                    int fh = (int) (it.h * f);
+                    rect(ctx, it.x, it.y + it.h - fh, it.w, fh, col, true);
+                } else {
+                    rect(ctx, it.x, it.y, (int) (it.w * f), it.h, col, true);
+                }
+            }
+            case "button" -> {
+                boolean hov = it.in(env.mx, env.my);
+                UiAssets.Tex tx = UiAssets.resolve(n.get(hov && !n.get("texHover").isEmpty() ? "texHover" : "tex"));
+                if (tx != null) {
+                    UiAssets.drawNine(ctx, tx, it.x, it.y, it.w, it.h, (int) n.num("slice", 0), color("#FFFFFFFF", 0xFFFFFFFF));
+                } else {
+                    boolean active = eval(n.get("activeWhen"), env.vars) && !n.get("activeWhen").equals("false");
+                    int fill = active ? color(n.get("onColor"), 0xFF4C8DFF) : color(n.get(hov ? "hover" : "color"), hov ? 0xFF26262E : 0xFF1D1D23);
+                    if (isCircle(n)) disc(ctx, it, fill, 0);
+                    else rect(ctx, it.x, it.y, it.w, it.h, fill, n.bool("round"));
+                }
+                String label = template(n.get("label"), env.vars);
+                String t = tr.trimToWidth(label, Math.max(4, it.w - 6));
+                int tc = color(n.get("textColor"), 0xFFFFFFFF);
+                if ((tc >>> 24) >= 4) ctx.drawText(tr, t, it.x + (it.w - tr.getWidth(t)) / 2, it.y + (it.h - 8) / 2, tc, false);
+            }
+            case "slots" -> drawSlots(ctx, tr, n, it, env);
+            case "widget" -> {
+                if (env.preview) {
+                    Render2D.outline(ctx, it.x, it.y, it.w, it.h, 0xFF8A8A94);
+                    String t = tr.trimToWidth("[" + n.get("bind") + "]", Math.max(4, it.w - 6));
+                    ctx.drawText(tr, t, it.x + 3, it.y + (it.h - 8) / 2, 0xFF8A8A94, false);
+                }
+            }
+            case "modules" -> drawModules(ctx, tr, n, it, env, st);
+            default -> {}
+        }
+    }
+
+    private static void drawStr(DrawContext ctx, TextRenderer tr, String txt, String font, boolean bold, int x, int y, int col, boolean shadow) {
+        if (UiText.plain(font, bold)) ctx.drawText(tr, txt, x, y, col, shadow);
+        else ctx.drawText(tr, UiText.make(txt, font, bold), x, y, col, shadow);
     }
 
     private static void drawImage(DrawContext ctx, UiGraph.Node n, Item it) {
@@ -393,12 +508,12 @@ public final class UiRuntime {
             Icons.draw(ctx, src.substring(5), it.x, it.y, Math.min(it.w, it.h), tint);
             return;
         }
-        Identifier id = Identifier.tryParse(src);
-        if (id == null) {
-            ctx.fill(it.x, it.y, it.x + it.w, it.y + it.h, 0xFF3A3A44);
+        UiAssets.Tex tx = UiAssets.resolve(src);
+        if (tx == null) {
+            ctx.fill(it.x, it.y, it.x + it.w, it.y + it.h, mulAlpha(0xFF3A3A44, alphaMul));
             return;
         }
-        Compat.tex(ctx, id, it.x, it.y, 0f, 0f, it.w, it.h, it.w, it.h, tint);
+        UiAssets.draw(ctx, tx, it.x, it.y, it.w, it.h, tint);
     }
 
     private static void drawSlots(DrawContext ctx, TextRenderer tr, UiGraph.Node n, Item it, Env env) {
@@ -407,7 +522,7 @@ public final class UiRuntime {
             int cx = cellX(it, i), cy = cellY(it, i);
             rect(ctx, cx, cy, it.size, it.size, bg, false);
             if ((br >>> 24) != 0) Render2D.outline(ctx, cx, cy, it.size, it.size, br);
-            if (env.preview) {
+            if (env.preview && env.slotMarks) {
                 int mark = (it.size - 8) / 2;
                 ctx.fill(cx + mark, cy + mark, cx + mark + 8, cy + mark + 8, 0xFF4C8DFF);
             }
@@ -448,10 +563,16 @@ public final class UiRuntime {
     /** Что под курсором: кнопка или строка списка функций. Возвращает true, если клик обработан. */
     public static boolean click(UiGraph g, Layout lay, Env env, State st, double mx, double my, int button,
                                 java.util.function.Consumer<String> actions) {
+        boolean fired = false;
         for (int i = lay.items.size() - 1; i >= 0; i--) {
             Item it = lay.items.get(i);
             if (!it.in(mx, my)) continue;
             UiGraph.Node n = it.n;
+            if (isCircle(n)) {
+                double r = Math.min(it.w, it.h) / 2.0, ddx = mx - (it.x + it.w / 2.0), ddy = my - (it.y + it.h / 2.0);
+                if (ddx * ddx + ddy * ddy > r * r) continue;
+            }
+            if (!fired && button == 0 && UiAnim.wired(n)) { fired = true; UiAnim.fire(n, "click"); }
             if (n.type.equals("button") && button == 0) {
                 actions.accept(n.get("action"));
                 return true;

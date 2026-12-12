@@ -1,6 +1,7 @@
 package dev.ocl.client.gui.menu.pages;
 
 import dev.ocl.client.gui.Theme;
+import dev.ocl.client.gui.UiDesignerScreen;
 import dev.ocl.client.gui.UiEditorScreen;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
@@ -69,7 +70,7 @@ public final class InterfacePage extends MenuModel.Page {
         boolean has = UiManager.graph(d.id()) != null;
         boolean on = UiManager.isEnabled(d.id()) && has;
         ctx.drawText(tr, d.title(), x + 8, y + 7, Theme.TEXT, false);
-        ctx.drawText(tr, tr.trimToWidth(d.desc(), w - 250), x + 8, y + 20, Theme.TEXT_DIM, false);
+        ctx.drawText(tr, tr.trimToWidth(d.desc(), w - 330), x + 8, y + 20, Theme.TEXT_DIM, false);
         String status = !has ? "нет скина" : on ? "скин включён" : "скин выключен";
         ctx.drawText(tr, status, x + 8, y + 31, on ? 0xFF6FF0A8 : Theme.TEXT_DIM, false);
 
@@ -79,10 +80,15 @@ public final class InterfacePage extends MenuModel.Page {
             if (d.id().equals(confirmReset)) { UiManager.reset(d.id()); confirmReset = null; Toasts.push("Скин сброшен"); }
             else confirmReset = d.id();
         });
-        bx -= 66; btn(ctx, tr, mx, my, bx, by, 62, 16, "Редактор", true, () -> {
+        bx -= 56; btn(ctx, tr, mx, my, bx, by, 52, 16, "Граф", false, () -> {
             confirmReset = null;
             MinecraftClient mc = MinecraftClient.getInstance();
             mc.setScreen(new UiEditorScreen(mc.currentScreen, d.id()));
+        });
+        bx -= 76; btn(ctx, tr, mx, my, bx, by, 72, 16, "Редактор", true, () -> {
+            confirmReset = null;
+            MinecraftClient mc = MinecraftClient.getInstance();
+            mc.setScreen(new UiDesignerScreen(mc.currentScreen, d.id()));
         });
         bx -= 66; btn(ctx, tr, mx, my, bx, by, 62, 16, on ? "Вкл" : "Выкл", on, () -> {
             confirmReset = null;

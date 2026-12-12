@@ -20,6 +20,7 @@ public final class UiVars implements UiRuntime.Vars {
 
     @Override
     public double num(String name) {
+        if (UiState.has(name)) return UiState.get(name);
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientPlayerEntity p = mc.player;
         switch (name) {
@@ -57,6 +58,7 @@ public final class UiVars implements UiRuntime.Vars {
     public static UiRuntime.Vars sample(String title) {
         return new UiRuntime.Vars() {
             @Override public double num(String n) {
+                if (UiState.has(n)) return UiState.get(n);
                 switch (n) {
                     case "health": return 14;
                     case "maxHealth": return 20;

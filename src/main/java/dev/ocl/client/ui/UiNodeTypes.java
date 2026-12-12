@@ -12,7 +12,7 @@ import java.util.Map;
 public final class UiNodeTypes {
     private UiNodeTypes() {}
 
-    public enum Kind { NUM, TEXT, COLOR, BOOL, ENUM, EXPR }
+    public enum Kind { NUM, TEXT, COLOR, BOOL, ENUM, EXPR, IMAGE, FONT, ACTION, ANIM }
 
     public static final class Prop {
         public final String key, label, def;
@@ -27,6 +27,8 @@ public final class UiNodeTypes {
         public final String id, title, hint;
         public final int color;
         public final boolean container;
+        /** Можно ли создавать такие блоки в редакторе (слоты настоящие — их создать нельзя). */
+        public boolean addable = true;
         public final List<Prop> props = new ArrayList<>();
         Type(String id, String title, int color, boolean container, String hint) {
             this.id = id; this.title = title; this.color = color; this.container = container; this.hint = hint;
@@ -69,6 +71,10 @@ public final class UiNodeTypes {
                 .p("color", "Цвет", Kind.COLOR, "#F0141418")
                 .p("border", "Рамка", Kind.COLOR, "#00000000")
                 .p("round", "Скругление", Kind.BOOL, "1")
+                .p("shape", "Форма", Kind.ENUM, "rect", "rect", "circle")
+                .p("tex", "Текстура фона", Kind.IMAGE, "")
+                .p("slice", "9-slice: край в пикселях текстуры (0 — растянуть)", Kind.NUM, "0")
+                .p("tint", "Оттенок текстуры", Kind.COLOR, "#FFFFFFFF")
                 .p("layout", "Раскладка", Kind.ENUM, "none", "none", "row", "column", "grid")
                 .p("gap", "Отступ между", Kind.NUM, "4")
                 .p("pad", "Поля", Kind.NUM, "6")
@@ -83,10 +89,12 @@ public final class UiNodeTypes {
                 .p("scale", "Масштаб", Kind.NUM, "1")
                 .p("align", "Выравнивание", Kind.ENUM, "l", "l", "c", "r")
                 .p("shadow", "Тень", Kind.BOOL, "1")
+                .p("font", "Шрифт (например minecraft:uniform)", Kind.FONT, "")
+                .p("bold", "Жирный", Kind.BOOL, "0")
                 .p("visible", "Условие", Kind.EXPR, "true");
 
         geo(t("image", "Картинка", 0xFF6FD0FF, false, "src: ресурс «namespace:путь.png» или «icon:имя» из иконок клиента."), true)
-                .p("src", "Источник", Kind.TEXT, "icon:home")
+                .p("src", "Картинка", Kind.IMAGE, "icon:home")
                 .p("tint", "Оттенок", Kind.COLOR, "#FFFFFFFF")
                 .p("visible", "Условие", Kind.EXPR, "true");
 
@@ -99,12 +107,18 @@ public final class UiNodeTypes {
                 .p("visible", "Условие", Kind.EXPR, "true");
 
         geo(t("button", "Кнопка", 0xFFFF7A3D, false,
-                "action: close | ocl_menu | classic_menu | cmd:/home | module:Fullbright | widget:Вернуться | back"), true)
+                "action: close | classic_menu | cmd:/home | module:Fullbright | widget:Вернуться | back | set:имя=число | toggle:имя | event:имя | anim:Название"), true)
                 .p("label", "Надпись", Kind.TEXT, "Кнопка")
-                .p("action", "Действие", Kind.TEXT, "close")
+                .p("action", "Действие", Kind.ACTION, "close")
+                .p("tex", "Текстура кнопки", Kind.IMAGE, "")
+                .p("texHover", "Текстура при наведении", Kind.IMAGE, "")
+                .p("slice", "9-slice: край в пикселях текстуры (0 — растянуть)", Kind.NUM, "0")
                 .p("color", "Цвет", Kind.COLOR, "#FF1D1D23")
                 .p("hover", "Цвет при наведении", Kind.COLOR, "#FF26262E")
                 .p("textColor", "Цвет текста", Kind.COLOR, "#FFFFFFFF")
+                .p("shape", "Форма", Kind.ENUM, "rect", "rect", "circle")
+                .p("activeWhen", "Выбрана, когда (условие)", Kind.EXPR, "false")
+                .p("onColor", "Цвет выбранной", Kind.COLOR, "#FF4C8DFF")
                 .p("round", "Скругление", Kind.BOOL, "1")
                 .p("visible", "Условие", Kind.EXPR, "true");
 
@@ -132,6 +146,20 @@ public final class UiNodeTypes {
                 .p("color", "Цвет строки", Kind.COLOR, "#FF1D1D23")
                 .p("onColor", "Цвет включённой", Kind.COLOR, "#FF4C8DFF")
                 .p("visible", "Условие", Kind.EXPR, "true");
+    }
+
+    static {
+        TYPES.get("screen").addable = false;
+        TYPES.get("slots").addable = false;
+        // общие свойства любого блока, кроме корня: имя для событий, прозрачность, анимация, подсказка
+        for (Type t : TYPES.values()) {
+            if (t.id.equals("screen")) continue;
+            t.p("name", "Имя (для графа и анимаций)", Kind.TEXT, "")
+                    .p("opacity", "Непрозрачность, %", Kind.NUM, "100")
+                    .p("anim", "Анимация блока", Kind.ANIM, "")
+                    .p("animOn", "Когда запускать", Kind.ENUM, "hover", "open", "hover", "click", "loop")
+                    .p("tooltip", "Подсказка при наведении", Kind.TEXT, "");
+        }
     }
 
     public static Type get(String id) { return TYPES.get(id); }

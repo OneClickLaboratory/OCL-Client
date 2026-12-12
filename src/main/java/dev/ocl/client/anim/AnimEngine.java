@@ -209,11 +209,25 @@ public final class AnimEngine {
     private static boolean groupOn(String ch) {
         if (ch.startsWith("cam.")) return camOn;
         if (ch.startsWith("screen.")) return screenOn;
+        if (ch.startsWith("ui.")) return true;
         if (ch.equals("flash")) return flashOn;
         return handOn;
     }
 
     // ------------------------------------------------------------------ значения каналов (каждый кадр)
+
+    /** Значение канала только от анимации с таким названием (блоки интерфейса читают свою анимацию, а не чужие). */
+    public static double valueOf(String animName, String ch) {
+        if (!running || ACTIVE.isEmpty() || animName == null || animName.isBlank()) return 0;
+        String n = animName.strip();
+        long now = System.nanoTime();
+        double sum = 0;
+        for (int i = 0; i < ACTIVE.size(); i++) {
+            Inst in = ACTIVE.get(i);
+            if (!in.synthetic && in.a.name.equalsIgnoreCase(n)) sum += in.sample(ch, now);
+        }
+        return sum * master;
+    }
 
     /** Сумма всех идущих анимаций и удерживаемых значений по каналу; 0 — «как обычно». */
     public static double value(String ch) {

@@ -40,6 +40,7 @@ public final class UiHostScreen extends OclScreen {
         if (g == null) return;
         env.sw = width; env.sh = height; env.mx = mx; env.my = my;
         env.textW = textRenderer::getWidth;
+        env.styledW = UiText::width;
         env.vars = new UiVars("", 0);
         env.dim = false;
         lay = UiRuntime.layout(g, env);

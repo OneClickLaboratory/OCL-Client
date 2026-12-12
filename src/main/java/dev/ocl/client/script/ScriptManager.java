@@ -279,6 +279,14 @@ public final class ScriptManager {
         }
     }
 
+    /** Событие интерфейса: у блока с именем name произошло kind (click, hover, open). on("ui", (name, kind) => …). */
+    public static void onUiEvent(String name, String kind) {
+        if (SCRIPTS.isEmpty() || name == null || name.isBlank()) return;
+        for (ScriptInstance s : SCRIPTS.values()) {
+            if (s.module != null && s.module.isEnabled() && s.handlers.containsKey("ui")) s.emit("ui", name, kind);
+        }
+    }
+
     /** Анимация закончилась (on("animend", (имя) => …)). */
     public static void onAnimEnd(String name) {
         if (SCRIPTS.isEmpty()) return;

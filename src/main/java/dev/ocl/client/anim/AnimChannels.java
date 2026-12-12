@@ -13,8 +13,8 @@ public final class AnimChannels {
 
     public record Ch(String id, String group, String title, String unit, double min, double max, double step) {}
 
-    public static final String G_HAND = "Основная рука", G_OFF = "Вторая рука", G_CAM = "Камера", G_SCREEN = "Окно игры", G_FLASH = "Вспышка", G_VANILLA = "Ванильные анимации";
-    public static final String[] GROUPS = {G_HAND, G_OFF, G_CAM, G_SCREEN, G_FLASH, G_VANILLA};
+    public static final String G_HAND = "Основная рука", G_OFF = "Вторая рука", G_CAM = "Камера", G_SCREEN = "Окно игры", G_FLASH = "Вспышка", G_VANILLA = "Ванильные анимации", G_UI = "Блок интерфейса";
+    public static final String[] GROUPS = {G_HAND, G_OFF, G_CAM, G_SCREEN, G_FLASH, G_VANILLA, G_UI};
 
     public static final List<Ch> ALL = new ArrayList<>();
 
@@ -44,6 +44,11 @@ public final class AnimChannels {
         ALL.add(new Ch("screen.y", G_SCREEN, "Сдвиг вниз", "px", -800, 800, 1));
         ALL.add(new Ch("screen.s", G_SCREEN, "Масштаб", "%", -90, 200, 1));
         ALL.add(new Ch("flash", G_FLASH, "Вспышка цветом (прозрачность)", "%", 0, 100, 1));
+        // Блок интерфейса: двигает/увеличивает/гасит блок, у которого в редакторе интерфейса выбрана эта анимация
+        ALL.add(new Ch("ui.x", G_UI, "Сдвиг вправо", "px", -400, 400, 1));
+        ALL.add(new Ch("ui.y", G_UI, "Сдвиг вниз", "px", -400, 400, 1));
+        ALL.add(new Ch("ui.s", G_UI, "Размер", "%", -90, 300, 1));
+        ALL.add(new Ch("ui.a", G_UI, "Прозрачность (минус — гаснет)", "%", -100, 100, 1));
         ALL.add(new Ch("vanilla.swing", G_VANILLA, "Взмах руки (−100 = выключить)", "%", -100, 400, 1));
         ALL.add(new Ch("vanilla.equip", G_VANILLA, "Подъём предмета при смене (−100 = выключить)", "%", -100, 400, 1));
     }

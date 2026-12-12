@@ -3,6 +3,8 @@ package dev.ocl.client.ui;
 import com.google.gson.reflect.TypeToken;
 import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.mixin.extra.SlotAccessor;
+import dev.ocl.client.ui.edit.UiSlotPlan;
+import dev.ocl.client.util.Toasts;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.DataStore;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -43,6 +45,8 @@ public final class UiManager {
         public UiRuntime.Env env = new UiRuntime.Env();
         public final UiRuntime.State st = new UiRuntime.State();
         public final Set<ClickableWidget> bound = new HashSet<>();
+        /** Подменил ли скин фон окна в этом кадре (если нет — миксин не сработал, скин выключаем). */
+        public boolean bgDrawn, prepared, failed;
 
         Active(String id, Screen screen, UiGraph g) { this.id = id; this.screen = screen; this.g = g; }
     }
@@ -119,6 +123,9 @@ public final class UiManager {
         Active a = new Active(id, screen, g);
         ACTIVE.put(screen, a);
 
+        // слоты окна игрока общие на всё время игры — после закрытия окна возвращаем их на место
+        if (screen instanceof HandledScreen<?> hs) ScreenEvents.remove(screen).register(s -> restoreSlots(hs));
+
         Compat.allowMouseClick(screen, (s, mx, my, button) -> !clickActive(a, mx, my, button));
         ScreenMouseEvents.allowMouseScroll(screen).register((s, mx, my, h, v) -> !UiRuntime.scroll(a.lay, a.st, mx, my, v));
 
@@ -141,6 +148,7 @@ public final class UiManager {
         UiRuntime.Env env = a.env;
         env.sw = s.width; env.sh = s.height; env.mx = mx; env.my = my;
         env.textW = mc.textRenderer::getWidth;
+        env.styledW = UiText::width;
         env.vars = new UiVars(s.getTitle().getString(), ws.size());
         env.dim = true;
         a.lay = UiRuntime.layout(a.g, env);
@@ -174,44 +182,69 @@ public final class UiManager {
     /** Считает раскладку и расставляет слоты. Возвращает true, если окно сейчас оформлено скином. */
     public static boolean prepare(HandledScreen<?> hs) {
         Active a = ACTIVE.get(hs);
-        if (a == null) return false;
+        if (a == null || a.failed) return false;
         MinecraftClient mc = MinecraftClient.getInstance();
         Map<String, List<Slot>> groups = UiScreens.groups(hs.getScreenHandler().slots);
         UiRuntime.Env env = a.env;
         env.sw = hs.width; env.sh = hs.height;
         env.textW = mc.textRenderer::getWidth;
+        env.styledW = UiText::width;
         env.vars = new UiVars(hs.getTitle().getString(), 0);
         env.dim = false;
         env.counts.clear();
         for (Map.Entry<String, List<Slot>> e : groups.entrySet()) env.counts.put(e.getKey(), e.getValue().size());
         a.lay = UiRuntime.layout(a.g, env);
+        a.bgDrawn = false;
+        a.prepared = true;
 
-        // всё, что скин не показал, уводим за экран, а показанное ставим по ячейкам
+        // всё, что скин не показал, уводим за экран, а показанное ставим по ячейкам (те же точки считает редактор)
         for (List<Slot> l : groups.values()) for (Slot s : l) place(s, -10000, -10000);
-        for (UiRuntime.Item it : a.lay.items) {
-            if (!it.n.type.equals("slots")) continue;
-            List<Slot> list = groups.get(it.n.get("group"));
-            if (list == null) continue;
-            int off = (it.size - 16) / 2;
-            for (int k = 0; k < it.slotCount && it.slotFrom + k < list.size(); k++) {
-                place(list.get(it.slotFrom + k), UiRuntime.cellX(it, k) + off, UiRuntime.cellY(it, k) + off);
-            }
+        for (UiSlotPlan.Cell c : UiSlotPlan.cells(a.lay)) {
+            List<Slot> list = groups.get(c.group());
+            if (list != null && c.index() < list.size()) place(list.get(c.index()), c.slotX(), c.slotY());
         }
         return true;
     }
 
+    /** Вызывается в конце кадра. true — скин не смог подменить фон и выключен на этом окне (миксин вернёт поля окна). */
+    public static boolean afterRender(HandledScreen<?> hs) {
+        Active a = ACTIVE.get(hs);
+        if (a == null || a.failed || !a.prepared) return false;
+        a.prepared = false;
+        if (a.bgDrawn) return false;
+        a.failed = true;
+        restoreSlots(hs);
+        Toasts.push("Скин окна не применился на этой версии игры — показано обычное окно");
+        return true;
+    }
+
+    private static final Map<Slot, int[]> ORIG = new WeakHashMap<>();
+
     private static void place(Slot s, int x, int y) {
+        ORIG.computeIfAbsent(s, k -> new int[]{k.x, k.y});
         SlotAccessor acc = (SlotAccessor) s;
         acc.ocl$setX(x);
         acc.ocl$setY(y);
     }
 
+    /** Вернуть слотам окна их настоящие координаты. */
+    public static void restoreSlots(HandledScreen<?> hs) {
+        for (Slot s : hs.getScreenHandler().slots) {
+            int[] o = ORIG.remove(s);
+            if (o == null) continue;
+            SlotAccessor acc = (SlotAccessor) s;
+            acc.ocl$setX(o[0]);
+            acc.ocl$setY(o[1]);
+        }
+    }
+
     /** Рисует скин вместо фона окна. false — окно без скина, пусть рисует игра. */
     public static boolean drawBackground(HandledScreen<?> hs, DrawContext ctx, int mx, int my) {
         Active a = ACTIVE.get(hs);
-        if (a == null) return false;
+        if (a == null || a.failed) return false;
         a.env.mx = mx; a.env.my = my;
         UiRuntime.draw(ctx, MinecraftClient.getInstance().textRenderer, a.g, a.lay, a.env, a.st);
+        a.bgDrawn = true;
         return true;
     }
 }

@@ -724,6 +724,10 @@ public final class NodeTypes {
         t("ev.anim", "Событие анимаций (своё или встроенное)", ANIM).entry().text("event", "Событие", "my_event").flowOut("next", "▶")
                 .outv("power", "Сила", "power").outv("ctx", "Подробности (текст)", "ctx").kw("anim событие анимация свое custom удар блок окно")
                 .tpl("on(\"anim\", (ev, power, ctx) => {\nif (ev !== {p:event}) return;\n{flow:next}\n});");
+        t("ev.ui", "Кнопка интерфейса (нажата / наведена)", ANIM).entry().text("name", "Имя блока (свойство «Имя» в редакторе интерфейса)", "my_button")
+                .enm("kind", "Что произошло", "click", "click", "hover", "open").flowOut("next", "▶")
+                .kw("ui интерфейс кнопка нажата клик button click hover наведение окно gui")
+                .tpl("on(\"ui\", (name, kind) => {\nif (name !== {p:name} || kind !== {p:kind}) return;\n{flow:next}\n});");
         t("ev.animend", "Анимация закончилась", ANIM).entry().text("name", "Название анимации", "Отдача при ударе").flowOut("next", "▶")
                 .kw("anim animend конец завершилась")
                 .tpl("on(\"animend\", (name) => {\nif (name !== {p:name}) return;\n{flow:next}\n});");
