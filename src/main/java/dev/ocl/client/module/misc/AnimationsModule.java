@@ -40,7 +40,8 @@ public class AnimationsModule extends Module {
 
     // состояние для событий
     private Object lastWorld;
-    private boolean wasGround = true, wasSwing, wasSprint, wasSneak, wasDead, wasUsing, wasLow, attackWas;
+    private boolean wasGround = true, wasSwing, wasSprint, wasSneak, wasDead, wasUsing, wasLow, attackWas, wasWater;
+    private float wasHealth = -1;
     private int wasHurt, wasSlot = -1, wasLevel = -1, wasItems = -1;
     private double minFallSpeed;
     private String useCtx = "";
@@ -152,7 +153,14 @@ public class AnimationsModule extends Module {
             if (items > wasItems && wasItems >= 0 && mc.currentScreen == null) AnimEngine.fire("pickup");
             if (inv.selectedSlot != wasSlot && wasSlot >= 0) AnimEngine.fire("hotbar", 1, itemId(p.getMainHandStack()));
             if (p.isSprinting() && !wasSprint) AnimEngine.fire("sprint");
+            if (!p.isSprinting() && wasSprint) AnimEngine.fire("sprint_end");
             if (p.isSneaking() && !wasSneak) AnimEngine.fire("sneak");
+            if (!p.isSneaking() && wasSneak) AnimEngine.fire("sneak_end");
+            boolean water = p.isTouchingWater();
+            if (water && !wasWater) AnimEngine.fire("water_enter");
+            if (!water && wasWater) AnimEngine.fire("water_exit");
+            wasWater = water;
+            if (wasHealth >= 0 && p.getHealth() > wasHealth + 0.01f) AnimEngine.fire("heal");
             boolean using = p.isUsingItem();
             if (using && !wasUsing) { useCtx = itemId(p.getActiveItem()); AnimEngine.fire("use_start", 1, useCtx); }
             if (!using && wasUsing) AnimEngine.fire("use_end", 1, useCtx);
@@ -162,6 +170,7 @@ public class AnimationsModule extends Module {
             if (p.experienceLevel > wasLevel && wasLevel >= 0) AnimEngine.fire("level_up");
             boolean low = p.getHealth() > 0 && p.getHealth() <= 6f;
             if (low && !wasLow) AnimEngine.fire("low_health");
+            if (!low && wasLow && p.getHealth() > 0) AnimEngine.fire("low_health_end");
             wasLow = low;
 
             // установка блока: мир изменился возле места клика
@@ -182,6 +191,16 @@ public class AnimationsModule extends Module {
                 snapPos = null;
             }
         }
+        wasHealth = p.getHealth();
+        AnimEngine.setState("ground", p.isOnGround());
+        AnimEngine.setState("air", !p.isOnGround());
+        AnimEngine.setState("moving", p.getVelocity().horizontalLength() > 0.04);
+        AnimEngine.setState("sprint", p.isSprinting());
+        AnimEngine.setState("sneak", p.isSneaking());
+        AnimEngine.setState("water", p.isTouchingWater());
+        AnimEngine.setState("using", p.isUsingItem());
+        AnimEngine.setState("lowhp", p.getHealth() > 0 && p.getHealth() <= 6f);
+        AnimEngine.setState("gui", mc.currentScreen != null);
         wasGround = p.isOnGround();
         wasSwing = p.handSwinging;
         wasHurt = p.hurtTime;

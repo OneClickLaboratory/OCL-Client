@@ -275,268 +275,56 @@ public final class AnimationsPage extends MenuModel.Page {
             ctx.drawText(tr, "Нажми «Шаблоны»", x + 4, ly + 18, Theme.TEXT_DIM, false);
         }
 
-        // редактор
+        // карточка выбранной анимации и вход в полноценный редактор
         int ex = x + lw + 8, ew = w - lw - 8;
-        if (sel == null) {
-            ctx.drawText(tr, "Выбери анимацию слева или создай новую.", ex, y0 + 6, Theme.TEXT_DIM, false);
+        renderCard(ctx, tr, mx, my, ex, y0, ew, h);
+    }
+
+    private void renderCard(DrawContext ctx, TextRenderer tr, int mx, int my, int x, int y, int w, int h) {
+        AnimDef.Anim a = sel;
+        btn(ctx, tr, mx, my, x, y, w, 22, "✎  Открыть редактор анимаций", true, () -> openEditor(a));
+        int yy = y + 28;
+        ctx.drawText(tr, tr.trimToWidth("Полноэкранный редактор: график с ручками Безье, лист ключей, метки, формулы, шум, отмена/повтор и просмотр прямо в игре.", w), x, yy, Theme.TEXT_DIM, false);
+        yy += 12;
+        if (a == null) {
+            ctx.drawText(tr, "Выбери анимацию слева или создай новую.", x, yy + 6, Theme.TEXT_DIM, false);
             return;
         }
-        int ey0 = y0, eh = h;
-        editMax = Math.max(0, editContentHeight() - eh);
-        editScroll = Math.max(0, Math.min(editMax, editScroll));
-        ctx.enableScissor(ex, ey0, ex + ew, ey0 + eh);
-        int ey = ey0 - (int) editScroll;
-        int cy1 = ey0, cy2 = ey0 + eh;
-        int saveTop = top, saveBottom = bottom;
-        top = cy1;
-        bottom = cy2;
-        renderEditor(ctx, tr, mx, my, ex, ey, ew);
-        top = saveTop;
-        bottom = saveBottom;
-        ctx.disableScissor();
-        if (editMax > 0) {
-            int bh = Math.max(16, (int) (eh * (double) eh / (eh + editMax)));
-            int by = ey0 + (int) ((eh - bh) * (editScroll / editMax));
-            ctx.fill(ex + ew - 2, by, ex + ew, by + bh, 0x66FFFFFF);
-        }
-    }
-
-    private int lastEditorHeight = 500;
-
-    private int editContentHeight() { return lastEditorHeight; }
-
-    private void renderEditor(DrawContext ctx, TextRenderer tr, int mx, int my, int x, int y, int w) {
-        AnimDef.Anim a = sel;
-        int y0 = y;
-        w -= 6;
-        // имя и вкл
-        field(ctx, tr, x, y, w - 56, 16, a.name, 1, "Название (по нему вызывают из Graphs)");
-        btn(ctx, tr, mx, my, x + w - 52, y, 52, 16, a.on ? "Вкл" : "Выкл", a.on, () -> { a.on = !a.on; AnimEngine.markDirty(); });
-        y += 22;
-
-        // запуск
-        ctx.drawText(tr, "Запуск:", x, y + 4, Theme.TEXT_DIM, false);
-        final int py = y, pw = w;
-        btn(ctx, tr, mx, my, x + 118, y, w - 118, 16, AnimEvents.title(a.trigger) + "  ▾", false, () -> openTriggerPopup(a, x + 118, py + 18, pw - 118));
-        y += 22;
-        ctx.drawText(tr, "Условие:", x, y + 4, Theme.TEXT_DIM, false);
-        field(ctx, tr, x + 118, y, w - 118, 16, a.filter, 2, AnimEvents.hint(a.trigger).isEmpty() ? "без условия" : AnimEvents.hint(a.trigger));
-        y += 24;
-
-        // время
-        sliderInt(ctx, tr, mx, my, x, y, w, "Длительность", a.duration, 50, 3000, "мс", v -> a.duration = v);
-        y += 16;
-        sliderInt(ctx, tr, mx, my, x, y, w, "Задержка", a.delay, 0, 2000, "мс", v -> a.delay = v);
-        y += 16;
-        sliderInt(ctx, tr, mx, my, x, y, w, "Пауза между запусками", a.cooldown, 0, 5000, "мс", v -> a.cooldown = v);
-        y += 16;
-        sliderInt(ctx, tr, mx, my, x, y, w, "Сила", a.power, 0, 300, "%", v -> a.power = v);
-        y += 16;
-        sliderInt(ctx, tr, mx, my, x, y, w, "Повторы", a.loops, 0, 10, "×", v -> a.loops = v);
-        y += 20;
-
-        int half = (w - 4) / 2;
-        btn(ctx, tr, mx, my, x, y, half, 16, a.ping ? "Туда-обратно: да" : "Туда-обратно: нет", a.ping, () -> { a.ping = !a.ping; AnimEngine.markDirty(); });
-        String rep = "restart".equals(a.repeat) ? "Повторный запуск: заново" : "ignore".equals(a.repeat) ? "Повторный запуск: игнор" : "Повторный запуск: стопкой";
-        btn(ctx, tr, mx, my, x + half + 4, y, half, 16, rep, false, () -> {
-            a.repeat = "restart".equals(a.repeat) ? "ignore" : "ignore".equals(a.repeat) ? "stack" : "restart";
-            AnimEngine.markDirty();
-        });
-        y += 22;
-
-        // цвет вспышки
-        ctx.drawText(tr, "Цвет вспышки:", x, y + 3, Theme.TEXT_DIM, false);
-        int sx = x + 118;
-        for (int col : SWATCHES) {
-            ctx.fill(sx, y, sx + 14, y + 14, 0xFF000000 | col);
-            if ((a.color & 0xFFFFFF) == col) Render2D.outline(ctx, sx - 1, y - 1, 16, 16, Theme.TEXT);
-            hits.add(new Hit(sx, y, 14, 14, top, bottom, () -> { a.color = col; AnimEngine.markDirty(); }, null));
-            sx += 18;
-        }
-        y += 22;
-
-        // дорожки
-        ctx.drawText(tr, "Дорожки (что двигается):", x, y + 2, Theme.TEXT, false);
-        final int cpy = y, cpw = w;
-        btn(ctx, tr, mx, my, x + w - 76, y - 2, 76, 16, "+ Канал", false, () -> openChannelPopup(a, x + cpw - 260, cpy + 16, 260));
-        y += 18;
-        int cxp = x, rowY = y;
-        for (AnimDef.Track t : a.tracks) {
-            String label = AnimChannels.title(t.ch);
-            int cwid = Math.min(w, tr.getWidth(label) + 26);
-            if (cxp + cwid > x + w) { cxp = x; rowY += 18; }
-            boolean s = t.ch.equals(selTrack);
-            Render2D.round(ctx, cxp, rowY, cwid, 15, MenuBackground.panel(s ? Theme.ACCENT : Theme.CARD));
-            ctx.drawText(tr, tr.trimToWidth(label, cwid - 22), cxp + 4, rowY + 4, s ? Theme.TEXT : 0xFFB4B4BE, false);
-            ctx.drawText(tr, "×", cxp + cwid - 10, rowY + 4, 0xFFFF7070, false);
-            final int fx = cxp, fy = rowY;
-            hits.add(new Hit(fx + cwid - 14, fy, 14, 15, top, bottom, () -> { a.tracks.remove(t); if (t.ch.equals(selTrack)) selTrack = a.tracks.isEmpty() ? null : a.tracks.get(0).ch; AnimEngine.markDirty(); }, null));
-            hits.add(new Hit(fx, fy, cwid - 14, 15, top, bottom, () -> selTrack = t.ch, null));
-            cxp += cwid + 4;
-        }
-        y = rowY + 22;
-        if (a.tracks.isEmpty()) {
-            ctx.drawText(tr, "Добавь канал: рука, камера, окно или вспышка.", x, y, Theme.TEXT_DIM, false);
-            y += 16;
-        }
-
-        // кривая
-        AnimDef.Track t = track();
-        if (t != null) y = renderCurve(ctx, tr, mx, my, a, t, x, y, w);
-
-        // нижние кнопки
-        int bw = (w - 8) / 3;
-        btn(ctx, tr, mx, my, x, y, bw, 18, "▶ Тест", true, () -> {
-            if (!AnimEngine.isRunning()) { Toasts.push("Включи «Движок» справа вверху"); return; }
+        Render2D.round(ctx, x, yy + 4, w, 74, MenuBackground.panel(Theme.CARD));
+        int tx = x + 6, ty = yy + 9;
+        ctx.drawText(tr, tr.trimToWidth(a.name + (a.on ? "" : "  (выключена)"), w - 12), tx, ty, Theme.TEXT, false);
+        ctx.drawText(tr, tr.trimToWidth("Запуск: " + AnimEvents.title(a.trigger) + (a.more.isEmpty() ? "" : " +" + a.more.size()), w - 12), tx, ty + 12, Theme.TEXT_DIM, false);
+        ctx.drawText(tr, tr.trimToWidth(a.duration + " мс · " + (a.loops == 0 ? "бесконечно" : a.loops + "×") + " · скорость " + a.speed + "% · сила " + a.power + "%", w - 12), tx, ty + 24, Theme.TEXT_DIM, false);
+        StringBuilder sb = new StringBuilder();
+        for (AnimDef.Track t : a.tracks) { if (sb.length() > 0) sb.append(", "); sb.append(AnimChannels.shortTitle(t.ch)); }
+        ctx.drawText(tr, tr.trimToWidth("Дорожки (" + a.tracks.size() + "): " + (sb.length() == 0 ? "—" : sb), w - 12), tx, ty + 36, Theme.TEXT_DIM, false);
+        ctx.drawText(tr, tr.trimToWidth("Меток: " + a.marks.size() + (a.next.isEmpty() ? "" : " · затем: " + a.next), w - 12), tx, ty + 48, Theme.TEXT_DIM, false);
+        int by = yy + 84, bw = (w - 8) / 3;
+        btn(ctx, tr, mx, my, x, by, bw, 16, "▶ Тест", false, () -> {
+            if (!AnimEngine.isRunning()) { Toasts.push("Сначала включи движок (справа вверху)"); return; }
             AnimEngine.test(a);
         });
-        btn(ctx, tr, mx, my, x + bw + 4, y, bw, 18, "Дублировать", false, () -> { AnimDef.Anim cp = a.copy(); cp.name = a.name + " копия"; addAnim(cp); });
-        btn(ctx, tr, mx, my, x + 2 * (bw + 4), y, bw, 18, a.id.equals(confirmDelete) ? "Точно удалить?" : "Удалить", false, () -> {
-            if (a.id.equals(confirmDelete)) {
-                AnimEngine.store().anims.remove(a);
-                sel = null;
-                selTrack = null;
-                confirmDelete = null;
-                AnimEngine.markDirty();
-                AnimEngine.stop(a.name);
-            } else confirmDelete = a.id;
+        btn(ctx, tr, mx, my, x + bw + 4, by, bw, 16, "Дублировать", false, () -> {
+            AnimDef.Anim c = a.copy();
+            c.name = a.name + " копия";
+            addAnim(c);
         });
-        y += 26;
-        lastEditorHeight = y - y0;
+        if (a.name.equals(confirmDelete)) {
+            btn(ctx, tr, mx, my, x + 2 * (bw + 4), by, w - 2 * (bw + 4), 16, "Точно удалить?", true, () -> {
+                AnimEngine.store().anims.remove(a);
+                confirmDelete = null;
+                sel = null;
+                AnimEngine.markDirty();
+            });
+        } else {
+            btn(ctx, tr, mx, my, x + 2 * (bw + 4), by, w - 2 * (bw + 4), 16, "Удалить", false, () -> confirmDelete = a.name);
+        }
     }
 
-    private int renderCurve(DrawContext ctx, TextRenderer tr, int mx, int my, AnimDef.Anim a, AnimDef.Track t, int x, int y, int w) {
-        AnimChannels.Ch ch = AnimChannels.get(t.ch);
-        String unit = ch == null ? "" : ch.unit();
-        ctx.drawText(tr, "Кривая: " + AnimChannels.title(t.ch), x, y + 2, Theme.TEXT, false);
-        y += 14;
-        // плавность между кадрами и формы
-        int bw = (w - 12) / 4;
-        btn(ctx, tr, mx, my, x, y, bw * 2 + 4, 16, "Плавность: " + Easing.title(t.ease), false, () -> { t.ease = Easing.next(t.ease); AnimEngine.markDirty(); });
-        double amp = Math.max(1, maxAbs(t));
-        if (maxAbs(t) < 0.01) amp = AnimChannels.sample(t.ch);
-        final double A = amp;
-        btn(ctx, tr, mx, my, x + bw * 2 + 8, y, bw - 2, 16, "Импульс", false, () -> reshape(t, 0, 0, 0.35, A, 1, 0));
-        btn(ctx, tr, mx, my, x + bw * 3 + 6, y, bw - 2, 16, "Спад", false, () -> reshape(t, 0, A, 1, 0));
-        y += 20;
-
-        int bh = 120;
-        boxX = x; boxY = y; boxW = w; boxH = bh;
-        double lo = 0, hi = 0;
-        for (AnimDef.Key k : t.keys) { lo = Math.min(lo, k.v); hi = Math.max(hi, k.v); }
-        double minSpan = AnimChannels.sample(t.ch) * 2;
-        if (hi - lo < minSpan) { double mid = (hi + lo) / 2; lo = Math.min(lo, mid - minSpan / 2); hi = Math.max(hi, mid + minSpan / 2); }
-        double pad = (hi - lo) * 0.18;
-        lo -= pad; hi += pad;
-        if (freezeRange) { lo = rangeLo; hi = rangeHi; } else { rangeLo = lo; rangeHi = hi; }
-        final double fLo = lo, fHi = hi;
-
-        Render2D.round(ctx, x, y, w, bh, MenuBackground.panel(0xFF101014));
-        for (int g = 1; g < 4; g++) ctx.fill(x + w * g / 4, y + 2, x + w * g / 4 + 1, y + bh - 2, 0x22FFFFFF);
-        if (lo < 0 && hi > 0) {
-            int zy = y + bh - (int) ((0 - lo) / (hi - lo) * bh);
-            ctx.fill(x + 2, zy, x + w - 2, zy + 1, 0x55FFFFFF);
-            ctx.drawText(tr, "0", x + 3, zy - 9, 0xFF6E6E78, false);
-        }
-        // кривая по пикселям
-        int prev = Integer.MIN_VALUE;
-        for (int i = 0; i < w - 2; i++) {
-            double v = t.at(i / (double) (w - 3));
-            int py = y + bh - 1 - (int) Math.round((v - lo) / (hi - lo) * (bh - 2));
-            py = Math.max(y + 1, Math.min(y + bh - 2, py));
-            int y1 = prev == Integer.MIN_VALUE ? py : Math.min(prev, py), y2 = prev == Integer.MIN_VALUE ? py : Math.max(prev, py);
-            ctx.fill(x + 1 + i, y1, x + 2 + i, y2 + 1, 0xFF6FA8FF);
-            prev = py;
-        }
-        // бегунок
-        double prog = AnimEngine.progress(a);
-        if (prog >= 0) ctx.fill(x + 1 + (int) (prog * (w - 3)), y + 1, x + 2 + (int) (prog * (w - 3)), y + bh - 1, 0xFFFFD060);
-        // кадры
-        String hover = null;
-        for (int i = 0; i < t.keys.size(); i++) {
-            AnimDef.Key k = t.keys.get(i);
-            int kx = x + 1 + (int) Math.round(k.t * (w - 3));
-            int ky = y + bh - 1 - (int) Math.round((k.v - lo) / (hi - lo) * (bh - 2));
-            ky = Math.max(y + 3, Math.min(y + bh - 4, ky));
-            boolean near = Math.abs(mx - kx) <= 5 && Math.abs(my - ky) <= 5;
-            boolean act = i == dragKey;
-            ctx.fill(kx - 3, ky - 3, kx + 4, ky + 4, act || near ? 0xFFFFFFFF : 0xFFFFD060);
-            if (near || act) hover = "t " + fmt(k.t) + " · " + fmt(k.v) + " " + unit;
-        }
-        if (hover == null && mx >= x && mx < x + w && my >= y && my < y + bh && popupLabels == null) {
-            double tt = (mx - x - 1) / (double) (w - 3);
-            double vv = lo + (bh - 1 - (my - y)) / (double) (bh - 2) * (hi - lo);
-            hover = "клик — добавить кадр: t " + fmt(tt) + " · " + fmt(vv) + " " + unit;
-        }
-        Render2D.outline(ctx, x, y, w, bh, 0x44FFFFFF);
-        y += bh + 4;
-        ctx.drawText(tr, tr.trimToWidth(hover == null ? "Тяни кадры мышью · клик по пустому — новый кадр · ПКМ по кадру — удалить" : hover, w), x, y, Theme.TEXT_DIM, false);
-        y += 16;
-        return y;
+    private void openEditor(AnimDef.Anim a) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        mc.setScreen(new dev.ocl.client.gui.AnimEditorScreen(mc.currentScreen, a));
     }
-
-    private static String fmt(double v) {
-        return Math.abs(v - Math.rint(v)) < 0.005 ? String.valueOf((long) Math.rint(v)) : String.format(java.util.Locale.ROOT, "%.2f", v);
-    }
-
-    private static double maxAbs(AnimDef.Track t) {
-        double m = 0;
-        for (AnimDef.Key k : t.keys) m = Math.max(m, Math.abs(k.v));
-        return m;
-    }
-
-    private void reshape(AnimDef.Track t, double... tv) {
-        t.keys.clear();
-        for (int i = 0; i + 1 < tv.length; i += 2) t.keys.add(new AnimDef.Key(tv[i], tv[i + 1]));
-        AnimEngine.markDirty();
-    }
-
-    private void openTriggerPopup(AnimDef.Anim a, int x, int y, int w) {
-        List<String> labels = new ArrayList<>();
-        List<Runnable> acts = new ArrayList<>();
-        for (String g : AnimEvents.GROUPS) {
-            labels.add("— " + g);
-            acts.add(null);
-            for (AnimEvents.Ev e : AnimEvents.ALL) {
-                if (!e.group().equals(g)) continue;
-                labels.add(e.title());
-                acts.add(() -> { a.trigger = e.id(); AnimEngine.markDirty(); });
-            }
-        }
-        List<String> custom = AnimEngine.store().events;
-        labels.add("— Свои события" + (custom.isEmpty() ? " (создай на вкладке «События»)" : ""));
-        acts.add(null);
-        for (String ev : custom) {
-            labels.add(ev);
-            acts.add(() -> { a.trigger = ev; AnimEngine.markDirty(); });
-        }
-        openPopup(x, y, w, labels, acts);
-    }
-
-    private void openChannelPopup(AnimDef.Anim a, int x, int y, int w) {
-        List<String> labels = new ArrayList<>();
-        List<Runnable> acts = new ArrayList<>();
-        for (String g : AnimChannels.GROUPS) {
-            labels.add("— " + g);
-            acts.add(null);
-            for (AnimChannels.Ch ch : AnimChannels.ALL) {
-                if (!ch.group().equals(g)) continue;
-                boolean used = a.track(ch.id()) != null;
-                labels.add(ch.title() + (used ? "  ✓" : ""));
-                acts.add(() -> {
-                    if (a.track(ch.id()) == null) {
-                        double s = AnimChannels.sample(ch.id());
-                        a.tracks.add(new AnimDef.Track(ch.id(), "out", 0, 0, 0.3, s, 1, 0));
-                        AnimEngine.markDirty();
-                    }
-                    selTrack = ch.id();
-                });
-            }
-        }
-        openPopup(x, y, w, labels, acts);
-    }
-
-    // --- вкладка «События»
 
     private void renderEvents(DrawContext ctx, TextRenderer tr, int mx, int my, int x, int y0, int w) {
         AnimDef.Store st = AnimEngine.store();

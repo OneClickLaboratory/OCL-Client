@@ -69,6 +69,47 @@ public final class AnimPresets {
                 a("Пульс руки", "my_event", 400,
                         t("hand.s", "smooth", 0, 0, 0.5, 25, 1, 0),
                         t("hand.rz", "smooth", 0, 0, 0.5, -12, 1, 0)), new String[]{"my_event"}));
+
+        // ---- шаблоны на новых возможностях: Безье, шум, формулы, метки, ванильные каналы
+
+        AnimDef.Anim slash = a("Свой взмах (без ванильного)", "swing", 320,
+                t("vanilla.swing", "linear", 0, -100, 1, -100),
+                t("hand.ry", "inout", 0, 0, 0.25, 28, 0.6, -38, 1, 0),
+                t("hand.rz", "out", 0, 0, 0.25, 18, 0.6, -24, 1, 0),
+                t("hand.z", "out", 0, 0, 0.3, 7, 1, 0));
+        slash.tracks.get(1).keys.get(1).ip = Easing.BEZIER;
+        slash.tracks.get(1).keys.get(2).ip = Easing.BEZIER;
+        r.add(new Preset("Свой взмах (без ванильного)", "Ванильный взмах выключен, рука рубит по дуге", slash, new String[0]));
+
+        AnimDef.Anim hurt = a("Тряска от урона", "hurt", 450,
+                t("cam.yaw", "linear", 0, 0, 1, 0), t("cam.pitch", "linear", 0, 0, 1, 0), t("flash", "out", 0, 30, 1, 0));
+        hurt.tracks.get(0).noiseAmp = 3.2; hurt.tracks.get(0).noiseFreq = 14; hurt.tracks.get(0).env = "decay";
+        hurt.tracks.get(1).noiseAmp = 2.4; hurt.tracks.get(1).noiseFreq = 11; hurt.tracks.get(1).noiseSeed = 5; hurt.tracks.get(1).env = "decay";
+        hurt.color = 0xFF2020;
+        r.add(new Preset("Тряска от урона", "Камера дрожит шумом и затухает, красная вспышка", hurt, new String[0]));
+
+        AnimDef.Anim breath = a("Дыхание при беге", "sprint", 900,
+                t("hand.y", "sine", 0, 0, 0.5, -1.6, 1, 0), t("cam.pitch", "sine", 0, 0, 0.5, 0.5, 1, 0));
+        breath.loops = 0; breath.stopOn = "sprint_end"; breath.fadeIn = 250; breath.fadeOut = 300; breath.when = "ground";
+        r.add(new Preset("Дыхание при беге", "Бесконечная качка, пока бежишь; плавно включается и гаснет", breath, new String[0]));
+
+        AnimDef.Anim spring = a("Пружинящая рука", "hotbar", 700,
+                t("hand.y", "linear", 0, 0, 1, 0), t("hand.s", "linear", 0, 0, 1, 0));
+        spring.tracks.get(0).expr = "(1-t)*(-14)*cos(t*28)*exp(-t*3)*(-1)";
+        spring.tracks.get(1).expr = "sin(t*30)*exp(-t*5)*18";
+        spring.tracks.add(t("vanilla.equip", "linear", 0, -100, 1, -100));
+        r.add(new Preset("Пружинящая рука (формулы)", "Смена слота: рука болтается по формулам, ванильный подъём выключен", spring, new String[0]));
+
+        AnimDef.Anim cine = a("Кинематографичный удар", "attack", 600,
+                t("cam.fov", "out", 0, 0, 0.15, -9, 1, 0), t("hand.rx", "out", 0, 0, 0.2, -30, 1, 0));
+        cine.marks.add(new AnimDef.Marker(0.15, "fire", "impact"));
+        r.add(new Preset("Кинематографичный удар + метка", "На 15% времени вызывается событие impact — на него можно повесить другие анимации", cine, new String[]{"impact"}));
+
+        AnimDef.Anim impact = a("Эхо удара", "impact", 500,
+                t("screen.s", "out", 0, -4, 1, 0), t("flash", "out", 0, 22, 1, 0));
+        impact.fadeIn = 20;
+        r.add(new Preset("Эхо удара (по событию impact)", "Вторая анимация: срабатывает от метки первой", impact, new String[]{"impact"}));
+
         return r;
     }
 

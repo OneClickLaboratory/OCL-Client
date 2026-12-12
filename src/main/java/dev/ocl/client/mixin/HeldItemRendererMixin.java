@@ -12,6 +12,7 @@ import net.minecraft.util.Hand;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(HeldItemRenderer.class)
@@ -35,5 +36,17 @@ public class HeldItemRendererMixin {
         try { InspectAnimationsModule.end(matrices); } catch (Throwable ignored) {}
         ViewModelModule.end(matrices);
         ShieldStatusHud.heldEnd();
+    }
+
+    /** Канал анимаций vanilla.swing: ослабляет, выключает или усиливает ванильный взмах руки (4-й аргумент float). */
+    @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true, ordinal = 2, require = 0)
+    private float ocl$animSwing(float swingProgress) {
+        try { return dev.ocl.client.anim.AnimEngine.vanillaSwing(swingProgress); } catch (Throwable t) { return swingProgress; }
+    }
+
+    /** Канал анимаций vanilla.equip: то же для подъёма предмета при смене слота. */
+    @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true, ordinal = 3, require = 0)
+    private float ocl$animEquip(float equipProgress) {
+        try { return dev.ocl.client.anim.AnimEngine.vanillaEquip(equipProgress); } catch (Throwable t) { return equipProgress; }
     }
 }

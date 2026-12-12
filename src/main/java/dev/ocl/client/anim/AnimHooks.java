@@ -40,6 +40,7 @@ public final class AnimHooks {
     // ------------------------------------------------------------------ окна
 
     private static String kind(Screen s) {
+        if (s instanceof dev.ocl.client.gui.AnimEditorScreen) return "anim_editor";
         if (s instanceof InventoryScreen) return "inventory";
         if (s instanceof HandledScreen<?>) return "container";
         if (s instanceof GameMenuScreen) return "pause";
@@ -61,6 +62,7 @@ public final class AnimHooks {
         ScreenEvents.remove(screen).register(s -> onScreenRemoved(s));
         if (screen == lastScreen) return;          // перерасчёт окна (смена размера) — не новое открытие
         lastScreen = screen;
+        if (screen instanceof dev.ocl.client.gui.AnimEditorScreen) return;   // редактор не должен запускать анимации окон
         String ctx = describe(screen);
         switch (kind(screen)) {
             case "inventory": AnimEngine.fire("inv_open", 1, ctx); break;
@@ -81,7 +83,7 @@ public final class AnimHooks {
 
     private static void screenBegin(Screen s, DrawContext ctx) {
         pushedFor = null;
-        if (!AnimEngine.anyActive()) return;
+        if (!AnimEngine.anyActive() || s instanceof dev.ocl.client.gui.AnimEditorScreen) return;
         float sx = AnimEngine.screenX(), sy = AnimEngine.screenY(), sc = AnimEngine.screenScale();
         if (Math.abs(sx) < 0.01f && Math.abs(sy) < 0.01f && Math.abs(sc - 1f) < 0.0005f) return;
         float cx = s.width / 2f, cy = s.height / 2f;
@@ -116,11 +118,14 @@ public final class AnimHooks {
         double x = AnimEngine.value(p + ".x"), y = AnimEngine.value(p + ".y"), z = AnimEngine.value(p + ".z");
         double rx = AnimEngine.value(p + ".rx"), ry = AnimEngine.value(p + ".ry"), rz = AnimEngine.value(p + ".rz");
         double s = AnimEngine.value(p + ".s");
-        if (x == 0 && y == 0 && z == 0 && rx == 0 && ry == 0 && rz == 0 && s == 0) return;
+        double sx = AnimEngine.value(p + ".sx"), sy = AnimEngine.value(p + ".sy"), sz = AnimEngine.value(p + ".sz");
+        double cx = AnimEngine.value(p + ".px"), cy = AnimEngine.value(p + ".py"), cz = AnimEngine.value(p + ".pz");
+        if (x == 0 && y == 0 && z == 0 && rx == 0 && ry == 0 && rz == 0 && s == 0 && sx == 0 && sy == 0 && sz == 0) return;
 
         boolean right = (hand == Hand.MAIN_HAND) == (player.getMainArm() == Arm.RIGHT);
         float side = right ? 1f : -1f;
-        float px = 0.56f * side, py = -0.45f, pz = -0.75f;   // примерно там, где рука держит предмет: вокруг этой точки вращаем
+        // примерно там, где рука держит предмет: вокруг этой точки вращаем; канал «центр вращения» сдвигает её
+        float px = 0.56f * side + (float) (cx * 0.01 * side), py = -0.45f + (float) (cy * 0.01), pz = -0.75f - (float) (cz * 0.01);
 
         m.push();
         handPushed = true;
@@ -129,9 +134,9 @@ public final class AnimHooks {
         if (rx != 0) m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((float) rx));
         if (ry != 0) m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((float) ry));
         if (rz != 0) m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees((float) rz));
-        if (s != 0) {
+        if (s != 0 || sx != 0 || sy != 0 || sz != 0) {
             float k = (float) Math.max(0.05, 1 + s / 100.0);
-            m.scale(k, k, k);
+            m.scale(k * (float) Math.max(0.05, 1 + sx / 100.0), k * (float) Math.max(0.05, 1 + sy / 100.0), k * (float) Math.max(0.05, 1 + sz / 100.0));
         }
         m.translate(-px, -py, -pz);
     }

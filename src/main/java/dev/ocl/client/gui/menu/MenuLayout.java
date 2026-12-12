@@ -232,6 +232,7 @@ public final class MenuLayout {
         engine.cat("light", "Light", "light").page(LightPage::new);
         engine.cat("interface", "Интерфейс", "gamepad").page(InterfacePage::new);
         engine.cat("animations", "Анимации", "anim").page(AnimationsPage::new);
+        engine.cat("animeditor", "Редактор анимаций", "anim").action(parent -> new dev.ocl.client.gui.AnimEditorScreen(parent, null));
         engine.cat("anim_modules", "Функции анимаций", "settings").add(animMods.toArray(new Module[0]));
         engine.cat("sound_modules", "Функции звука", "settings").add(soundMods.toArray(new Module[0]));
         all.add(engine);
