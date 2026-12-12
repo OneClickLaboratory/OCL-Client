@@ -39,6 +39,9 @@ public class EquipmentRendererMixin {
     private static void ocl$tint(@Coerce Object layer, int dyeColor, CallbackInfoReturnable<Integer> cir) {
         int c = cir.getReturnValueI();
         if (c == 0) return;
-        cir.setReturnValue(ArmorDamageModule.tintWorn(c));
+        // «Цвет брони» важнее окраски по прочности
+        cir.setReturnValue(dev.ocl.client.module.render.ArmorColorModule.active
+                ? dev.ocl.client.module.render.ArmorColorModule.tint(c)
+                : ArmorDamageModule.tintWorn(c));
     }
 }

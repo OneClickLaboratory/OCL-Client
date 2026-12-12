@@ -3,12 +3,12 @@ package dev.ocl.client.module.render;
 import dev.ocl.client.mixin.extra.SimpleOptionAccessor;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
-import dev.ocl.client.setting.BoolSetting;
-import dev.ocl.client.setting.ButtonSetting;
+import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.ChatUtil;
 import dev.ocl.client.util.DynLight;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.SimpleOption;
 import net.minecraft.entity.LivingEntity;
@@ -16,30 +16,37 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 
 /**
- * Полная яркость четырёх типов:
- * «Зелье (11 сек)» — клиентский эффект ночного зрения на 11 секунд, как выпитое зелье;
+ * Полная яркость трёх типов:
  * «Факел» — вокруг игрока светит, будто в руке факел (клиентский блок света у головы, см. DynLight);
  * «Ночное зрение» — клиентский эффект (сервер о нём не знает), мощность задаёт силу эффекта;
  * «Гамма» — яркость выше максимума ползунка (до 15), мощность задаёт значение гаммы.
+ * Включение и выключение плавные (настройка «Плавность»), включать можно назначенной клавишей — в том числе когда модуль выключен.
  * Настоящий эффект от сервера и исходное значение гаммы модуль не портит.
  */
 public class FullbrightModule extends Module {
     public static FullbrightModule INSTANCE;
     private static final double MAX_GAMMA = 15.0;
 
-    private final ModeSetting type = add(new ModeSetting("Тип", "Ночное зрение", "Ночное зрение", "Гамма", "Зелье (11 сек)", "Факел"));
+    private final ModeSetting type = add(new ModeSetting("Тип", "Ночное зрение", "Ночное зрение", "Гамма", "Факел"));
     private final NumberSetting power = add(new NumberSetting("Мощность (%)", 100, 5, 100, 5));
-    private final BoolSetting renew = add(new BoolSetting("Зелье: продлевать, когда закончится", false));
-    private boolean potionDone;
+    private final NumberSetting fade = add(new NumberSetting("Плавность (мс)", 600, 0, 2000, 50));
+    private final KeybindSetting key = add(new KeybindSetting("Клавиша включения/выключения", KeybindSetting.NONE));
 
     private StatusEffectInstance ours;
     private double savedGamma = Double.NaN;
     private boolean warned;
 
+    /** Текущая «доля включённости» 0..1 (плавно приближается к 1 при включении и к 0 при выключении). */
+    private float level;
+    private long lastNs;
+    /** true, пока модуль что-то применяет к игре (в том числе во время плавного выключения). */
+    private boolean applied;
+
     public FullbrightModule() {
-        super("Fullbright", "Полная яркость: ночное зрение, гамма, зелье на 11 секунд или свет как от факела", Category.RENDER);
+        super("Fullbright", "Полная яркость: ночное зрение, гамма или свет как от факела; плавное включение, клавиша переключения", Category.RENDER);
         INSTANCE = this;
-        add(new ButtonSetting("Выпить зелье ещё раз (11 сек)", () -> { removeNightVision(); potionDone = false; }));
+        // Работает и при выключенном модуле: ловит клавишу и доводит плавное выключение до конца.
+        ClientTickEvents.END_CLIENT_TICK.register(c -> always());
     }
 
     public boolean isOurs(StatusEffectInstance e) { return ours != null && e == ours; }
@@ -50,40 +57,57 @@ public class FullbrightModule extends Module {
         return mc.options != null && ((Object) mc.options.getGamma()) instanceof SimpleOptionAccessor;
     }
 
-    @Override public void onEnable() { potionDone = false; }
-
     /** Сила света «Факела»: 100% = 14, как у настоящего факела. */
     private int torchLevel() { return Math.max(1, (int) Math.round(14 * power.get() / 100.0)); }
 
-    private void potion() {
-        if (mc.player == null) { ours = null; return; }
-        StatusEffectInstance cur = mc.player.getStatusEffect(StatusEffects.NIGHT_VISION);
-        if (cur != null && cur != ours) { ours = null; potionDone = true; return; } // есть настоящий эффект
-        if (cur == null && (!potionDone || renew.get())) {
-            ours = new StatusEffectInstance(StatusEffects.NIGHT_VISION, 220, 0, false, false, false); // 11 секунд
-            mc.player.addStatusEffect(ours);
-            potionDone = true;
+    // ---------- плавность ----------
+    private float step() {
+        long now = System.nanoTime();
+        float dt = lastNs == 0 ? 0f : Math.min(250f, (now - lastNs) / 1_000_000f);
+        lastNs = now;
+        float target = isEnabled() ? 1f : 0f;
+        float ms = (float) fade.get();
+        if (ms <= 0f) level = target;
+        else {
+            float d = dt / ms;
+            level = target > level ? Math.min(target, level + d) : Math.max(target, level - d);
         }
+        return level;
     }
 
-    @Override
-    public void onTick() {
+    private static float ease(float l) { return l * l * (3f - 2f * l); }
+
+    // ---------- тик ----------
+    private void always() {
+        if (mc.player == null) {
+            ours = null;
+            lastNs = 0;
+            level = isEnabled() ? 1f : 0f; // при заходе в мир — без анимации
+            if (applied && !isEnabled()) finish();
+            return;
+        }
+        long win = mc.getWindow().getHandle();
+        if (key.consumePress(win, mc.currentScreen == null)) toggle();
+
+        float lv = step();
+        if (!isEnabled() && lv <= 0f) {
+            if (applied) finish();
+            return;
+        }
+        applied = true;
+        float e = ease(lv);
+
         if (type.is("Факел")) {
             removeNightVision();
             restoreGamma();
-            DynLight.update("fullbright", torchLevel());
+            DynLight.update("fullbright", (int) Math.round(torchLevel() * e));
             return;
         }
         DynLight.update("fullbright", 0);
-        if (type.is("Зелье (11 сек)")) {
-            restoreGamma();
-            potion();
-            return;
-        }
         if (gammaMode()) {
             if (gammaAvailable()) {
                 removeNightVision();
-                applyGamma();
+                applyGamma(e);
                 return;
             }
             if (!warned) {
@@ -95,22 +119,28 @@ public class FullbrightModule extends Module {
         nightVision();
     }
 
-    @Override
-    public void onDisable() {
+    private void finish() {
+        applied = false;
         DynLight.update("fullbright", 0);
         removeNightVision();
         restoreGamma();
+    }
+
+    @Override
+    public void onDisable() {
+        // Ничего не снимаем сразу: always() плавно уведёт эффект к нулю и сам всё вернёт.
+        if (mc.player == null) finish();
     }
 
     /** Вызывается при закрытии игры, чтобы не сохранить в options.txt чужую гамму. */
     public void shutdown() { restoreGamma(); }
 
     // ---------- гамма ----------
-    private void applyGamma() {
+    private void applyGamma(float e) {
         SimpleOption<Double> g = mc.options.getGamma();
         if (Double.isNaN(savedGamma)) savedGamma = Math.max(0.0, Math.min(1.0, g.getValue()));
-        double v = power.get() / 100.0 * MAX_GAMMA;
-        ((SimpleOptionAccessor) (Object) g).ocl$setValue(v);
+        double target = power.get() / 100.0 * MAX_GAMMA;
+        ((SimpleOptionAccessor) (Object) g).ocl$setValue(savedGamma + (target - savedGamma) * e);
     }
 
     private void restoreGamma() {
@@ -139,12 +169,12 @@ public class FullbrightModule extends Module {
         ours = null;
     }
 
-    /** Из миксина GameRenderer.getNightVisionStrength: мощность ночного зрения. */
+    /** Из миксина GameRenderer.getNightVisionStrength: мощность ночного зрения (с учётом плавного включения/выключения). */
     public static float scaleNightVision(LivingEntity e, float strength) {
         FullbrightModule m = INSTANCE;
-        if (m == null || !m.isEnabled() || m.gammaMode() || m.ours == null) return strength;
+        if (m == null || m.gammaMode() || m.ours == null) return strength;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (e != mc.player || mc.player.getStatusEffect(StatusEffects.NIGHT_VISION) != m.ours) return strength;
-        return strength * (float) (m.power.get() / 100.0);
+        return strength * (float) (m.power.get() / 100.0) * ease(m.step());
     }
 }

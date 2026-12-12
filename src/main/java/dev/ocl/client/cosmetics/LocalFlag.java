@@ -4,4 +4,7 @@ package dev.ocl.client.cosmetics;
 public interface LocalFlag {
     boolean oclIsLocal();
     void oclSetLocal(boolean v);
+    /** hash UUID игрока — ключ для «Цвета брони» (режим «У каждого свой»). */
+    default int oclColorKey() { return 0; }
+    default void oclSetColorKey(int k) {}
 }

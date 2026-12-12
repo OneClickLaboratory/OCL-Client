@@ -17,7 +17,10 @@ public class PlayerEntityRendererMixin {
     @Inject(method = "updateRenderState(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("TAIL"), require = 0)
     private void ocl$markLocal(AbstractClientPlayer player, AvatarRenderState state, float tickDelta, CallbackInfo ci) {
-        if (((Object) state) instanceof LocalFlag lf) lf.oclSetLocal(player == Minecraft.getInstance().player);
+        if (((Object) state) instanceof LocalFlag lf) {
+            lf.oclSetLocal(player == Minecraft.getInstance().player);
+            lf.oclSetColorKey(player.getUUID().hashCode());
+        }
         try { BackToolsModule.capture(state, player); } catch (Throwable ignored) {}
     }
 }

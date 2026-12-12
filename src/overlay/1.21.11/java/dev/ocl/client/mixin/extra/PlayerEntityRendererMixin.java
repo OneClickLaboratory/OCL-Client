@@ -28,7 +28,10 @@ public class PlayerEntityRendererMixin {
     @Inject(method = "updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V",
             at = @At("TAIL"), require = 0)
     private void ocl$markLocal(@Coerce Object player, PlayerEntityRenderState state, float tickDelta, CallbackInfo ci) {
-        if (((Object) state) instanceof LocalFlag lf) lf.oclSetLocal(player == MinecraftClient.getInstance().player);
+        if (((Object) state) instanceof LocalFlag lf) {
+            lf.oclSetLocal(player == MinecraftClient.getInstance().player);
+            if (player instanceof net.minecraft.entity.Entity pe) lf.oclSetColorKey(pe.getUuid().hashCode());
+        }
         if (player instanceof AbstractClientPlayerEntity p) {
             try { BackToolsModule.capture(state, p); } catch (Throwable ignored) {}
             // Плащ и скин из меню: подменяем skinTextures прямо в состоянии рендера. Хук на getSkin() не работал:

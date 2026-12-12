@@ -137,7 +137,7 @@ public final class MenuLayout {
         picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed), m("Optimization", placed));
         Tab hands = visual.tab("Прицел и руки");
         hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed));
-        visual.tab("Броня").add(m("Броня игроков", placed), m("Fake Trim", placed), m("Пульсирующая отделка", placed));
+        visual.tab("Броня").add(m("Броня игроков", placed), m("Цвет брони", placed), m("Fake Trim", placed), m("Пульсирующая отделка", placed));
         visual.tab("Свет и руды").add(m("Свечение источников света", placed), m("Светящиеся руды", placed));
         visual.tab("Мир и небо").add(m("Небо, солнце и луна", placed), m("Облачка чата", placed));
         visual.tab("Предметы и анимации").add(m("Инструменты на спине", placed), m("Осмотр предмета", placed));

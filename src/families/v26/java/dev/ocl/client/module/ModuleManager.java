@@ -6,6 +6,7 @@ import dev.ocl.client.module.hud.ArmorHud;
 import dev.ocl.client.module.pvp.PotionHelperModule;
 import dev.ocl.client.module.hud.InterfaceOpacityModule;
 import dev.ocl.client.module.render.ArmorVisibilityModule;
+import dev.ocl.client.module.render.ArmorColorModule;
 import dev.ocl.client.module.render.BackToolsModule;
 import dev.ocl.client.module.render.ChatBubblesModule;
 import dev.ocl.client.module.render.CustomSkyboxModule;
@@ -170,6 +171,7 @@ public final class ModuleManager {
         register(new CustomFovModule());
         register(new ArmorDamageModule());
         register(new ArmorVisibilityModule());
+        register(new ArmorColorModule());
         register(new PotionHelperModule());
         register(new InterfaceOpacityModule());
         register(new ShieldStatusHud());

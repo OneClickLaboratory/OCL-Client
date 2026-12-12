@@ -26,6 +26,7 @@ public class ArmorFeatureRendererMixin {
             return;
         }
         ArmorVisibilityModule.translucent = ArmorVisibilityModule.fades(state);
+        dev.ocl.client.module.render.ArmorColorModule.begin(state);
         PulseTrimsModule.active = PulseTrimsModule.applies(state);
         FakeTrimModule.local = state instanceof dev.ocl.client.cosmetics.LocalFlag lf && lf.oclIsLocal();
     }
@@ -34,6 +35,7 @@ public class ArmorFeatureRendererMixin {
     private void ocl$armorTail(MatrixStack matrices, OrderedRenderCommandQueue queue, int light, @Coerce Object state,
                                float limbAngle, float limbDistance, CallbackInfo ci) {
         ArmorVisibilityModule.translucent = false;
+        dev.ocl.client.module.render.ArmorColorModule.active = false;
         PulseTrimsModule.active = false;
         FakeTrimModule.local = false;
     }

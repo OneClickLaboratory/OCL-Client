@@ -44,6 +44,8 @@ public class EquipmentRendererMixin {
     private static void ocl$tint(@Coerce Object layer, int dyeColor, CallbackInfoReturnable<Integer> cir) {
         int c = cir.getReturnValueI();
         if (c == 0) return;
-        cir.setReturnValue(ArmorVisibilityModule.fade(ArmorDamageModule.tintWorn(c)));
+        cir.setReturnValue(ArmorVisibilityModule.fade(dev.ocl.client.module.render.ArmorColorModule.active
+                ? dev.ocl.client.module.render.ArmorColorModule.tint(c)
+                : ArmorDamageModule.tintWorn(c)));
     }
 }
