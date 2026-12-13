@@ -3,10 +3,14 @@ package dev.ocl.client.module.misc;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.mixin.extra.ChatHudInvoker;
+import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.TextSetting;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.network.ServerInfo;
+import net.minecraft.text.Style;
 
 /**
  * Прячет свой ник и адрес сервера во всём тексте игры (HUD, таб, скорборд, чат, ники над головами).
@@ -21,6 +25,16 @@ public class StreamerModeModule extends Module {
     private final BoolSetting hideCoords = add(new BoolSetting("Скрывать координаты (F3 и HUD «Координаты»)", true));
     private final BoolSetting maskPasswords = add(new BoolSetting("Прятать пароль при вводе /login, /register и похожих", true));
     private final ModeSetting mask = add(new ModeSetting("Символ", "*", "*", "#", "•", "?"));
+
+    // ---- размытие чата ----
+    private final BoolSetting blurChat = add(new BoolSetting("Размывать чат", false));
+    private final ModeSetting blurStyle = add(new ModeSetting("Вид размытия чата", "Шум", "Шум", "Блоки"));
+    private final BoolSetting blurReveal = add(new BoolSetting("Показывать чат, пока открыто поле ввода", true));
+    private final KeybindSetting blurKey = add(new KeybindSetting("Клавиша: подсмотреть чат (удерживать)", KeybindSetting.NONE));
+
+    /** true только пока игра строит строки чата (ставит ChatMessagesBlurMixin) — размытие не должно задевать остальной текст. */
+    public static boolean buildingChat;
+    private boolean blurState;
 
     private String nick, addr, host;
     private long refreshed;
@@ -47,6 +61,47 @@ public class StreamerModeModule extends Module {
         }
     }
 
+    @Override
+    public void onTick() {
+        boolean now = blurChat.get() && !revealed();
+        if (now != blurState) { blurState = now; refreshChat(); }
+    }
+
+    @Override
+    public void onDisable() {
+        if (blurState) { blurState = false; refreshChat(); }
+    }
+
+    private boolean revealed() {
+        if (blurReveal.get() && mc.currentScreen instanceof ChatScreen) return true;
+        return blurKey.get() >= 0 && mc.getWindow() != null && blurKey.isDown(mc.getWindow().getHandle());
+    }
+
+    /** Перестраивает строки чата: уже показанные сообщения тоже размываются / снова читаются. */
+    private void refreshChat() {
+        if (mc.inGameHud == null) return;
+        try {
+            ((ChatHudInvoker) mc.inGameHud.getChatHud()).ocl$refresh();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Стиль для текста чата: в режиме «Шум» буквы превращаются в бегущий шум (§k), длина слов сохраняется. */
+    public static Style blurStyle(Style s) {
+        StreamerModeModule m = INSTANCE;
+        if (s == null || !buildingChat || m == null || !m.isEnabled() || !m.blurState || !m.blurStyle.is("Шум")) return s;
+        return s.withObfuscated(true);
+    }
+
+    private static String blocks(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '§' && i + 1 < s.length()) { sb.append(c).append(s.charAt(i + 1)); i++; continue; } // коды цвета не трогаем
+            sb.append(Character.isWhitespace(c) ? c : '▒');
+        }
+        return sb.toString();
+    }
+
     private static final String[] COORD_PREFIXES = {"XYZ: ", "Block: ", "Chunk: "};
     private static final java.util.Set<String> PASSWORD_CMDS = java.util.Set.of(
             "login", "l", "log", "register", "reg", "changepassword", "changepass", "cp", "unregister", "passwd");
@@ -54,7 +109,14 @@ public class StreamerModeModule extends Module {
     /** Вызывается из миксина TextVisitFactory для каждой отображаемой строки. */
     public static String mask(String s) {
         StreamerModeModule m = INSTANCE;
-        if (m == null || !m.isEnabled() || s == null || s.length() < 3) return s;
+        if (m == null || !m.isEnabled() || s == null) return s;
+        String out = s.length() < 3 ? s : m.maskIdentity(s);
+        if (buildingChat && m.blurState && m.blurStyle.is("Блоки")) out = blocks(out);
+        return out;
+    }
+
+    private String maskIdentity(String s) {
+        StreamerModeModule m = this;
         m.refresh();
         String out = s;
         if (m.hideCoords.get()) {

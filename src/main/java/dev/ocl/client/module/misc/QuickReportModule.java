@@ -28,6 +28,14 @@ public class QuickReportModule extends Module {
         INSTANCE = this;
     }
 
+    /** Команда жалобы на игрока по настройке модуля (по умолчанию /report ник). Нужна и колесу взаимодействия. */
+    public static String reportCommand(String player) {
+        QuickReportModule m = INSTANCE;
+        String raw = m != null ? m.command.get() : "/report {player}";
+        String cmd = raw.trim().replace("{player}", player);
+        return cmd.startsWith("/") ? cmd : "/" + cmd;
+    }
+
     /** Вызывается из FightLog в момент смерти. */
     public static void onReport(FightLog.Report r) {
         QuickReportModule m = INSTANCE;

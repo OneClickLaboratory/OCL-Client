@@ -22,14 +22,21 @@ public class BindWheelScreen extends OclScreen {
 
     private final List<BindManager.Bind> entries;
     private final KeybindSetting key;
+    private final String header;
     private final long openedAt = System.currentTimeMillis();
     private boolean tapMode, wasDown = true;
     private int hovered = -1;
 
     public BindWheelScreen(List<BindManager.Bind> entries, KeybindSetting key) {
+        this(entries, key, null);
+    }
+
+    /** header — что писать в центре, пока ничего не выбрано (например, ник игрока). */
+    public BindWheelScreen(List<BindManager.Bind> entries, KeybindSetting key, String header) {
         super(Text.literal("Колесо"));
         this.entries = entries;
         this.key = key;
+        this.header = header;
     }
 
     @Override public boolean shouldPause() { return false; }
@@ -108,7 +115,7 @@ public class BindWheelScreen extends OclScreen {
             }
         }
 
-        String title = hovered >= 0 ? BindManager.label(entries.get(hovered)) : "Выбери действие";
+        String title = hovered >= 0 ? BindManager.label(entries.get(hovered)) : (header != null ? header : "Выбери действие");
         ctx.drawCenteredTextWithShadow(textRenderer, title, cx, cy - 10, Theme.TEXT);
         String hint = tapMode ? "Клик — выбрать, Esc — закрыть" : "Отпусти клавишу, чтобы выбрать";
         ctx.drawCenteredTextWithShadow(textRenderer, hint, cx, cy + 2, Theme.TEXT_DIM);

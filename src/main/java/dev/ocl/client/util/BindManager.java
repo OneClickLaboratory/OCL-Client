@@ -31,6 +31,8 @@ public final class BindManager {
         public String value = "";
         public int key = -1;
         public boolean wheel = true;
+        /** Готовое действие (не сохраняется в binds.json): им пользуются временные колёса, например «колесо взаимодействия». */
+        public transient Runnable action;
 
         public boolean isItem() { return ITEM.equals(type); }
         public boolean isFunction() { return FUNCTION.equals(type); }
@@ -99,6 +101,7 @@ public final class BindManager {
     public static void run(Bind b) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || b == null) return;
+        if (b.action != null) { b.action.run(); return; }
         if (b.isItem()) runItem(mc, b);
         else if (b.isFunction()) runFunction(b);
         else runCommand(mc, b);

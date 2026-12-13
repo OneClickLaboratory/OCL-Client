@@ -3,6 +3,7 @@ package dev.ocl.client.module.player;
 import dev.ocl.client.friends.FriendsManager;
 import dev.ocl.client.friends.FriendsManager.Friend;
 import dev.ocl.client.friends.FriendsManager.Snapshot;
+import dev.ocl.client.gui.BindWheelScreen;
 import dev.ocl.client.gui.FriendsScreen;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
@@ -12,6 +13,9 @@ import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.setting.TextSetting;
+import dev.ocl.client.module.misc.QuickReportModule;
+import dev.ocl.client.util.BindManager;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.util.Toasts;
@@ -35,11 +39,14 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Друзья: список и настройки живут в отдельном меню (кнопка в настройках функции).
@@ -65,9 +72,25 @@ public class FriendsModule extends Module {
     private final KeybindSetting menuKey = add(new KeybindSetting("Клавиша: меню друзей", KeybindSetting.NONE));
     private final KeybindSetting toggleKey = add(new KeybindSetting("Клавиша: добавить/убрать друга под прицелом", KeybindSetting.NONE));
 
+    // ---- отправка координат друзьям ----
+    private final KeybindSetting coordsKey = add(new KeybindSetting("Клавиша: отправить координаты друзьям", KeybindSetting.NONE));
+    private final TextSetting coordsCmd = add(new TextSetting("Команда личного сообщения ({player}, {msg})", "/msg {player} {msg}", 64));
+    private final TextSetting coordsText = add(new TextSetting("Текст ({x} {y} {z} {dim})", "Мои координаты: {x} {y} {z} ({dim})", 96));
+    private final BoolSetting coordsOnline = add(new BoolSetting("Отправлять только друзьям онлайн", true));
+    private final NumberSetting coordsDelay = add(new NumberSetting("Пауза между сообщениями (мс)", 1200, 300, 5000, 100));
+
+    // ---- колесо взаимодействия ----
+    private final KeybindSetting wheelKey = add(new KeybindSetting("Клавиша: колесо взаимодействия (на игроке)", KeybindSetting.NONE));
+    private final NumberSetting wheelRange = add(new NumberSetting("Дальность выбора игрока (блоков)", 12, 4, 48, 2));
+    private final TextSetting tradeCmd = add(new TextSetting("Команда обмена ({player})", "/trade {player}", 64));
+    private final TextSetting friendCmd = add(new TextSetting("Команда «в друзья» на сервере ({player}; пусто — только список клиента)", "", 64));
+
     /** Игроки, которых клиент видит сейчас (обновляется каждый тик, ключ — ник в нижнем регистре). */
     private final Map<String, AbstractClientPlayerEntity> nearby = new HashMap<>();
     private int ticks;
+    private final Deque<String> outbox = new ArrayDeque<>();
+    private long lastSent;
+    private boolean wheelPrev;
 
     private record Loc(double x, double y, double z, boolean live, long ageMs, float hp) {}
 
@@ -139,6 +162,12 @@ public class FriendsModule extends Module {
         boolean free = mc.currentScreen == null;
         if (menuKey.consumePress(win, free)) mc.setScreen(new FriendsScreen());
         if (toggleKey.consumePress(win, free)) toggleLooked();
+        if (coordsKey.consumePress(win, free)) sendCoords();
+        pumpOutbox();
+
+        boolean wd = wheelKey.isDown(win);
+        if (wd && !wheelPrev && free && System.currentTimeMillis() - BindWheelScreen.lastClosed > 400) openWheel();
+        wheelPrev = wd;
 
         nearby.clear();
         String world = WaypointManager.worldId(), dim = WaypointManager.dimId();
@@ -179,6 +208,99 @@ public class FriendsModule extends Module {
             f.seen = now;
             FriendsManager.markDirty();
         }
+    }
+
+    // ---------- отправка координат ----------
+    private static String dimName(String dim) {
+        String d = dim == null ? "" : dim.toLowerCase(Locale.ROOT);
+        if (d.contains("nether")) return "Незер";
+        if (d.contains("end")) return "Энд";
+        return "Верхний мир";
+    }
+
+    /** Отправляет свои координаты друзьям личным сообщением (по одному, с паузой, чтобы сервер не выгнал за спам). */
+    private void sendCoords() {
+        if (mc.player == null || mc.getNetworkHandler() == null) return;
+        if (FriendsManager.list().isEmpty()) { Toasts.push("Друзья: список пуст — некому отправлять"); return; }
+        String text = coordsText.get()
+                .replace("{x}", String.valueOf((int) Math.floor(mc.player.getX())))
+                .replace("{y}", String.valueOf((int) Math.floor(mc.player.getY())))
+                .replace("{z}", String.valueOf((int) Math.floor(mc.player.getZ())))
+                .replace("{dim}", dimName(WaypointManager.dimId()));
+        int n = 0;
+        outbox.clear();
+        for (Friend f : FriendsManager.list()) {
+            if (coordsOnline.get() && mc.getNetworkHandler().getPlayerListEntry(f.name) == null) continue;
+            outbox.add(coordsCmd.get().replace("{player}", f.name).replace("{msg}", text));
+            n++;
+        }
+        if (n == 0) Toasts.push("Друзья: никого из друзей нет онлайн");
+        else Toasts.push("Друзья: координаты отправляются (" + n + ")");
+    }
+
+    private void pumpOutbox() {
+        if (outbox.isEmpty() || mc.getNetworkHandler() == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastSent < coordsDelay.getInt()) return;
+        lastSent = now;
+        sendLine(outbox.poll());
+    }
+
+    private void sendLine(String line) {
+        if (line == null || mc.getNetworkHandler() == null) return;
+        String t = line.trim();
+        if (t.isEmpty()) return;
+        if (t.startsWith("/")) mc.getNetworkHandler().sendChatCommand(t.substring(1));
+        else mc.getNetworkHandler().sendChatMessage(t);
+    }
+
+    // ---------- колесо взаимодействия ----------
+    /** Игрок под прицелом: сначала обычная цель, иначе ближайший к линии взгляда в пределах дальности. */
+    private PlayerEntity lookedPlayer() {
+        if (mc.targetedEntity instanceof PlayerEntity p && p != mc.player) return p;
+        if (mc.player == null || mc.world == null) return null;
+        double range = wheelRange.get();
+        Vec3d eye = mc.player.getEyePos();
+        Vec3d end = eye.add(mc.player.getRotationVec(1f).multiply(range));
+        PlayerEntity best = null;
+        double bestD = Double.MAX_VALUE;
+        for (AbstractClientPlayerEntity p : mc.world.getPlayers()) {
+            if (p == mc.player || p.isSpectator()) continue;
+            Optional<Vec3d> hit = p.getBoundingBox().expand(0.3).raycast(eye, end);
+            if (hit.isEmpty()) continue;
+            double d = eye.squaredDistanceTo(hit.get());
+            if (d < bestD) { bestD = d; best = p; }
+        }
+        return best;
+    }
+
+    private static BindManager.Bind act(String name, Runnable r) {
+        BindManager.Bind b = new BindManager.Bind();
+        b.name = name;
+        b.action = r;
+        return b;
+    }
+
+    private void openWheel() {
+        PlayerEntity p = lookedPlayer();
+        if (p == null) { Toasts.push("Колесо: наведи прицел на игрока"); return; }
+        String nick = p.getName().getString();
+        List<BindManager.Bind> entries = new ArrayList<>();
+        entries.add(act("Репорт", () -> sendLine(QuickReportModule.reportCommand(nick))));
+        if (FriendsManager.isFriend(nick)) {
+            entries.add(act("Убрать из друзей", () -> {
+                Friend f = FriendsManager.get(nick);
+                if (f != null) { FriendsManager.remove(f); Toasts.push("Друзья: " + nick + " убран"); }
+            }));
+        } else {
+            entries.add(act("Добавить в друзья", () -> {
+                if (FriendsManager.add(nick) != null) Toasts.push("Друзья: " + nick + " добавлен");
+                String cmd = friendCmd.get().trim();
+                if (!cmd.isEmpty()) sendLine(cmd.replace("{player}", nick));
+            }));
+        }
+        entries.add(act("Предложить обмен", () -> sendLine(tradeCmd.get().replace("{player}", nick))));
+        mc.setScreen(new BindWheelScreen(entries, wheelKey, nick));
     }
 
     private void toggleLooked() {

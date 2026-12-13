@@ -206,12 +206,14 @@ public final class ModuleManager {
         register(new FakeTrimModule());
         register(new EnchantInfoHud());
         register(new DropGuardModule());
+        register(new dev.ocl.client.module.player.DropAmountModule());
         register(new JunkDropModule());
         register(new AutoSortModule());
         register(new EnchantHelperModule());
         register(new CreativeHelperModule());
         register(new DiscordRpcModule());
         register(new OptimizationModule());
+        register(new dev.ocl.client.module.render.AutoPerformanceModule());
         register(new HitShiftModule());
         register(new PvpSafeModule());
         register(new AutoSethomeModule());

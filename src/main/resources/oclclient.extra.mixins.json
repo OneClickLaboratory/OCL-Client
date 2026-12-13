@@ -44,7 +44,10 @@
     "SoundManagerPlayMixin",
     "ShieldCosmeticMixin",
     "KeySoundMixin",
-    "MouseClickSoundMixin"
+    "MouseClickSoundMixin",
+    "ChatMessagesBlurMixin",
+    "ChatHudInvoker",
+    "BobberHideMixin"
   ],
   "injectors": {
     "defaultRequire": 0
