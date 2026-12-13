@@ -47,6 +47,7 @@
     "MouseClickSoundMixin",
     "ChatMessagesBlurMixin",
     "ChatHudInvoker",
+    "ChatHudBlurMixin",
     "BobberHideMixin"
   ],
   "injectors": {

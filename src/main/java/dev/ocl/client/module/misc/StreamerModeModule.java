@@ -6,6 +6,7 @@ import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.mixin.extra.ChatHudInvoker;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.ModeSetting;
+import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.setting.TextSetting;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -28,7 +29,8 @@ public class StreamerModeModule extends Module {
 
     // ---- размытие чата ----
     private final BoolSetting blurChat = add(new BoolSetting("Размывать чат", false));
-    private final ModeSetting blurStyle = add(new ModeSetting("Вид размытия чата", "Шум", "Шум", "Блоки"));
+    private final ModeSetting blurStyle = add(new ModeSetting("Вид размытия чата", "Гаусс", "Гаусс", "Шум", "Блоки"));
+    private final NumberSetting blurStrength = add(new NumberSetting("Сила размытия (Гаусс)", 1.5, 0.5, 4.0, 0.25));
     private final BoolSetting blurReveal = add(new BoolSetting("Показывать чат, пока открыто поле ввода", true));
     private final KeybindSetting blurKey = add(new KeybindSetting("Клавиша: подсмотреть чат (удерживать)", KeybindSetting.NONE));
 
@@ -83,6 +85,18 @@ public class StreamerModeModule extends Module {
         try {
             ((ChatHudInvoker) mc.inGameHud.getChatHud()).ocl$refresh();
         } catch (Throwable ignored) {}
+    }
+
+    /** Гауссово размытие чата активно прямо сейчас (рисует ChatBlur в overlay 1.21.11). */
+    public static boolean gaussActive() {
+        StreamerModeModule m = INSTANCE;
+        return m != null && m.isEnabled() && m.blurState && m.blurStyle.is("Гаусс");
+    }
+
+    /** Шаг сетки гаусса в пикселях чата. */
+    public static float gaussSpread() {
+        StreamerModeModule m = INSTANCE;
+        return m == null ? 1.5f : (float) m.blurStrength.get();
     }
 
     /** Стиль для текста чата: в режиме «Шум» буквы превращаются в бегущий шум (§k), длина слов сохраняется. */

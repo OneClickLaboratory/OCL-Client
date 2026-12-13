@@ -31,6 +31,8 @@ public final class BindManager {
         public String value = "";
         public int key = -1;
         public boolean wheel = true;
+        /** Когда срабатывает: press / hold / double / release (в старых binds.json поля нет — значит нажатие). */
+        public String trigger = BindTrigger.PRESS.id;
         /** Готовое действие (не сохраняется в binds.json): им пользуются временные колёса, например «колесо взаимодействия». */
         public transient Runnable action;
 

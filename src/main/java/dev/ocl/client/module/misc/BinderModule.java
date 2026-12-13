@@ -9,14 +9,13 @@ import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.BindDispatcher;
 import dev.ocl.client.util.BindManager;
 import dev.ocl.client.util.Toasts;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Биндер: команды и предметы хотбара на клавиши + радиальное колесо. */
 public class BinderModule extends Module {
@@ -26,13 +25,15 @@ public class BinderModule extends Module {
     private final KeybindSetting menuKey = add(new KeybindSetting("Клавиша: меню биндов", GLFW.GLFW_KEY_K));
     private final BoolSetting fromInv = add(new BoolSetting("Брать из инвентаря, если нет в хотбаре", false));
     public final NumberSetting radius = add(new NumberSetting("Размер колеса", 80, 50, 140, 5));
+    private final NumberSetting holdMs = add(new NumberSetting("Зажатие: через сколько мс срабатывает", 400, 150, 1500, 50));
+    private final NumberSetting doubleMs = add(new NumberSetting("Двойное нажатие: интервал между нажатиями (мс)", 300, 120, 600, 20));
 
-    private final Map<Integer, Boolean> prev = new HashMap<>();
     private boolean wheelPrev;
 
     public BinderModule() {
         super("Биндер", "Команды и предметы на клавиши, колесо выбора", Category.UTIL);
         INSTANCE = this;
+        BindDispatcher.init();
         setEnabled(true);
         add(new ButtonSetting("Открыть клавиатуру биндов", () -> mc.setScreen(new BindKeyboardScreen(mc.currentScreen))));
         add(new ButtonSetting("Открыть список биндов", () -> mc.setScreen(new BindScreen(mc.currentScreen))));
@@ -65,12 +66,9 @@ public class BinderModule extends Module {
 
         if (menuKey.consumePress(win, free)) mc.setScreen(new BindKeyboardScreen(null));
 
-        Map<Integer, Boolean> before = new HashMap<>(prev);
-        for (BindManager.Bind b : BindManager.all()) {
-            if (b.key < 0 || b.value == null || b.value.isBlank()) continue;
-            boolean down = BindManager.isDown(win, b.key);
-            prev.put(b.key, down);
-            if (down && !before.getOrDefault(b.key, false) && free && b.key != wheelKey.get()) BindManager.run(b);
-        }
+        BindDispatcher.tick(mc, wheelKey.get(), holdMs.getInt(), doubleMs.getInt());
     }
+
+    @Override
+    public void onDisable() { BindDispatcher.clear(); }
 }

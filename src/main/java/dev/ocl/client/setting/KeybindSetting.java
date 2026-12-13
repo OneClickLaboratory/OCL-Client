@@ -13,14 +13,23 @@ public class KeybindSetting extends Setting {
     public boolean listening;
     private boolean wasDown;
     private int key;
+    private long forceUntil;
+
+    /** Ставит BindDispatcher: возвращает true для клавиш функций, которые ждут выбора в радиальном меню. */
+    public static java.util.function.Predicate<KeybindSetting> gate;
 
     public KeybindSetting(String name, int defaultKey) { super(name); this.key = defaultKey; }
 
     public int get() { return key; }
     public void set(int key) { this.key = key; }
 
+    /** Нажимает клавишу «программно» на короткое время — так срабатывает пункт радиального меню. */
+    public void fire() { forceUntil = System.currentTimeMillis() + 150; }
+
     public boolean isDown(long window) {
+        if (System.currentTimeMillis() < forceUntil) return true;
         if (key < 0) return false;
+        if (gate != null && gate.test(this)) return false;
         if (key >= MOUSE_BASE) return GLFW.glfwGetMouseButton(window, key - MOUSE_BASE) == GLFW.GLFW_PRESS;
         return GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS;
     }

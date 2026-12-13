@@ -16,7 +16,7 @@ public abstract class OptimizationEntityMixin {
     /** Optimization: сущность не рисуется, если она за стеной или слишком далеко. */
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true, require = 0)
     private void ocl$cull(Entity entity, Frustum frustum, double x, double y, double z, CallbackInfoReturnable<Boolean> cir) {
-        if (entity instanceof FishingBobberEntity && NoRenderModule.noBobber()) { cir.setReturnValue(false); return; }
+        if (entity instanceof FishingBobberEntity fb && NoRenderModule.hideBobber(fb, x, y, z)) { cir.setReturnValue(false); return; }
         if (OptimizationModule.cullEntity(entity)) cir.setReturnValue(false);
     }
 }

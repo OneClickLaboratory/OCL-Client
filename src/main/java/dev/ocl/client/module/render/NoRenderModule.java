@@ -3,6 +3,8 @@ package dev.ocl.client.module.render;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.NumberSetting;
+import net.minecraft.entity.projectile.FishingBobberEntity;
 import net.minecraft.client.option.SimpleOption;
 
 /** Отключает назойливые экранные эффекты. Только визуально, на геймплей не влияет. */
@@ -24,7 +26,8 @@ public class NoRenderModule extends Module {
     private final BoolSetting hurtTilt = add(new BoolSetting("Тряска камеры при уроне", false));
     private final BoolSetting totem = add(new BoolSetting("Анимация тотема", false));
     private final BoolSetting spyglass = add(new BoolSetting("Оверлей подзорной трубы", false));
-    private final BoolSetting bobber = add(new BoolSetting("Поплавок удочки (и леска)", false));
+    private final BoolSetting bobber = add(new BoolSetting("Поплавок удочки на экране (закинули на тебя / у лица)", false));
+    private final NumberSetting bobberNear = add(new NumberSetting("Поплавок: скрывать ближе (блоков до камеры)", 3.0, 1.0, 8.0, 0.5));
 
     private final Double[] saved = new Double[3];
 
@@ -77,4 +80,17 @@ public class NoRenderModule extends Module {
     public static boolean noTotem()    { return INSTANCE != null && on(INSTANCE.totem); }
     public static boolean noSpyglass() { return INSTANCE != null && on(INSTANCE.spyglass); }
     public static boolean noBobber()   { return INSTANCE != null && on(INSTANCE.bobber); }
+
+    /**
+     * Поплавок скрывается только когда он мешает обзору: зацепился за тебя или находится у самой камеры
+     * (в PvP на тебя «накидывают» удочку, и поплавок закрывает экран). Остальные поплавки — свои вдали и чужие — видны как обычно.
+     * x, y, z — позиция камеры.
+     */
+    public static boolean hideBobber(FishingBobberEntity b, double x, double y, double z) {
+        if (!noBobber()) return false;
+        net.minecraft.client.MinecraftClient c = net.minecraft.client.MinecraftClient.getInstance();
+        if (c.player != null && b.getHookedEntity() == c.player) return true;
+        double r = INSTANCE.bobberNear.get();
+        return b.squaredDistanceTo(x, y, z) < r * r;
+    }
 }
