@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-/** Проекты Maker на диске: config/oclclient/maker/{skins,crosshairs,textures}. */
+/** Проекты Maker на диске: config/oclclient/maker/{skins,crosshairs,cursors,textures}. */
 public final class MakerStore {
-    public static final String SKINS = "skins", CROSSHAIRS = "crosshairs", TEXTURES = "textures";
+    public static final String SKINS = "skins", CROSSHAIRS = "crosshairs", CURSORS = "cursors", TEXTURES = "textures";
     private static final Gson GSON = new GsonBuilder().create();
 
     private MakerStore() {}

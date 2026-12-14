@@ -29,6 +29,7 @@ public abstract class ChatHudMixin {
         if (ocl$busy) return;
         try {
             dev.ocl.client.module.render.ChatBubblesModule.onMessage(text.getString());
+            dev.ocl.client.module.misc.AutoLoginModule.onChat(text.getString());
             MacrosModule.onIncoming(text.getString());
             dev.ocl.client.script.ScriptManager.onChat(text.getString());
             ChatToolsModule m = ChatToolsModule.INSTANCE;

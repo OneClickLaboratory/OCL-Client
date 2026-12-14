@@ -120,16 +120,22 @@ public class OCLClient implements ClientModInitializer {
 
         WorldCompat.registerWorldEvents();
 
-        // Автоконфиг: у каждого сервера свой конфиг
+        // Автоконфиг: у каждого сервера свой конфиг; автовход — пароль этого сервера
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
-                client.execute(dev.ocl.client.config.AutoConfig::onJoin));
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                dev.ocl.client.config.AutoConfig.onLeave());
+                client.execute(() -> {
+                    dev.ocl.client.config.AutoConfig.onJoin();
+                    dev.ocl.client.module.misc.AutoLoginModule.onJoinEvent();
+                }));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            dev.ocl.client.config.AutoConfig.onLeave();
+            dev.ocl.client.module.misc.AutoLoginModule.onLeaveEvent();
+        });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
             if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.restoreSens();
             if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();
             if (dev.ocl.client.module.render.FullbrightModule.INSTANCE != null) dev.ocl.client.module.render.FullbrightModule.INSTANCE.shutdown();
+            dev.ocl.client.maker.CursorEngine.shutdown();
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.shutdown();
             DiscordRpcModule rpc = dev.ocl.client.module.ModuleManager.get(DiscordRpcModule.class);
             if (rpc != null) rpc.shutdown();

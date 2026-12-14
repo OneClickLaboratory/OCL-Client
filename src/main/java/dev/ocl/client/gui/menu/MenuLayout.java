@@ -136,7 +136,7 @@ public final class MenuLayout {
         picture.sub("Свет и цвет").add(m("Fullbright", placed), m("Цветокоррекция", placed), m("Уровень света", placed));
         picture.sub("Эффекты").add(m("MotionBlur", placed), m("NoRender", placed), m("Погода и время", placed), m("Optimization", placed));
         Tab hands = visual.tab("Прицел и руки");
-        hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed));
+        hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed), m("Курсор", placed));
         visual.tab("Броня").add(m("Броня игроков", placed), m("Цвет брони", placed), m("Fake Trim", placed), m("Пульсирующая отделка", placed));
         visual.tab("Свет и руды").add(m("Свечение источников света", placed), m("Светящиеся руды", placed));
         visual.tab("Мир и небо").add(m("Небо, солнце и луна", placed), m("Облачка чата", placed));
@@ -167,6 +167,7 @@ public final class MenuLayout {
         Tab chatTab = chat.tab("Чат");
         chatTab.sub("Сообщения").add(m("Чат+", placed));
         chatTab.sub("Приватность").add(m("Streamer mode", placed));
+        chatTab.sub("Вход на серверы").add(m("Автовход по паролю", placed));
         chat.tab("Заметки").add(m("Заметки и калькулятор", placed));
         chat.tab("Discord").add(m("Discord RPC", placed));
         Tab media = chat.tab("Медиа");
@@ -255,6 +256,7 @@ public final class MenuLayout {
         Menu maker = new Menu("maker", "Maker");
         maker.cat("skins", "Скины", "cosmetics").page(MakerPages.Skins::new);
         maker.cat("crosshairs", "Прицелы", "gamepad").page(MakerPages.Crosshairs::new);
+        maker.cat("cursors", "Курсоры", "pencil").page(MakerPages.Cursors::new);
         maker.cat("packs", "Ресурспаки", "assets").page(MakerPages.Packs::new);
         all.add(maker);
 

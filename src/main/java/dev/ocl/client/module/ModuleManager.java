@@ -29,6 +29,7 @@ import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.misc.AssetEditorModule;
 import dev.ocl.client.module.misc.AutoSethomeModule;
+import dev.ocl.client.module.misc.AutoLoginModule;
 import dev.ocl.client.module.misc.QuickReportModule;
 import dev.ocl.client.module.pvp.TrapAlertModule;
 import dev.ocl.client.module.pvp.HitShiftModule;
@@ -90,6 +91,7 @@ import dev.ocl.client.module.pvp.HealthBarModule;
 import dev.ocl.client.module.pvp.TargetHud;
 import dev.ocl.client.module.pvp.TotemPopsHud;
 import dev.ocl.client.module.render.CrosshairModule;
+import dev.ocl.client.module.render.CustomCursorModule;
 import dev.ocl.client.module.render.FullbrightModule;
 import dev.ocl.client.module.render.LightLevelModule;
 import dev.ocl.client.module.render.FreeLookModule;
@@ -140,6 +142,7 @@ public final class ModuleManager {
         register(new PearlHelperModule());
         // Визуал
         register(new CrosshairModule());
+        register(new CustomCursorModule());
         register(new LightLevelModule());
         register(new FullbrightModule());
         register(new HitBoxModule());
@@ -217,6 +220,7 @@ public final class ModuleManager {
         register(new HitShiftModule());
         register(new PvpSafeModule());
         register(new AutoSethomeModule());
+        register(new AutoLoginModule());
         register(new QuickReportModule());
         register(new TrapAlertModule());
         register(new dev.ocl.client.module.misc.MultiHotbarModule());

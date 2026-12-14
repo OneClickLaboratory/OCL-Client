@@ -8,12 +8,15 @@ import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
 import dev.ocl.client.maker.CrosshairDef;
 import dev.ocl.client.maker.CrosshairEngine;
+import dev.ocl.client.maker.CursorDef;
+import dev.ocl.client.maker.CursorEngine;
 import dev.ocl.client.maker.MakerPack;
 import dev.ocl.client.maker.MakerStore;
 import dev.ocl.client.maker.PixelImage;
 import dev.ocl.client.maker.SkinManager;
 import dev.ocl.client.maker.SkinTemplate;
 import dev.ocl.client.module.render.CrosshairModule;
+import dev.ocl.client.module.render.CustomCursorModule;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.util.Toasts;
 import net.minecraft.client.MinecraftClient;
@@ -290,6 +293,64 @@ public final class MakerPages {
             int x = c.x();
             String a = CrosshairEngine.activeName();
             ctx.drawText(c.tr(), "Активный: " + (a.isEmpty() ? "нет (работает обычный прицел)" : a), x + 2, y + 3, Theme.TEXT_DIM, false);
+            y += 16;
+            return y;
+        }
+    }
+
+    // ------------------------------------------------------------------ курсоры
+
+    public static final class Cursors extends Hub {
+        @Override MakerScreen.Mode mode() { return MakerScreen.Mode.CURSOR; }
+        @Override String kind() { return MakerStore.CURSORS; }
+        @Override String heading() { return "Курсоры"; }
+        @Override String hint() { return "Свой курсор мыши: картинка и точка клика. Работает в меню, инвентаре и в игре."; }
+        @Override List<String> loadNames() { return clean(MakerStore.names(MakerStore.CURSORS, ".json")); }
+
+        @Override
+        void delete(String n) {
+            if (n.equals(CursorEngine.activeName())) CursorEngine.setActive("");
+            MakerStore.delete(MakerStore.CURSORS, MakerStore.safe(n) + ".json");
+        }
+
+        @Override String activeName() { return CursorEngine.activeName(); }
+        @Override String applyLabel() { return "Применить"; }
+
+        @Override
+        void apply(String n) {
+            CursorEngine.setActive(n);
+            CustomCursorModule.useMaker();
+            Toasts.push("Курсор включён: " + n);
+        }
+
+        @Override void offApply(String n) { CursorEngine.setActive(""); Toasts.push("Курсор Maker снят, системный"); }
+
+        @Override
+        void thumb(DrawContext ctx, String n, int x, int y) {
+            Object o = cache.computeIfAbsent(n, k -> {
+                CursorDef d = MakerStore.loadJson(MakerStore.CURSORS, MakerStore.safe(k) + ".json", CursorDef.class);
+                return d == null ? new CursorDef().normalize() : d.normalize();
+            });
+            CursorDef d = (CursorDef) o;
+            int s = Math.max(1, d.size);
+            int cell = Math.max(1, 28 / s);
+            int off = (30 - s * cell) / 2;
+            ctx.fill(x + 1, y + 1, x + 29, y + 29, 0xFF3A3A44);
+            ctx.fill(x + 2, y + 2, x + 28, y + 28, 0xFF202028);
+            PixelDraw.region(ctx, d.px, s, 0, 0, s, s, x + off, y + off, cell);
+            int hx = x + off + d.hotX * cell + cell / 2, hy = y + off + d.hotY * cell + cell / 2;
+            ctx.fill(hx - 3, hy, hx + 4, hy + 1, 0xFF000000);
+            ctx.fill(hx, hy - 3, hx + 1, hy + 4, 0xFF000000);
+            ctx.fill(hx - 3, hy, hx + 4, hy + 1, 0xFFFFC840);
+            ctx.fill(hx, hy - 3, hx + 1, hy + 4, 0xFFFFC840);
+        }
+
+        @Override
+        int extra(PageContext c, int y, int mx, int my) {
+            DrawContext ctx = c.ctx();
+            int x = c.x();
+            String a = CursorEngine.activeName();
+            ctx.drawText(c.tr(), "Активный: " + (a.isEmpty() ? "нет (системный курсор)" : a), x + 2, y + 3, Theme.TEXT_DIM, false);
             y += 16;
             return y;
         }

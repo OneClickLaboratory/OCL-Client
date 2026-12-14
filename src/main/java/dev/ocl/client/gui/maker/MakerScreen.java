@@ -9,12 +9,15 @@ import com.google.gson.JsonParser;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.maker.CrosshairDef;
 import dev.ocl.client.maker.CrosshairEngine;
+import dev.ocl.client.maker.CursorDef;
+import dev.ocl.client.maker.CursorEngine;
 import dev.ocl.client.maker.MakerPack;
 import dev.ocl.client.maker.MakerStore;
 import dev.ocl.client.maker.PixelImage;
 import dev.ocl.client.maker.SkinManager;
 import dev.ocl.client.maker.SkinTemplate;
 import dev.ocl.client.module.render.CrosshairModule;
+import dev.ocl.client.module.render.CustomCursorModule;
 import dev.ocl.client.util.AssetLib;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.util.Toasts;
@@ -40,26 +43,29 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Редактор Maker: пиксельный холст для скинов, прицелов и текстур ресурспаков.
+ * Редактор Maker: пиксельный холст для скинов, прицелов, курсоров и текстур ресурспаков.
  * Скин — 64×64 с живым превью на твоём игроке; прицел — части и правила движка;
+ * курсор — картинка и точка клика (hotspot), которая в картинку не попадает;
  * текстура — кадры анимации и запись в ресурспак «OCL Maker» (появляется в Asset Editor).
- * Клавиши: B кисть, E ластик, G заливка, I пипетка, L линия, R рамка, P части, M зеркало, H сетка,
- * Ctrl+Z / Ctrl+Y отмена, Ctrl+S сохранить, колесо — масштаб, средняя кнопка — двигать холст.
+ * Клавиши: B кисть, E ластик, G заливка, I пипетка, L линия, R рамка, P части, K точка клика,
+ * M зеркало, H сетка, Ctrl+Z / Ctrl+Y отмена, Ctrl+S сохранить, колесо — масштаб,
+ * средняя кнопка — двигать холст.
  */
 public class MakerScreen extends OclScreen {
     public enum Mode {
-        SKIN("Скин"), CROSSHAIR("Прицел"), TEXTURE("Текстура ресурспака");
+        SKIN("Скин"), CROSSHAIR("Прицел"), CURSOR("Курсор"), TEXTURE("Текстура ресурспака");
         final String title;
         Mode(String t) { title = t; }
     }
 
     private enum Tool {
-        PEN("Кисть"), ERASER("Ластик"), FILL("Заливка"), PICK("Пипетка"), LINE("Линия"), RECT("Рамка"), PART("Часть");
+        PEN("Кисть"), ERASER("Ластик"), FILL("Заливка"), PICK("Пипетка"), LINE("Линия"), RECT("Рамка"), PART("Часть"),
+        HOTSPOT("Точка клика");
         final String title;
         Tool(String t) { title = t; }
     }
 
-    private enum Drag { NONE, CANVAS, PAN, SV, HUE, ALPHA }
+    private enum Drag { NONE, CANVAS, PAN, SV, HUE, ALPHA, HOTSPOT }
 
     private enum Modal { NONE, PICK }
 
@@ -67,7 +73,8 @@ public class MakerScreen extends OclScreen {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    private record Snap(List<int[]> frames, int[] parts, int cur, List<String> names, List<CrosshairDef.Rule> rules) {}
+    private record Snap(List<int[]> frames, int[] parts, int cur, List<String> names, List<CrosshairDef.Rule> rules,
+                        int hotX, int hotY) {}
 
     private record Pick(String coll, String rel) {}
 
@@ -93,6 +100,8 @@ public class MakerScreen extends OclScreen {
     private List<CrosshairDef.Rule> rules = new ArrayList<>();
     private boolean invert = true;
     private int curPart = 0;
+    /** Точка клика курсора: пиксель, в который попадает нажатие (не часть картинки). */
+    private int hotX, hotY;
     private boolean slim;
     private String target = "";
     private int frameTime = 2;
@@ -154,6 +163,7 @@ public class MakerScreen extends OclScreen {
         switch (mode) {
             case SKIN -> loadSkin();
             case CROSSHAIR -> loadCrosshair();
+            case CURSOR -> loadCursor();
             case TEXTURE -> loadTexture();
         }
         setColor(0xFFFFFFFF);
@@ -215,9 +225,20 @@ public class MakerScreen extends OclScreen {
         syncDef();
     }
 
+    private void loadCursor() {
+        CursorDef d = null;
+        if (name != null) d = MakerStore.loadJson(MakerStore.CURSORS, MakerStore.safe(name) + ".json", CursorDef.class);
+        else name = uniqueName("Курсор", MakerStore.CURSORS, ".json");
+        if (d == null) d = CursorDef.preset("arrow");
+        d.normalize();
+        dw = dh = d.size;
+        frames.add(d.px.clone());
+        hotX = d.hotX;
+        hotY = d.hotY;
+    }
+
     private void loadTexture() {
-        MakerStore.TexProject tp = null;
-        if (name != null) tp = MakerStore.loadJson(MakerStore.TEXTURES, MakerStore.safe(name) + ".json", MakerStore.TexProject.class);
+        MakerStore.TexProject tp = null;        if (name != null) tp = MakerStore.loadJson(MakerStore.TEXTURES, MakerStore.safe(name) + ".json", MakerStore.TexProject.class);
         else name = uniqueName("Текстура", MakerStore.TEXTURES, ".json");
         if (tp == null || tp.frames == null || tp.frames.isEmpty() || tp.w <= 0 || tp.h <= 0) {
             dw = dh = 16;
@@ -318,7 +339,7 @@ public class MakerScreen extends OclScreen {
     private Snap snap() {
         List<int[]> f = new ArrayList<>();
         for (int[] a : frames) f.add(a.clone());
-        return new Snap(f, parts == null ? null : parts.clone(), cur, new ArrayList<>(partNames), copyRules(rules));
+        return new Snap(f, parts == null ? null : parts.clone(), cur, new ArrayList<>(partNames), copyRules(rules), hotX, hotY);
     }
 
     private void restore(Snap s) {
@@ -328,6 +349,8 @@ public class MakerScreen extends OclScreen {
         cur = Math.min(s.cur(), frames.size() - 1);
         partNames = new ArrayList<>(s.names());
         rules = copyRules(s.rules());
+        hotX = s.hotX();
+        hotY = s.hotY();
         if (curPart >= partNames.size()) curPart = partNames.isEmpty() ? -1 : 0;
         syncDef();
         markDirty();
@@ -422,6 +445,15 @@ public class MakerScreen extends OclScreen {
             }
             return;
         }
+        if (tool == Tool.HOTSPOT) {
+            pushUndo();
+            drag = Drag.HOTSPOT;
+            lastX = startX = x;
+            lastY = startY = y;
+            setHotspot(x, y);
+            markDirty();
+            return;
+        }
         pushUndo();
         erasing = right || tool == Tool.ERASER;
         drag = Drag.CANVAS;
@@ -443,6 +475,7 @@ public class MakerScreen extends OclScreen {
     private void canvasDrag(int x, int y) {
         if (x == lastX && y == lastY) return;
         switch (tool) {
+            case HOTSPOT -> setHotspot(x, y);
             case PEN, ERASER -> putLine(lastX, lastY, x, y, color, erasing);
             case PART -> {
                 int steps = Math.max(Math.abs(x - lastX), Math.abs(y - lastY));
@@ -470,12 +503,18 @@ public class MakerScreen extends OclScreen {
         drag = Drag.NONE;
         shapeBase = null;
         shapePartsBase = null;
-        if (!erasing && tool != Tool.PART) {
+        if (!erasing && tool != Tool.PART && tool != Tool.HOTSPOT) {
             recent.remove((Integer) color);
             recent.add(0, color);
             while (recent.size() > 10) recent.remove(recent.size() - 1);
         }
         markDirty();
+    }
+
+    /** Двигает точку клика, не трогая пиксели. */
+    private void setHotspot(int x, int y) {
+        hotX = Math.max(0, Math.min(dw - 1, x));
+        hotY = Math.max(0, Math.min(dh - 1, y));
     }
 
     // ---- цвет ----
@@ -574,6 +613,20 @@ public class MakerScreen extends OclScreen {
         markDirty();
     }
 
+    /** Заменяет холст курсором (готовая форма или картинка из PNG). */
+    private void applyCursor(CursorDef d) {
+        pushUndo();
+        d.normalize();
+        dw = dh = d.size;
+        frames.clear();
+        frames.add(d.px.clone());
+        cur = 0;
+        hotX = d.hotX;
+        hotY = d.hotY;
+        needFit = true;
+        markDirty();
+    }
+
     // ---- кадры и размер ----
 
     private void newDoc(int n) {
@@ -654,6 +707,16 @@ public class MakerScreen extends OclScreen {
                     MakerStore.saveJson(MakerStore.CROSSHAIRS, f + ".json", def);
                     if (n.equals(CrosshairEngine.activeName())) CrosshairEngine.reload();
                 }
+                case CURSOR -> {
+                    CursorDef d = new CursorDef();
+                    d.size = dw;
+                    d.px = frames.get(0);
+                    d.hotX = hotX;
+                    d.hotY = hotY;
+                    d.normalize();
+                    MakerStore.saveJson(MakerStore.CURSORS, f + ".json", d);
+                    if (n.equals(CursorEngine.activeName())) CursorEngine.reload();
+                }
                 case TEXTURE -> {
                     MakerStore.TexProject tp = new MakerStore.TexProject();
                     tp.target = target;
@@ -710,9 +773,18 @@ public class MakerScreen extends OclScreen {
         say("Пак «" + MakerPack.NAME + "» включён");
     }
 
+    private String projectKind() {
+        return switch (mode) {
+            case SKIN -> MakerStore.SKINS;
+            case CROSSHAIR -> MakerStore.CROSSHAIRS;
+            case CURSOR -> MakerStore.CURSORS;
+            case TEXTURE -> MakerStore.TEXTURES;
+        };
+    }
+
     private void openFolder() {
         try {
-            Path d = MakerStore.dir(mode == Mode.SKIN ? MakerStore.SKINS : mode == Mode.CROSSHAIR ? MakerStore.CROSSHAIRS : MakerStore.TEXTURES);
+            Path d = MakerStore.dir(projectKind());
             Util.getOperatingSystem().open(d.toUri());
         } catch (Throwable t) {
             say("Не удалось открыть папку");
@@ -723,7 +795,7 @@ public class MakerScreen extends OclScreen {
         try {
             save(false);
             PixelImage img = mode == Mode.TEXTURE && frames.size() > 1 ? PixelImage.stack(frames, dw, dh) : new PixelImage(dw, dh, frames.get(0));
-            Path out = MakerStore.dir(mode == Mode.SKIN ? MakerStore.SKINS : mode == Mode.CROSSHAIR ? MakerStore.CROSSHAIRS : MakerStore.TEXTURES)
+            Path out = MakerStore.dir(projectKind())
                     .resolve(MakerStore.safe(projectName()) + "_export.png");
             Files.write(out, img.toPng());
             say("PNG: " + out.getFileName() + " (в папке проектов)");
@@ -753,6 +825,7 @@ public class MakerScreen extends OclScreen {
                         java.util.Arrays.fill(parts, -1);
                         autoSplit();
                     }
+                    case CURSOR -> applyCursor(CursorDef.fromImage(img));
                     case TEXTURE -> {
                         if (img.w > 256 || img.h > 1024) { say("Слишком большая картинка"); return; }
                         setFramesFrom(img);
@@ -914,6 +987,7 @@ public class MakerScreen extends OclScreen {
         int x = tx0, w = tx1 - tx0, y = cvy0;
         for (Tool t : Tool.values()) {
             if (t == Tool.PART && mode != Mode.CROSSHAIR) continue;
+            if (t == Tool.HOTSPOT && mode != Mode.CURSOR) continue;
             final Tool tt = t;
             button(ctx, x, y, w, 14, t.title, mx, my, tool == t, () -> tool = tt);
             y += 16;
@@ -982,6 +1056,7 @@ public class MakerScreen extends OclScreen {
         if (mode == Mode.SKIN && showGuide) drawGuide(ctx);
         if (mirrorX) ctx.fill(cax + W / 2, cay, cax + W / 2 + 1, cay + H, 0xA04C8DFF);
         if (mirrorY) ctx.fill(cax, cay + H / 2, cax + W, cay + H / 2 + 1, 0xA04C8DFF);
+        if (mode == Mode.CURSOR) drawHotspotMarker(ctx);
 
         int hx = cellX(mx), hy = cellY(my);
         boolean inCv = mx >= cvx0 && mx < cvx1 && my >= cvy0 && my < cvy1 && modal == Modal.NONE;
@@ -996,6 +1071,24 @@ public class MakerScreen extends OclScreen {
         ctx.disableScissor();
         String info = (inCv && hx >= 0 && hy >= 0 && hx < dw && hy < dh ? hx + ", " + hy + "   " : "") + dw + "×" + dh + "   ×" + zoom;
         ctx.drawText(textRenderer, info, cvx0 + 4, cvy1 - 11, 0xFF6E6E78, false);
+    }
+
+    private void drawHotspotMarker(DrawContext ctx) {
+        int z = zoom;
+        int cx = cax + hotX * z + z / 2;
+        int cy = cay + hotY * z + z / 2;
+        int r = Math.max(5, Math.min(14, z));
+        // чёрная обводка, чтобы метка читалась на любом рисунке
+        ctx.fill(cx - r, cy - 1, cx + r + 1, cy + 1, 0xFF000000);
+        ctx.fill(cx - 1, cy - r, cx + 1, cy + r + 1, 0xFF000000);
+        ctx.fill(cx - r, cy, cx + r, cy + 1, GOLD);
+        ctx.fill(cx, cy - r, cx + 1, cy + r, GOLD);
+        // рамка пикселя: видно, что метка не часть картинки
+        int x1 = cax + hotX * z, y1 = cay + hotY * z;
+        ctx.fill(x1, y1, x1 + z, y1 + 1, 0xFFFFC840);
+        ctx.fill(x1, y1 + z - 1, x1 + z, y1 + z, 0xFFFFC840);
+        ctx.fill(x1, y1, x1 + 1, y1 + z, 0xFFFFC840);
+        ctx.fill(x1 + z - 1, y1, x1 + z, y1 + z, 0xFFFFC840);
     }
 
     private void drawGuide(DrawContext ctx) {
@@ -1026,6 +1119,7 @@ public class MakerScreen extends OclScreen {
         switch (mode) {
             case SKIN -> y = drawSkinPanel(ctx, x, y, w, mx, my);
             case CROSSHAIR -> y = drawCrosshairPanel(ctx, x, y, w, mx, my, delta);
+            case CURSOR -> y = drawCursorPanel(ctx, x, y, w, mx, my);
             case TEXTURE -> y = drawTexturePanel(ctx, x, y, w, mx, my, delta);
         }
         rightContentH = y - startY + 8;
@@ -1174,6 +1268,66 @@ public class MakerScreen extends OclScreen {
         frames.set(0, t.px.clone());
         markDirty();
         say("Левая рука и нога скопированы с правых");
+    }
+
+    // ---------------------------------------------------------------- панель курсора
+
+    private int drawCursorPanel(DrawContext ctx, int x, int y, int w, int mx, int my) {
+        int hw = (w - 4) / 2;
+        y = title(ctx, x, y, w, "Превью");
+        int bs = 70;
+        box(ctx, x, y, w, bs, PREVIEW_BG[previewBg], LINE);
+        int cell = Math.max(1, Math.min(4, 62 / Math.max(1, dw)));
+        int sz = dw * cell;
+        int ox = x + (w - sz) / 2, oy = y + (bs - sz) / 2;
+        PixelDraw.region(ctx, fr(), dw, 0, 0, dw, dw, ox, oy, cell);
+        int hx = ox + hotX * cell + cell / 2, hy = oy + hotY * cell + cell / 2;
+        ctx.fill(hx - 5, hy, hx + 6, hy + 1, 0xFF000000);
+        ctx.fill(hx, hy - 5, hx + 1, hy + 6, 0xFF000000);
+        ctx.fill(hx - 5, hy, hx + 6, hy + 1, GOLD);
+        ctx.fill(hx, hy - 5, hx + 1, hy + 6, GOLD);
+        y += bs + 4;
+        button(ctx, x, y, hw, 14, "Фон превью", mx, my, false, () -> previewBg = (previewBg + 1) % PREVIEW_BG.length);
+        button(ctx, x + hw + 4, y, hw, 14, "Точка: " + hotX + ", " + hotY, mx, my, tool == Tool.HOTSPOT,
+                () -> tool = Tool.HOTSPOT);
+        y += 18;
+        button(ctx, x, y, w, 14, "Точка клика по центру", mx, my, false, () -> {
+            pushUndo();
+            hotX = dw / 2;
+            hotY = dh / 2;
+            markDirty();
+        });
+        y += 18;
+        y = note(ctx, x, y, w, "Точка клика — золотой крестик. Она двигается инструментом «Точка клика» и не попадает ни в картинку, ни в PNG.");
+
+        y = title(ctx, x, y, w, "Готовая форма");
+        int n = 0;
+        for (String[] p : CursorDef.PRESETS) {
+            final String id = p[0];
+            button(ctx, x + (n % 2) * (hw + 4), y, hw, 14, p[1], mx, my, false, () -> applyCursor(CursorDef.preset(id)));
+            if (n % 2 == 1) y += 16;
+            n++;
+        }
+        if (n % 2 == 1) y += 16;
+        y += 4;
+
+        y = title(ctx, x, y, w, "Вывод");
+        button(ctx, x, y, w, 14, "Применить: модуль «Курсор»", mx, my, true, () -> {
+            if (save(false)) {
+                CursorEngine.setActive(projectName());
+                CustomCursorModule.useMaker();
+                say("Курсор включён: модуль «Курсор», стиль Maker");
+            }
+        });
+        y += 18;
+        button(ctx, x, y, w, 14, "Обычный системный курсор", mx, my, false, () -> {
+            CustomCursorModule.useSystem();
+            say("Курсор снова системный");
+        });
+        y += 18;
+        button(ctx, x, y, w, 14, "Экспорт PNG (без точки)", mx, my, false, this::exportPng);
+        y += 20;
+        return note(ctx, x, y, w, "Перетащи PNG в окно, чтобы загрузить готовый курсор: он впишется в квадрат до 64×64, точку клика потом поправь крестиком.");
     }
 
     // ---------------------------------------------------------------- панель прицела
@@ -1466,6 +1620,7 @@ public class MakerScreen extends OclScreen {
             case LINE -> "Линия: потяни от точки до точки.";
             case RECT -> "Рамка: потяни по диагонали.";
             case PART -> "Часть: ЛКМ назначает выбранную часть пикселям, ПКМ — всей связной фигуре.";
+            case HOTSPOT -> "Точка клика: кликни или потяни по холсту — там будет кончик курсора. На рисунок не влияет.";
         };
     }
 
@@ -1622,7 +1777,7 @@ public class MakerScreen extends OclScreen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         switch (drag) {
-            case CANVAS -> canvasDrag(cellX(mx), cellY(my));
+            case CANVAS, HOTSPOT -> canvasDrag(cellX(mx), cellY(my));
             case PAN -> { panX += dx; panY += dy; }
             case SV, HUE, ALPHA -> colorDrag(mx, my);
             default -> { return false; }
@@ -1682,6 +1837,7 @@ public class MakerScreen extends OclScreen {
             case GLFW.GLFW_KEY_L -> tool = Tool.LINE;
             case GLFW.GLFW_KEY_R -> tool = Tool.RECT;
             case GLFW.GLFW_KEY_P -> { if (mode == Mode.CROSSHAIR) tool = Tool.PART; }
+            case GLFW.GLFW_KEY_K -> { if (mode == Mode.CURSOR) tool = Tool.HOTSPOT; }
             case GLFW.GLFW_KEY_M -> mirrorX = !mirrorX;
             case GLFW.GLFW_KEY_H -> grid = !grid;
             default -> { }
