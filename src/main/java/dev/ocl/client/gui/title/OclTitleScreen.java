@@ -1,8 +1,6 @@
 package dev.ocl.client.gui.title;
 
-import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.gui.OclScreen;
-import dev.ocl.client.util.ClientInfo;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.Render2D;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
@@ -35,9 +33,8 @@ import java.util.List;
 public final class OclTitleScreen extends OclScreen {
     private static final String MODS_SCREEN = "com.terraformersmc.modmenu.gui.ModsScreen";
 
-    private static final int PANEL      = 0xD20E1015;
-    private static final int ROW        = 0x7A12151B;
-    private static final int ROW_HOVER  = 0xB0232730;
+    private static final int ROW        = 0xC414171D;
+    private static final int ROW_HOVER  = 0xD820242C;
     private static final int PRIMARY    = 0xEDF1F4F8;
     private static final int PRIMARY_HI = 0xFFFFFFFF;
     private static final int TEXT       = 0xFFF2F4F8;
@@ -50,7 +47,7 @@ public final class OclTitleScreen extends OclScreen {
 
     private static final Identifier ICON_GLOBE   = icon("globe");
     private static final Identifier ICON_PERSON  = icon("person");
-    private static final Identifier ICON_ACCOUNT = icon("account");
+    private static final Identifier ICON_ACCOUNT = icon("group");
     private static final Identifier ICON_SLIDERS = icon("sliders");
     private static final Identifier ICON_POWER   = icon("power");
     private static final Identifier ICON_GEAR    = icon("gear");
@@ -75,6 +72,7 @@ public final class OclTitleScreen extends OclScreen {
     private float drawer;
     private long lastFrame = System.currentTimeMillis();
     private boolean modsAvailable;
+    private TitleFonts.Choice fontChoice = TitleFonts.Choice.VANILLA;
 
     // раскладка панели, пересчитывается каждый кадр
     private int panelX, panelY, panelW, panelH, pad, rowH, gap;
@@ -87,6 +85,7 @@ public final class OclTitleScreen extends OclScreen {
     protected void init() {
         TitleBackgrounds.preload();
         TitleBackgrounds.begin(TitleMenuConfig.background());
+        fontChoice = TitleMenuConfig.font();
         modsAvailable = findModsScreen() != null;
     }
 
@@ -114,28 +113,22 @@ public final class OclTitleScreen extends OclScreen {
         drawer += (target - drawer) * (1f - (float) Math.exp(-16f * dt));
         if (Math.abs(drawer - target) < 0.001f) drawer = target;
 
-        if (!TitleBackgrounds.draw(ctx, width, height)) {
+        if (!TitleBackgrounds.draw(ctx, width, height, mx, my)) {
             ctx.fillGradient(0, 0, width, height, 0xFF1A2230, 0xFF090B10);
         }
         ctx.fill(0, 0, width, height, 0x1C000000);
 
-        drawPanel(ctx, mx, my);
-        drawChip(ctx);
+        // Меню прячем, когда шторка полностью открыта: так ник и строки
+        // гарантированно не просвечивают сквозь настройки.
+        if (drawer < 0.999f) {
+            drawPanel(ctx, mx, my);
+        }
         drawLinks(ctx, mx, my);
         drawDrawer(ctx, mx, my);
 
         for (Tip t : tips) {
-            if (t.in(mx, my)) Render2D.tooltip(ctx, textRenderer, t.text(), mx, my, width);
+            if (t.in(mx, my)) drawTooltip(ctx, t.text(), mx, my);
         }
-    }
-
-    private void drawChip(DrawContext ctx) {
-        if (panelY < 52) return;
-        String label = ClientInfo.NAME;
-        int w = textRenderer.getWidth(label) + 26;
-        Render2D.rounded(ctx, 16, 14, w, 20, 10, 0x66000000);
-        ctx.fill(24, 21, 30, 27, ACCENT);
-        ctx.drawText(textRenderer, label, 36, 20, 0xFFE7EAF0, false);
     }
 
     private void drawPanel(DrawContext ctx, int mx, int my) {
@@ -144,33 +137,29 @@ public final class OclTitleScreen extends OclScreen {
         rowH = Math.max(23, Math.round(38 * k));
         gap = Math.max(3, Math.round(6 * k));
         int headerH = Math.round(72 * k);
-        int brandH = Math.max(15, Math.round(24 * k));
         panelW = clamp(Math.round(width * 0.30f), Math.round(230 * k), 350);
-        panelH = pad * 2 + headerH + rowH * 4 + gap * 3 + brandH + Math.round(8 * k);
+        panelH = pad * 2 + headerH + rowH * 4 + gap * 3;
         panelX = Math.max(12, Math.round(width * 0.022f));
         panelY = Math.max(8, (height - panelH) / 2);
         if (panelY + panelH > height - 8) panelY = Math.max(8, height - 8 - panelH);
 
-        int radius = Math.max(7, Math.round(12 * k));
-        Render2D.rounded(ctx, panelX, panelY, panelW, panelH, radius, PANEL);
-        ctx.fill(panelX + radius, panelY, panelX + panelW - radius, panelY + 1, 0x22FFFFFF);
-
+        // Фон не перекрываем: кнопки и текст лежат прямо на пейзаже.
         int x = panelX + pad;
         int y = panelY + pad;
 
         // Шапка: приветствие и ник
-        ctx.drawText(textRenderer, "С возвращением,", x, y, DIM, false);
+        text(ctx, "С возвращением,", x, y, DIM, true);
         String nick = client != null && client.getSession() != null ? client.getSession().getUsername() : "Игрок";
         float ns = 1.55f * k;
         int gear = Math.max(14, Math.round(18 * k));
         int gearX = panelX + panelW - pad - gear;
         int maxNick = Math.max(40, Math.round((gearX - x - 8) / ns));
         String nickText = nick + ".";
-        if (textRenderer.getWidth(nickText) > maxNick) {
-            nickText = textRenderer.trimToWidth(nick, Math.max(1, maxNick - textRenderer.getWidth("…"))) + "…";
+        if (textWidth(nickText) > maxNick) {
+            nickText = trim(nick, Math.max(1, maxNick - textWidth("…"))) + "…";
         }
         textScaled(ctx, nickText, x, y + Math.round(11 * k), ns, TEXT, true);
-        ctx.drawText(textRenderer, "Выберите сервер, чтобы начать играть.", x, y + Math.round(39 * k), FAINT, false);
+        text(ctx, "Выберите сервер, чтобы начать играть.", x, y + Math.round(39 * k), FAINT, true);
 
         // Шестерёнка: панель оформления
         int gearY = y - Math.round(2 * k);
@@ -180,7 +169,7 @@ public final class OclTitleScreen extends OclScreen {
         }
         icon(ctx, ICON_GEAR, gearX, gearY, gear, gearHover ? 0xFFFFFFFF : 0xFFDCE0E8);
         hits.add(new Hit(gearX - 4, gearY - 4, gear + 8, gear + 8, () -> drawerOpen = true));
-        tips.add(new Tip(gearX - 4, gearY - 4, gear + 8, gear + 8, "Фон меню"));
+        tips.add(new Tip(gearX - 4, gearY - 4, gear + 8, gear + 8, "Настройки меню"));
 
         // Кнопки
         int rx = panelX + pad;
@@ -194,7 +183,7 @@ public final class OclTitleScreen extends OclScreen {
                 () -> open(new SelectWorldScreen(this)));
         ry += rowH + gap;
         darkRow(ctx, rx, ry, rw, rowH, "Сменить аккаунт", ICON_ACCOUNT, mx, my,
-                () -> open(ClickGuiScreen.account(this)));
+                () -> open(new AccountScreen(this)));
         ry += rowH + gap;
 
         int half = (rw - gap) / 2;
@@ -202,14 +191,6 @@ public final class OclTitleScreen extends OclScreen {
                 () -> open(new OptionsScreen(this, client == null ? null : client.options)));
         compactRow(ctx, rx + half + gap, ry, rw - half - gap, rowH, "Выйти", ICON_POWER, mx, my,
                 () -> { if (client != null) client.scheduleStop(); });
-
-        // Подпись клиента внизу панели
-        int by = panelY + panelH - pad - 10;
-        int dot = Math.max(5, Math.round(7 * k));
-        Render2D.rounded(ctx, x, by + 4 - dot / 2, dot, dot, dot / 2, ACCENT);
-        int tx = x + dot + 7;
-        ctx.drawText(textRenderer, ClientInfo.NAME, tx, by, 0xFFD3D7DF, false);
-        ctx.drawText(textRenderer, ClientInfo.VERSION, tx + textRenderer.getWidth(ClientInfo.NAME) + 6, by, FAINT, false);
     }
 
     private void primaryRow(DrawContext ctx, int x, int y, int w, int h, String title, String sub,
@@ -218,9 +199,9 @@ public final class OclTitleScreen extends OclScreen {
         float k = k();
         Render2D.rounded(ctx, x, y, w, h, Math.max(5, Math.round(8 * k)), hov ? PRIMARY_HI : PRIMARY);
         int tx = x + Math.round(12 * k);
-        ctx.drawText(textRenderer, title, tx, y + Math.round(7 * k), 0xFF15171C, false);
+        text(ctx, title, tx, y + Math.round(7 * k), 0xFF15171C, false);
         if (h >= 32) {
-            ctx.drawText(textRenderer, sub, tx, y + Math.round(21 * k), 0xFF555B66, false);
+            text(ctx, sub, tx, y + Math.round(21 * k), 0xFF555B66, false);
         }
         int is = Math.max(12, Math.round(15 * k));
         int ix = x + w - Math.round(12 * k) - is;
@@ -244,8 +225,8 @@ public final class OclTitleScreen extends OclScreen {
 
         int tx = ix + is + Math.round(8 * k);
         int max = w - (tx - x) - Math.round(10 * k);
-        String label = textRenderer.trimToWidth(title, Math.max(1, max));
-        ctx.drawText(textRenderer, label, tx, y + (h - 9) / 2 + 1, 0xFFE8EAF0, false);
+        String label = trim(title, Math.max(1, max));
+        text(ctx, label, tx, y + (h - 9) / 2 + 1, 0xFFE8EAF0, false);
         hits.add(new Hit(x, y, w, h, action));
     }
 
@@ -260,14 +241,14 @@ public final class OclTitleScreen extends OclScreen {
         int is = Math.max(10, Math.round(13 * k));
         boolean withIcon = w >= Math.round(78 * k);
         int color = hov ? 0xFFFFFFFF : 0xFFC1C6D0;
-        String label = textRenderer.trimToWidth(title, w - Math.round(12 * k) - (withIcon ? is + 6 : 0));
+        String label = trim(title, w - Math.round(12 * k) - (withIcon ? is + 6 : 0));
         if (withIcon) {
             int ix = x + Math.round(9 * k);
             int iy = y + (h - is) / 2;
             icon(ctx, iconId, ix, iy, is, color);
-            ctx.drawText(textRenderer, label, ix + is + Math.round(6 * k), y + (h - 9) / 2 + 1, 0xFFE8EAF0, false);
+            text(ctx, label, ix + is + Math.round(6 * k), y + (h - 9) / 2 + 1, 0xFFE8EAF0, false);
         } else {
-            ctx.drawText(textRenderer, label, x + (w - textRenderer.getWidth(label)) / 2, y + (h - 9) / 2 + 1, 0xFFE8EAF0, false);
+            text(ctx, label, x + (w - textWidth(label)) / 2, y + (h - 9) / 2 + 1, 0xFFE8EAF0, false);
         }
         hits.add(new Hit(x, y, w, h, action));
     }
@@ -284,13 +265,13 @@ public final class OclTitleScreen extends OclScreen {
 
         int sep = 14;
         int total = -sep;
-        for (Link l : links) total += textRenderer.getWidth(l.label()) + sep;
+        for (Link l : links) total += textWidth(l.label()) + sep;
         int x = width - Math.max(16, Math.round(width * 0.018f)) - total;
         int y = height - 18;
         for (Link l : links) {
-            int lw = textRenderer.getWidth(l.label());
+            int lw = textWidth(l.label());
             boolean hov = in(mx, my, x - 3, y - 3, lw + 6, 15);
-            ctx.drawText(textRenderer, l.label(), x, y, hov ? 0xFFFFFFFF : 0xFFB6BBC6, false);
+            text(ctx, l.label(), x, y, hov ? 0xFFFFFFFF : 0xFFB6BBC6, false);
             if (hov) ctx.fill(x, y + 10, x + lw, y + 11, 0x99FFFFFF);
             hits.add(new Hit(x - 3, y - 3, lw + 6, 15, l.action()));
             x += lw + sep;
@@ -313,7 +294,8 @@ public final class OclTitleScreen extends OclScreen {
         int dw = drawerWidth();
         int dx = drawerX();
 
-        ctx.fill(dx, 0, dx + dw, height, 0xF40A0C10);
+        // Полностью непрозрачно: сквозь настройки не должен просвечивать ник.
+        ctx.fill(dx, 0, dx + dw, height, 0xFF0B0D12);
         ctx.fill(dx + dw - 1, 0, dx + dw, height, 0x30FFFFFF);
         for (int i = 1; i <= 6; i++) {
             ctx.fill(dx + dw + i - 1, 0, dx + dw + i, height, (0x22 / i) << 24);
@@ -321,8 +303,8 @@ public final class OclTitleScreen extends OclScreen {
 
         int dp = Math.max(14, Math.round(16 * k));
         int titleY = Math.max(14, Math.round(18 * k));
-        textScaled(ctx, "Фон меню", dx + dp, titleY, 1.25f * k, TEXT, true);
-        ctx.drawText(textRenderer, "Оформление главного меню", dx + dp, titleY + Math.round(19 * k), FAINT, false);
+        textScaled(ctx, "Настройки меню", dx + dp, titleY, 1.25f * k, TEXT, true);
+        text(ctx, "Фон и шрифт главного меню", dx + dp, titleY + Math.round(19 * k), FAINT, false);
 
         int cs = Math.max(13, Math.round(16 * k));
         int cx = dx + dw - dp - cs;
@@ -336,8 +318,13 @@ public final class OclTitleScreen extends OclScreen {
         int bottom = dp;
         int dg = Math.max(4, Math.round(6 * k));
         int vanillaH = Math.max(30, Math.round(40 * k));
-        int avail = height - listTop - bottom - vanillaH - dg * 4;
-        int rh = clamp(Math.round((avail - dg * 3) / 4f), 26, 72);
+        int fontLabelH = Math.max(10, Math.round(15 * k));
+        int chipH = Math.max(18, Math.round(28 * k));
+        int sectionGap = Math.max(8, Math.round(14 * k));
+        int footH = Math.round(14 * k);
+        int fontBlock = fontLabelH + chipH + Math.round(6 * k);
+        int avail = height - listTop - bottom - vanillaH - fontBlock - footH - dg * 6;
+        int rh = clamp(Math.round((avail - dg * 3) / 4f), 24, 72);
 
         int x = dx + dp;
         int w = dw - dp * 2;
@@ -348,10 +335,36 @@ public final class OclTitleScreen extends OclScreen {
         }
         y += dg;
         vanillaRow(ctx, x, y, w, vanillaH, mx, my);
+        y += vanillaH + sectionGap;
 
-        int fy = y + vanillaH + Math.round(12 * k);
+        text(ctx, "Шрифт", x, y, DIM, false);
+        y += fontLabelH;
+        fontChips(ctx, x, y, w, chipH, mx, my);
+
+        int fy = y + chipH + Math.round(10 * k);
         if (fy + 10 < height - dp) {
-            ctx.drawText(textRenderer, "Выбор сохраняется автоматически", x, fy, 0xFF6E7482, false);
+            text(ctx, "Выбор сохраняется автоматически", x, fy, 0xFF6E7482, false);
+        }
+    }
+
+    private void fontChips(DrawContext ctx, int x, int y, int w, int h, int mx, int my) {
+        float k = k();
+        int gap = Math.max(4, Math.round(6 * k));
+        int cw = (w - gap * 2) / 3;
+        for (int i = 0; i < TitleFonts.CHOICES.length; i++) {
+            TitleFonts.Choice choice = TitleFonts.CHOICES[i];
+            int cx = x + i * (cw + gap);
+            boolean sel = fontChoice == choice;
+            boolean hov = in(mx, my, cx, y, cw, h);
+            Render2D.rounded(ctx, cx, y, cw, h, 6, sel ? CARD_SEL : hov ? CARD_HOVER : CARD);
+            if (sel) Render2D.outline(ctx, cx, y, cw, h, ACCENT);
+
+            // Название рисуем его же шрифтом — так выбор видно сразу.
+            Text label = choice.styled(choice.label());
+            int tx = cx + (cw - textRenderer.getWidth(label)) / 2;
+            ctx.drawText(textRenderer, label, tx, y + (h - 9) / 2 + 1,
+                    sel ? 0xFFFFFFFF : 0xFFD6DAE2, false);
+            drawerHits.add(new Hit(cx, y, cw, h, () -> selectFont(choice)));
         }
     }
 
@@ -384,8 +397,8 @@ public final class OclTitleScreen extends OclScreen {
 
         int nameX = tx + tw + 8;
         int nameW = w - (nameX - x) - 24;
-        String name = textRenderer.trimToWidth(TitleBackgrounds.PRESETS[index].name(), Math.max(1, nameW));
-        ctx.drawText(textRenderer, name, nameX, y + (h - 9) / 2 + 1, sel ? 0xFFFFFFFF : 0xFFD6DAE2, false);
+        String name = trim(TitleBackgrounds.PRESETS[index].name(), Math.max(1, nameW));
+        text(ctx, name, nameX, y + (h - 9) / 2 + 1, sel ? 0xFFFFFFFF : 0xFFD6DAE2, false);
 
         if (sel) {
             int check = Math.max(10, Math.min(16, h / 3));
@@ -411,9 +424,9 @@ public final class OclTitleScreen extends OclScreen {
         int nameX = ix + iw + 8;
         boolean two = h >= 38;
         int nameY = y + (h - 9) / 2 + 1 - (two ? 5 : 0);
-        ctx.drawText(textRenderer, "Обычное меню", nameX, nameY, 0xFFE8EAF0, false);
+        text(ctx, "Обычное меню", nameX, nameY, 0xFFE8EAF0, false);
         if (two) {
-            ctx.drawText(textRenderer, "Ванильный экран Minecraft", nameX, nameY + 12, FAINT, false);
+            text(ctx, "Ванильный экран Minecraft", nameX, nameY + 12, FAINT, false);
         }
         drawerHits.add(new Hit(x, y, w, h, this::useVanilla));
     }
@@ -423,6 +436,12 @@ public final class OclTitleScreen extends OclScreen {
     private void select(int index) {
         TitleMenuConfig.setBackground(index);
         TitleBackgrounds.begin(index);
+    }
+
+    private void selectFont(TitleFonts.Choice choice) {
+        if (choice == null) choice = TitleFonts.Choice.VANILLA;
+        fontChoice = choice;
+        TitleMenuConfig.setFont(choice);
     }
 
     private void useVanilla() {
@@ -531,11 +550,37 @@ public final class OclTitleScreen extends OclScreen {
         Compat.pop(ctx);
     }
 
+    /** Текст выбранным шрифтом меню. */
+    private void text(DrawContext ctx, String s, int x, int y, int color, boolean shadow) {
+        ctx.drawText(textRenderer, fontChoice.styled(s), x, y, color, shadow);
+    }
+
+    private int textWidth(String s) {
+        return textRenderer.getWidth(fontChoice.styled(s));
+    }
+
+    private String trim(String s, int maxWidth) {
+        if (maxWidth <= 0) return "";
+        return textRenderer.trimToWidth(fontChoice.styled(s), maxWidth).getString();
+    }
+
+    private void drawTooltip(DrawContext ctx, String s, int mx, int my) {
+        int w = textWidth(s) + 10;
+        int x = Math.max(2, Math.min(mx + 10, width - w - 2));
+        int y = Math.max(2, my - 22);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0, 0, 400);
+        Render2D.rounded(ctx, x, y, w, 16, 4, 0xF0100014);
+        Render2D.outline(ctx, x, y, w, 16, 0xFF3A3A55);
+        text(ctx, s, x + 5, y + 4, 0xFFFFFFFF, false);
+        Compat.pop(ctx);
+    }
+
     private void textScaled(DrawContext ctx, String s, float x, float y, float scale, int color, boolean shadow) {
         Compat.push(ctx);
         Compat.translate(ctx, x, y, 0);
         Compat.scale(ctx, scale, scale, 1);
-        ctx.drawText(textRenderer, s, 0, 0, color, shadow);
+        ctx.drawText(textRenderer, fontChoice.styled(s), 0, 0, color, shadow);
         Compat.pop(ctx);
     }
 

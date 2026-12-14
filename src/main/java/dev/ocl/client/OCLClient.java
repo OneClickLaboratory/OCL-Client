@@ -58,6 +58,10 @@ public class OCLClient implements ClientModInitializer {
         dev.ocl.client.script.ScriptManager.init();
         ConfigManager.load();
 
+        // Offline-аккаунты: при запуске возвращаем последний выбранный ник.
+        ClientLifecycleEvents.CLIENT_STARTED.register(client ->
+                dev.ocl.client.account.AccountManager.restoreOnStart());
+
         openGui = KeyBindingHelper.registerKeyBinding(
                 Compat.newKey("key.oclclient.gui", GLFW.GLFW_KEY_RIGHT_SHIFT, "category.oclclient"));
 

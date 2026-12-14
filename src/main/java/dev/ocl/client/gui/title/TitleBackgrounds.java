@@ -50,6 +50,10 @@ public final class TitleBackgrounds {
     private static NativeImageBackedTexture bgTex;
     private static int bgIndex = -1, bgW = 0, bgH = 0;
 
+    // ---- параллакс ----
+    private static float camX, camY;
+    private static long lastFrameNanos;
+
     private TitleBackgrounds() {}
 
     /** Запускает фоновую подготовку превью. Вызывается один раз при инициализации клиента. */
@@ -199,25 +203,52 @@ public final class TitleBackgrounds {
     }
 
     /**
-     * Рисует выбранный фон по центру с обрезкой под пропорции экрана.
+     * Рисует выбранный фон по центру с обрезкой под пропорции экрана и лёгким
+     * параллаксом: картинка плавно смещается вслед за курсором.
      * false — текстура ещё не готова (экран нарисует запасной градиент).
      */
-    public static boolean draw(DrawContext ctx, int screenW, int screenH) {
+    public static boolean draw(DrawContext ctx, int screenW, int screenH, int mouseX, int mouseY) {
         uploadPending();
         if (bgTex == null || bgW <= 0 || bgH <= 0) return false;
-        float scale = Math.max(screenW / (float) bgW, screenH / (float) bgH);
+
+        long now = System.nanoTime();
+        float dt = lastFrameNanos == 0L ? 0.016f : Math.min(0.1f, (now - lastFrameNanos) / 1_000_000_000f);
+        lastFrameNanos = now;
+
+        float tx = clamp((mouseX / (float) screenW - 0.5f) * 2f);
+        float ty = clamp((mouseY / (float) screenH - 0.5f) * 2f);
+        float ease = 1f - (float) Math.exp(-9f * dt);
+        camX += (tx - camX) * ease;
+        camY += (ty - camY) * ease;
+        if (Math.abs(tx - camX) < 0.001f) camX = tx;
+        if (Math.abs(ty - camY) < 0.001f) camY = ty;
+
+        // Небольшой запас по краям, чтобы при сдвиге не было пустых полос.
+        float scale = Math.max(screenW / (float) bgW, screenH / (float) bgH) * 1.08f;
         float dw = bgW * scale, dh = bgH * scale;
+
+        // Сдвиг ограничен 2% экрана — параллакс заметный, но не «уезжающий».
+        float shiftX = camX * Math.min((dw - screenW) * 0.45f, screenW * 0.02f);
+        float shiftY = camY * Math.min((dh - screenH) * 0.45f, screenH * 0.02f);
+
         Compat.push(ctx);
-        Compat.translate(ctx, (screenW - dw) / 2f, (screenH - dh) / 2f, 0);
+        Compat.translate(ctx, (screenW - dw) / 2f + shiftX, (screenH - dh) / 2f + shiftY, 0);
         Compat.scale(ctx, scale, scale, 1);
         Compat.tex(ctx, BG_ID, 0, 0, 0f, 0f, bgW, bgH, bgW, bgH);
         Compat.pop(ctx);
         return true;
     }
 
+    private static float clamp(float v) {
+        return v < -1f ? -1f : Math.min(v, 1f);
+    }
+
     /** Освобождает текстуры при выходе из игры. */
     public static void shutdown() {
         MinecraftClient mc = MinecraftClient.getInstance();
+        camX = 0f;
+        camY = 0f;
+        lastFrameNanos = 0L;
         Pending p = PENDING.getAndSet(null);
         if (p != null) p.image().close();
         if (bgTex != null) {

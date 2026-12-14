@@ -3,7 +3,8 @@ package dev.ocl.client.gui.title;
 import dev.ocl.client.util.DataStore;
 
 /**
- * Настройки главного меню: включено ли фирменное меню OCL и какой фон выбран.
+ * Настройки главного меню: включено ли фирменное меню OCL, какой фон выбран
+ * и каким шрифтом подписаны элементы меню.
  * Файл — config/oclclient/title_menu.json.
  */
 public final class TitleMenuConfig {
@@ -12,6 +13,7 @@ public final class TitleMenuConfig {
     public static final class State {
         public boolean custom = true;
         public int background = 0;
+        public String font = "vanilla";
     }
 
     private static State state;
@@ -35,6 +37,10 @@ public final class TitleMenuConfig {
         return Math.max(0, Math.min(max, st().background));
     }
 
+    public static TitleFonts.Choice font() {
+        return TitleFonts.byKey(st().font);
+    }
+
     public static void setCustom(boolean value) {
         st().custom = value;
         DataStore.save(FILE, st());
@@ -42,6 +48,11 @@ public final class TitleMenuConfig {
 
     public static void setBackground(int index) {
         st().background = Math.max(0, Math.min(TitleBackgrounds.PRESETS.length - 1, index));
+        DataStore.save(FILE, st());
+    }
+
+    public static void setFont(TitleFonts.Choice choice) {
+        st().font = (choice == null ? TitleFonts.Choice.VANILLA : choice).key();
         DataStore.save(FILE, st());
     }
 }
