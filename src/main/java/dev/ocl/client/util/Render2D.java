@@ -13,6 +13,27 @@ public final class Render2D {
         ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
     }
 
+    /** Прямоугольник со скруглёнными углами (радиус в пикселях). */
+    public static void rounded(DrawContext ctx, int x, int y, int w, int h, int radius, int color) {
+        if (w <= 0 || h <= 0) return;
+        int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+        if (r == 0) {
+            ctx.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        for (int i = 0; i < h; i++) {
+            int inset = 0;
+            double dy;
+            if (i < r) dy = r - i - 0.5;
+            else if (i >= h - r) dy = i - (h - r) + 0.5;
+            else dy = 0;
+            if (dy > 0) {
+                inset = (int) Math.round(r - Math.sqrt(Math.max(0, r * (double) r - dy * dy)));
+            }
+            ctx.fill(x + inset, y + i, x + w - inset, y + i + 1, color);
+        }
+    }
+
     /** Рамка 1px. */
     public static void outline(DrawContext ctx, int x, int y, int w, int h, int color) {
         ctx.fill(x, y, x + w, y + 1, color);

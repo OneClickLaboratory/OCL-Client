@@ -76,9 +76,16 @@ public class ClickGuiScreen extends OclScreen {
     private double stripScroll;
 
     private int x0, y0, cx, cy, cw, ch, navTop, navBottom;
+    /** Куда вернуться по Esc; null — обычное поведение (закрыть экран). */
+    private final Screen parent;
 
     public ClickGuiScreen() {
+        this(null);
+    }
+
+    public ClickGuiScreen(Screen parent) {
         super(Text.literal("OCL-Client"));
+        this.parent = parent;
         List<Menu> menus = MenuLayout.available();
         menu = lastMenu != null && menus.contains(lastMenu) ? lastMenu : menus.get(0);
         cat = lastCat != null && menu.cats.contains(lastCat) && MenuVisibility.catVisible(lastCat) ? lastCat : firstSelectable(menu);
@@ -86,7 +93,27 @@ public class ClickGuiScreen extends OclScreen {
         MenuSoundsModule.fire(MenuSounds.Action.OPEN);
     }
 
+    /** Открыть сразу на странице «Аккаунт» (например, кнопкой из главного меню). */
+    public static ClickGuiScreen account(Screen parent) {
+        for (Menu m : MenuLayout.available()) {
+            for (Cat c : m.cats) {
+                if ("account".equals(c.id)) {
+                    lastMenu = m;
+                    lastCat = c;
+                    break;
+                }
+            }
+        }
+        return new ClickGuiScreen(parent);
+    }
+
     @Override public boolean shouldPause() { return false; }
+
+    @Override
+    public void close() {
+        if (parent != null && client != null) client.setScreen(parent);
+        else super.close();
+    }
 
     @Override
     public void removed() {

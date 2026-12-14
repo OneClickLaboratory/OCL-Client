@@ -76,8 +76,19 @@ public class OCLClient implements ClientModInitializer {
         // Скины интерфейса (Game engine → Интерфейс)
         dev.ocl.client.ui.UiManager.init();
 
+        // Фоны главного меню: превью готовятся в фоне, чтобы меню открывалось без рывка
+        dev.ocl.client.gui.title.TitleBackgrounds.preload();
+
         // Кнопка «Профили биндов» в Настройки → Управление → Клавиши
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            // Главное меню: подменяем ванильный экран своим, если он включён.
+            if (screen.getClass() == net.minecraft.client.gui.screen.TitleScreen.class) {
+                if (dev.ocl.client.gui.title.TitleMenuConfig.custom()) {
+                    client.setScreen(new dev.ocl.client.gui.title.OclTitleScreen());
+                    return;
+                }
+                dev.ocl.client.gui.title.OclTitleScreen.addSwitchButton(client, screen);
+            }
             if (screen instanceof HandledScreen<?> hs && ItemScrollerModule.INSTANCE != null) {
                 ItemScrollerModule.INSTANCE.reset();
                 ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
@@ -136,6 +147,7 @@ public class OCLClient implements ClientModInitializer {
             if (NoRenderModule.INSTANCE != null) NoRenderModule.INSTANCE.restoreOptions();
             if (dev.ocl.client.module.render.FullbrightModule.INSTANCE != null) dev.ocl.client.module.render.FullbrightModule.INSTANCE.shutdown();
             dev.ocl.client.maker.CursorEngine.shutdown();
+            dev.ocl.client.gui.title.TitleBackgrounds.shutdown();
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.shutdown();
             DiscordRpcModule rpc = dev.ocl.client.module.ModuleManager.get(DiscordRpcModule.class);
             if (rpc != null) rpc.shutdown();

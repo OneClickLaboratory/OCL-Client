@@ -309,8 +309,8 @@ public final class MenuBackground {
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int p = px[y * w + x];
-                int abgr = 0xFF000000 | ((p & 255) << 16) | (p & 0xFF00) | ((p >> 16) & 255);
-                img.setColorArgb(x, y, abgr);
+                // setColorArgb сам переводит ARGB в ABGR.
+                img.setColorArgb(x, y, p | 0xFF000000);
             }
         }
         tex.upload();

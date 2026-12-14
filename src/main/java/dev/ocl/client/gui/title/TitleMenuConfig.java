@@ -1,0 +1,47 @@
+package dev.ocl.client.gui.title;
+
+import dev.ocl.client.util.DataStore;
+
+/**
+ * Настройки главного меню: включено ли фирменное меню OCL и какой фон выбран.
+ * Файл — config/oclclient/title_menu.json.
+ */
+public final class TitleMenuConfig {
+    private static final String FILE = "title_menu.json";
+
+    public static final class State {
+        public boolean custom = true;
+        public int background = 0;
+    }
+
+    private static State state;
+
+    private TitleMenuConfig() {}
+
+    private static State st() {
+        if (state == null) {
+            state = DataStore.load(FILE, State.class, new State());
+            if (state == null) state = new State();
+        }
+        return state;
+    }
+
+    public static boolean custom() {
+        return st().custom;
+    }
+
+    public static int background() {
+        int max = TitleBackgrounds.PRESETS.length - 1;
+        return Math.max(0, Math.min(max, st().background));
+    }
+
+    public static void setCustom(boolean value) {
+        st().custom = value;
+        DataStore.save(FILE, st());
+    }
+
+    public static void setBackground(int index) {
+        st().background = Math.max(0, Math.min(TitleBackgrounds.PRESETS.length - 1, index));
+        DataStore.save(FILE, st());
+    }
+}
