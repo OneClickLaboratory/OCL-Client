@@ -34,6 +34,7 @@ public final class WorldCompat {
         WorldRenderEvents.START.register(c -> ModuleManager.frame());
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
         WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.CustomSkyboxModule::render);
+        WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.SkyShaderModule::render);
         WorldRenderEvents.END.register(c -> {
             if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();
             if (ColorFilterModule.INSTANCE != null) ColorFilterModule.INSTANCE.apply();

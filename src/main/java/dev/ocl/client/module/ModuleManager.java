@@ -10,6 +10,7 @@ import dev.ocl.client.module.render.ArmorColorModule;
 import dev.ocl.client.module.render.BackToolsModule;
 import dev.ocl.client.module.render.ChatBubblesModule;
 import dev.ocl.client.module.render.CustomSkyboxModule;
+import dev.ocl.client.module.render.SkyShaderModule;
 import dev.ocl.client.module.render.FakeTrimModule;
 import dev.ocl.client.module.render.InspectAnimationsModule;
 import dev.ocl.client.module.render.EmissiveOresModule;
@@ -205,6 +206,7 @@ public final class ModuleManager {
         register(new ChatBubblesModule());
         register(new EmissiveOresModule());
         register(new CustomSkyboxModule());
+        register(new SkyShaderModule());
         register(new InspectAnimationsModule());
         register(new FakeTrimModule());
         register(new EnchantInfoHud());

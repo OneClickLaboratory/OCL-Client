@@ -48,7 +48,9 @@
     "ChatMessagesBlurMixin",
     "ChatHudInvoker",
     "ChatHudBlurMixin",
-    "BobberHideMixin"
+    "BobberHideMixin",
+    "CloudRendererMixin",
+    "WindowBorderlessMixin"
   ],
   "injectors": {
     "defaultRequire": 0
