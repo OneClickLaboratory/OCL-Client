@@ -121,7 +121,7 @@ public final class MenuLayout {
         Tab booms = combat.tab("Взрывы и жемчуг");
         booms.add(m("Pearl Helper", placed), m("Potion Helper", placed), m("Explosion Predictor", placed), m("TNT Timer", placed), m("Trap Alert", placed));
         Tab stats = combat.tab("Статистика");
-        stats.sub("Бои").add(m("Combat Analytics", placed), m("Death Recap", placed), m("QuickReport", placed));
+        stats.sub("Бои").add(m("QuickReport", placed));
         stats.sub("Удары").add(m("Комбо / Reach", placed), m("Кулдауны", placed));
         combat.tab("Автоматика").add(m("AutoClicker", placed), m("HitShift", placed));
 
@@ -139,18 +139,18 @@ public final class MenuLayout {
         hands.add(m("Руки (ViewModel)", placed), m("Прицел", placed), m("Курсор", placed));
         visual.tab("Броня").add(m("Броня игроков", placed), m("Цвет брони", placed), m("Fake Trim", placed), m("Пульсирующая отделка", placed));
         visual.tab("Свет и руды").add(m("Свечение источников света", placed), m("Светящиеся руды", placed));
-        visual.tab("Мир и небо").add(m("Небо, солнце и луна", placed), m("Облачка чата", placed));
-        visual.tab("Предметы и анимации").add(m("Инструменты на спине", placed), m("Осмотр предмета", placed));
+        visual.tab("Мир и небо").add(m("Облачка чата", placed));
+        visual.tab("Предметы и анимации").add(m("Инструменты на спине", placed));
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
-        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Swapper", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed));
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed));
         items.sub("Опыт").add(m("Fast XP", placed));
         items.sub("Выброс").add(m("Защита выброса", placed), m("Мусор", placed));
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
         player.tab("Предупреждения").add(m("Алерты", placed));
         Tab input = player.tab("Управление");
-        input.add(m("Биндер", placed), m("Макросы и автоответы", placed), m("Быстрые настройки", placed), m("FastQuit", placed));
+        input.add(m("Биндер", placed), m("Быстрые настройки", placed));
         player.tab("Механики").add(m("AppleSkin", placed));
         player.tab("Друзья").add(m("Друзья", placed));
 
@@ -171,7 +171,7 @@ public final class MenuLayout {
         chat.tab("Заметки").add(m("Заметки и калькулятор", placed));
         chat.tab("Discord").add(m("Discord RPC", placed));
         Tab media = chat.tab("Медиа");
-        media.add(m("Музыка", placed), m("Скриншот в буфер", placed), m("ReplayMod", placed));
+        media.add(m("Музыка", placed), m("ReplayMod", placed));
 
         Group hud = home.group("HUD");
         Tab info = hud.tab("Информация");

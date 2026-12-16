@@ -55,7 +55,11 @@ public class HealthBarModule extends Module {
     private final NumberSetting range = add(new NumberSetting("Дистанция", 48, 8, 128, 2));
     private final NumberSetting size = add(new NumberSetting("Размер", 1.0, 0.5, 2.5, 0.1));
 
+    private static final class Vis { LivingEntity entity; boolean visible; long until; }
+
     private final Map<Integer, Float> trail = new HashMap<>();
+    private final Map<Integer, Vis> visibility = new HashMap<>();
+    private Object visWorld;
     private long last = System.nanoTime();
 
     public HealthBarModule() {
@@ -63,7 +67,25 @@ public class HealthBarModule extends Module {
         setEnabled(true);
     }
 
-    @Override public void onDisable() { trail.clear(); }
+    @Override public void onDisable() { trail.clear(); visibility.clear(); }
+
+    /** canSee делает рейкаст по блокам, поэтому проверяем видимость не чаще 4 раз в секунду. */
+    private boolean canSeeCached(LivingEntity le) {
+        long now = System.nanoTime();
+        int id = le.getId();
+        Vis v = visibility.get(id);
+        if (v != null && v.entity == le && now < v.until) return v.visible;
+        boolean visible = mc.player.canSee(le);
+        if (v == null) {
+            if (visibility.size() > 256) visibility.clear();
+            v = new Vis();
+            visibility.put(id, v);
+        }
+        v.entity = le;
+        v.visible = visible;
+        v.until = now + 250_000_000L;
+        return visible;
+    }
 
     // ---------- кого показывать ----------
     private boolean accept(LivingEntity le, double r2) {
@@ -72,7 +94,7 @@ public class HealthBarModule extends Module {
         if (Float.isNaN(hp) || hp <= 0f) return false;
         if (le == mc.player) {
             if (!self.get() || mc.options.getPerspective().isFirstPerson()) return false;
-        } else if (!through.get() && !mc.player.canSee(le)) {
+        } else if (!through.get() && !canSeeCached(le)) {
             return false;
         }
         if (le.isInvisibleTo(mc.player)) return false;        // невидимых не показываем
@@ -102,6 +124,11 @@ public class HealthBarModule extends Module {
     @Override
     public void renderWorld(WorldRenderContext c) {
         if (mc.world == null || mc.player == null) return;
+        if (visWorld != mc.world) {
+            visWorld = mc.world;
+            visibility.clear();
+            trail.clear();
+        }
         MatrixStack m = WorldCompat.matrices(c);
         VertexConsumerProvider vcp = WorldCompat.consumers(c);
         if (m == null || vcp == null) return;

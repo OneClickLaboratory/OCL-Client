@@ -1,7 +1,6 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.module.misc.ChatToolsModule;
-import dev.ocl.client.module.misc.MacrosModule;
 import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.gui.hud.ChatHudLine;
 import net.minecraft.client.gui.hud.MessageIndicator;
@@ -30,7 +29,6 @@ public abstract class ChatHudMixin {
         try {
             dev.ocl.client.module.render.ChatBubblesModule.onMessage(text.getString());
             dev.ocl.client.module.misc.AutoLoginModule.onChat(text.getString());
-            MacrosModule.onIncoming(text.getString());
             dev.ocl.client.script.ScriptManager.onChat(text.getString());
             ChatToolsModule m = ChatToolsModule.INSTANCE;
             if (m == null || !m.isEnabled()) return;

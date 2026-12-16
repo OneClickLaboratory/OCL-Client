@@ -42,7 +42,6 @@ public final class CombatTracker {
     }
 
     private static void onAttack(MinecraftClient mc, LivingEntity le) {
-        CombatStats.onAttack(le);
         long now = System.currentTimeMillis();
         if (target != le) combo = 0;
         target = le;
@@ -66,7 +65,6 @@ public final class CombatTracker {
         if (mc.player == null || mc.world == null) return;
         FightLog.tick();
         if (lastWorld != mc.world) {
-            CombatStats.reset();
             lastWorld = mc.world;
             POPS.clear();
             NAMES.clear();

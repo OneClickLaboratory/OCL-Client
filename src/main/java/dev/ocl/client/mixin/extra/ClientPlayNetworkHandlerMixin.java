@@ -25,7 +25,7 @@ public class ClientPlayNetworkHandlerMixin {
         if (e != null) CombatTracker.onTotemPop(e);
     }
 
-    /** Пакет урона: источник, атакующий и оружие (Death Recap, Combat Analytics). */
+    /** Пакет урона: источник, атакующий и оружие (QuickReport). */
     @Inject(method = "onEntityDamage", at = @At("HEAD"), require = 0)
     private void ocl$damage(EntityDamageS2CPacket packet, CallbackInfo ci) {
         MinecraftClient mc = MinecraftClient.getInstance();

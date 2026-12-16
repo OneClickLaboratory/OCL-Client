@@ -18,8 +18,9 @@ import net.minecraft.util.ActionResult;
 /**
  * Auto Performance. Динамически подстраивает дальность прорисовки, частицы и дистанцию сущностей, чтобы держать
  * целевой FPS, и возвращает настройки, когда появляется запас производительности.
- * Отдельно — «Уменьшать чанки в PVP»: пока ты бьёшь игрока, дальность прорисовки плавно сужается до выбранного числа
- * и так же плавно возвращается, когда бой закончился.
+ * Отдельно — «Уменьшать чанки в PVP»: пока ты бьёшь игрока, дальность прорисовки сужается до выбранного числа,
+ * а когда бой закончился — возвращается. Меняем её одним скачком, а не по чанку: каждая смена дальности
+ * перестраивает загруженные чанки, поэтому ступенчатое сужение давало рывки.
  *
  * Твои собственные значения (из настроек игры) запоминаются и возвращаются при выключении модуля, выходе из мира и
  * закрытии игры. Если поменять эти настройки руками, пока модуль что-то изменил, модуль принимает новые значения как исходные.
@@ -42,8 +43,6 @@ public class AutoPerformanceModule extends Module {
     private final BoolSetting pvp = add(new BoolSetting("Уменьшать чанки в PVP", false));
     private final NumberSetting pvpDist = add(new NumberSetting("Чанков в PVP", 6, 2, 16, 1));
     private final NumberSetting pvpEnd = add(new NumberSetting("Бой закончен, если не бьёшь игроков (сек)", 8, 2, 60, 1));
-    private final NumberSetting pvpDown = add(new NumberSetting("Скорость сужения (тиков на чанк)", 10, 2, 40, 1));
-    private final NumberSetting pvpUp = add(new NumberSetting("Скорость возврата (тиков на чанк)", 30, 5, 100, 5));
 
     private final BoolSetting showStatus = add(new BoolSetting("Показывать состояние на экране", false));
 
@@ -129,17 +128,11 @@ public class AutoPerformanceModule extends Module {
         boolean active = pvp.get() && System.currentTimeMillis() - lastPlayerHit < pvpEnd.getInt() * 1000L;
         int goal = Math.min(baseRd, pvpDist.getInt());
         if (active) {
-            if (pvpRd == Integer.MAX_VALUE) pvpRd = currentRdCap();
-            if (pvpRd > goal && ticks % pvpDown.getInt() == 0) { pvpRd--; skip = Math.max(skip, 1); }
+            if (pvpRd != goal) { pvpRd = goal; skip = Math.max(skip, 1); }
         } else if (pvpRd != Integer.MAX_VALUE) {
-            if (ticks % pvpUp.getInt() == 0) { pvpRd++; skip = Math.max(skip, 1); }
-            if (pvpRd >= baseRd) pvpRd = Integer.MAX_VALUE;
+            pvpRd = Integer.MAX_VALUE;
+            skip = Math.max(skip, 1);
         }
-    }
-
-    /** С какой дальности начинать сужение: с текущего значения в игре (оно уже может быть урезано автоподстройкой). */
-    private int currentRdCap() {
-        return mc.options.getViewDistance().getValue();
     }
 
     // ------------------------------------------------------------------ FPS

@@ -17,9 +17,7 @@ import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.MotionBlurModule;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.minecraft.client.gui.screen.DeathScreen;
 import net.minecraft.client.gui.screen.option.KeybindsScreen;
-import dev.ocl.client.module.pvp.DeathRecapModule;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import dev.ocl.client.module.render.NoRenderModule;
@@ -100,11 +98,6 @@ public class OCLClient implements ClientModInitializer {
                 });
             }
             if (screen instanceof HandledScreen<?> hs2) SortButtons.attach(hs2);
-            if (screen instanceof DeathScreen) {
-                ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
-                    if (DeathRecapModule.INSTANCE != null) DeathRecapModule.INSTANCE.drawOnDeathScreen(ctx);
-                });
-            }
             if (screen instanceof KeybindsScreen) {
                 Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Профили биндов"),
                         b -> client.setScreen(new KeybindProfilesScreen(screen))).dimensions(w - 126, 6, 120, 20).build());

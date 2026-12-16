@@ -43,7 +43,16 @@ public class ChatBubblesModule extends Module {
     private final BoolSetting mine = add(new BoolSetting("Показывать над собой (от 3-го лица)", true));
     private final BoolSetting throughWalls = add(new BoolSetting("Видно сквозь блоки", false));
 
-    private static final class Bubble { String text; long until; long born; }
+    private static final long VIS_TTL_MS = 250;
+
+    private static final class Bubble {
+        String text;
+        long until, born;
+        long visUntil;
+        boolean visible;
+        List<OrderedText> lines;
+        int wrapWidth = -1;
+    }
     private final Map<UUID, Bubble> bubbles = new HashMap<>();
 
     public ChatBubblesModule() {
@@ -134,14 +143,26 @@ public class ChatBubblesModule extends Module {
             if (b == null) continue;
             if (p == mc.player && (!mine.get() || firstPerson)) continue;
             if (p.isInvisible() || p.squaredDistanceTo(mc.player) > r2) continue;
-            if (!throughWalls.get() && p != mc.player && !mc.player.canSee(p)) continue;
+            if (!throughWalls.get() && p != mc.player) {
+                // canSee делает рейкаст по блокам; кэшируем результат на четверть секунды
+                if (now >= b.visUntil) {
+                    b.visible = mc.player.canSee(p);
+                    b.visUntil = now + VIS_TTL_MS;
+                }
+                if (!b.visible) continue;
+            }
 
             long left = b.until - now, age = now - b.born;
             float fade = Math.min(1f, Math.min(left / 400f, age / 150f));
             int a = (int) (255 * Math.max(0f, fade));
             if (a < 12) continue;
 
-            List<OrderedText> lines = tr.wrapLines(StringVisitable.plain(b.text), width.getInt());
+            int wrapWidth = width.getInt();
+            if (b.lines == null || b.wrapWidth != wrapWidth) {
+                b.lines = tr.wrapLines(StringVisitable.plain(b.text), wrapWidth);
+                b.wrapWidth = wrapWidth;
+            }
+            List<OrderedText> lines = b.lines;
             int n = Math.min(lines.size(), maxLines.getInt());
             if (n == 0) continue;
 

@@ -4,6 +4,7 @@
   "compatibilityLevel": "${mixin_compat}",
   "client": [
     "ClientPlayNetworkHandlerMixin",
+    "ClientWorldMixin",
     "HandledScreenMixin",
     "TextVisitFactoryMixin",
     "ChatHudMixin",
@@ -20,6 +21,7 @@
     "GameRendererNightVisionMixin",
     "ModelMixin",
     "GameRendererFrameMixin",
+    "FrameSyncMixin",
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
     "PlayerEntityRenderStateMixin",

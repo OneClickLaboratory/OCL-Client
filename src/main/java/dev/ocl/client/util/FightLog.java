@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Журнал полученного урона и здоровья игрока. Основа для Death Recap и Combat Analytics.
+ * Журнал полученного урона и здоровья игрока. Основа для QuickReport.
  * Источник и оружие берутся из пакета урона (EntityDamageS2CPacket), величина — из изменения здоровья.
  */
 public final class FightLog {
@@ -74,8 +74,6 @@ public final class FightLog {
         if (e == mc.player) {
             pendingSrc = src;
             pendingTime = System.currentTimeMillis();
-        } else if (src.getAttacker() == mc.player && e instanceof LivingEntity le) {
-            CombatStats.onHitConfirmed(le);
         }
     }
 
@@ -131,7 +129,6 @@ public final class FightLog {
         h.ping = ping(p);
         RECEIVED.addLast(h);
         while (RECEIVED.size() > 60) RECEIVED.pollFirst();
-        CombatStats.onTaken(h, s != null ? s.getAttacker() : null);
     }
 
     private static int ping(PlayerEntity p) {
@@ -179,10 +176,7 @@ public final class FightLog {
         r.armorPoints = p.getArmor();
         r.ping = ping(p);
         r.popped = CombatTracker.POPS.getOrDefault(p.getUuid(), 0);
-        r.hitsDealt = CombatStats.hitsDealtSince(now - 10000);
         last = r;
-        CombatStats.onDeath();
-        dev.ocl.client.module.pvp.DeathRecapModule.onReport(r);
         dev.ocl.client.module.misc.QuickReportModule.onReport(r);
     }
 
