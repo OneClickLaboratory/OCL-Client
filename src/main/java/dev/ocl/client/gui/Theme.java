@@ -17,7 +17,10 @@ public final class Theme {
     public static int bg()      { return dev.ocl.client.module.hud.InterfaceOpacityModule.menu(BG); }
     public static int sidebar() { return dev.ocl.client.module.hud.InterfaceOpacityModule.menu(SIDEBAR); }
     public static int hudBg()   {
-        int base = dev.ocl.client.module.hud.InterfaceOpacityModule.hud(HUD_BG);
-        return dev.ocl.client.module.HudStyleRuntime.applyBackground(base);
+        // Внутри HUD-элемента стиль сам учитывает общую непрозрачность интерфейса.
+        if (dev.ocl.client.module.HudStyleRuntime.current() == null) {
+            return dev.ocl.client.module.hud.InterfaceOpacityModule.hud(HUD_BG);
+        }
+        return dev.ocl.client.module.HudStyleRuntime.applyBackground(HUD_BG);
     }
 }

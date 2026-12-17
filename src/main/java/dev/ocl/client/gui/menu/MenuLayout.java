@@ -80,9 +80,16 @@ public final class MenuLayout {
         Cat home = m.cat("home", "Основное", "home");
         Group g = home.group("");
         for (Category c : Category.values()) {
-            if (c == Category.CONFIGS) continue;
+            if (c == Category.CONFIGS || c == Category.HUD) continue;
             List<Module> list = new ArrayList<>();
             for (Module x : ModuleManager.byCategory(c)) if (!isSeparate(x)) list.add(x);
+            if (c == Category.UTIL) {
+                // Вкладки HUD в меню больше нет: HUD-элементы живут в редакторе HUD,
+                // а не-элементные настройки категории HUD оставляем в «Утилитах».
+                for (Module x : ModuleManager.byCategory(Category.HUD)) {
+                    if (!isSeparate(x) && !x.isMovable()) list.add(x);
+                }
+            }
             if (!list.isEmpty()) g.tab(c.title).addAll(list);
         }
         for (Menu src : menus()) for (Cat c : src.cats) if (!c.id.equals("home")) m.cats.add(c);
@@ -173,13 +180,9 @@ public final class MenuLayout {
         Tab media = chat.tab("Медиа");
         media.add(m("Музыка", placed), m("ReplayMod", placed));
 
-        Group hud = home.group("HUD");
-        Tab info = hud.tab("Информация");
-        info.sub("Производительность").add(m("FPS / Ping", placed), m("CPS", placed));
-        info.sub("Позиция").add(m("Координаты", placed), m("Скорость", placed));
-        Tab gear = hud.tab("Экипировка");
-        gear.add(m("Броня", placed), m("Эффекты", placed), m("Счётчик предметов", placed));
-        hud.tab("Оформление").add(m("Watermark", placed), m("Прозрачность интерфейса", placed));
+        // Вкладки HUD в меню нет: HUD-элементы настраиваются в «Редакторе HUD».
+        // «Прозрачность интерфейса» — обычный модуль настроек, оставляем его в меню.
+        Module interfaceOpacity = m("Прозрачность интерфейса", placed);
 
         Module assetEditor = m("Asset Editor", placed);
         List<Module> scriptMods = take(Category.SCRIPTS, placed);
@@ -203,10 +206,22 @@ public final class MenuLayout {
             if (bm != null) builderMods.add(bm);
         }
 
-        // всё, что не поставили вручную
+        // всё, что не поставили вручную; HUD-элементы в «Остальное» не попадают —
+        // они и так доступны в «Редакторе HUD»
         List<Module> rest = new ArrayList<>();
-        for (Module m : ModuleManager.all()) if (placed.add(m)) rest.add(m);
-        if (!rest.isEmpty()) home.group("Прочее").tab("Остальное").addAll(rest);
+        for (Module m : ModuleManager.all()) {
+            if (m.isMovable()) continue;
+            if (placed.add(m)) rest.add(m);
+        }
+        Group other = null;
+        if (!rest.isEmpty()) {
+            other = home.group("Прочее");
+            other.tab("Остальное").addAll(rest);
+        }
+        if (interfaceOpacity != null) {
+            if (other == null) other = home.group("Прочее");
+            other.tab("Интерфейс").add(interfaceOpacity);
+        }
 
         // 2. Аккаунт (заглушка)
         main.cat("account", "Аккаунт", "account").page(AccountPage::new);

@@ -23,6 +23,7 @@ public class ItemPickerScreen extends OclScreen {
     private final Screen parent;
     private final Set<String> selected;
     private final Runnable onReset;
+    private final Runnable onClose;
     private final List<ItemStack> all = new ArrayList<>();
     private List<ItemStack> shown = new ArrayList<>();
     private TextFieldWidget field;
@@ -31,10 +32,15 @@ public class ItemPickerScreen extends OclScreen {
     private int gx, gy, gw, gh, cols;
 
     public ItemPickerScreen(Screen parent, String title, Set<String> selected, Runnable onReset) {
+        this(parent, title, selected, onReset, ItemLists::save);
+    }
+
+    public ItemPickerScreen(Screen parent, String title, Set<String> selected, Runnable onReset, Runnable onClose) {
         super(Text.literal(title));
         this.parent = parent;
         this.selected = selected;
         this.onReset = onReset;
+        this.onClose = onClose;
         for (Item i : Registries.ITEM) {
             ItemStack s = new ItemStack(i);
             if (!s.isEmpty()) all.add(s);
@@ -140,7 +146,7 @@ public class ItemPickerScreen extends OclScreen {
 
     @Override
     public void close() {
-        ItemLists.save();
+        if (onClose != null) onClose.run();
         if (client != null) client.setScreen(parent);
     }
 }

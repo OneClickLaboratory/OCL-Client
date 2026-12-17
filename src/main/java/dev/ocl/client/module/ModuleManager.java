@@ -21,6 +21,7 @@ import dev.ocl.client.module.misc.EnchantInfoHud;
 import dev.ocl.client.module.misc.KeySoundsModule;
 import dev.ocl.client.module.misc.SoundMixerModule;
 import dev.ocl.client.module.hud.CoordinatesHud;
+import dev.ocl.client.module.hud.ConsumablesHud;
 import dev.ocl.client.module.hud.CpsHud;
 import dev.ocl.client.module.hud.FpsPingHud;
 import dev.ocl.client.module.hud.ItemCounterHud;
@@ -115,6 +116,7 @@ public final class ModuleManager {
         register(new CpsHud());
         register(new ArmorHud());
         register(new ItemCounterHud());
+        register(new ConsumablesHud());
         register(new PotionHud());
         register(new ViewModelModule());
         register(new ZoomModule());

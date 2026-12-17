@@ -18,3 +18,4 @@ dev/ocl/client/mixin/extra/HudTextStyleMixin.java
 dev/ocl/client/mixin/extra/HudTextWidthMixin.java
 
 dev/ocl/client/mixin/extra/SmoothFontMixin.java
+dev/ocl/client/module/hud/ConsumablesHud.java
