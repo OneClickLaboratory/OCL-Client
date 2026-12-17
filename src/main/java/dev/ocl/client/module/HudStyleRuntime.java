@@ -1,5 +1,6 @@
 package dev.ocl.client.module;
 
+import dev.ocl.client.module.hud.InterfaceOpacityModule;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -11,12 +12,17 @@ import java.util.Locale;
  */
 public final class HudStyleRuntime {
     private static final ThreadLocal<Module> CURRENT = new ThreadLocal<>();
+    private static boolean editorPreview;
 
     private HudStyleRuntime() {}
 
     public static void push(Module m) { CURRENT.set(m); }
     public static void pop() { CURRENT.remove(); }
     public static Module current() { return CURRENT.get(); }
+
+    /** true, пока открыт редактор HUD: элементы рисуют демо-содержимое, даже если живых данных нет. */
+    public static boolean editorPreview() { return editorPreview; }
+    public static void setEditorPreview(boolean value) { editorPreview = value; }
 
     /** Реальные шрифты из ресурсов клиента и ванильного Minecraft. */
     public static Identifier fontId(String mode) {
@@ -79,23 +85,19 @@ public final class HudStyleRuntime {
         return original;
     }
 
-    /** Подменяет цвет/прозрачность фона HUD-элемента (вызывается из Theme.hudBg()). */
+    /** Подменяет цвет/непрозрачность фона HUD-элемента (вызывается из Theme.hudBg()). */
     public static int applyBackground(int base) {
         Module m = current();
         if (m == null) return base;
         String mode = m.hudBgMode();
         if ("Без фона".equals(mode)) return 0;
         int pct = Math.max(0, Math.min(100, m.hudBgOpacityPercent()));
-        if ("Свой цвет".equals(mode)) {
-            int alpha = Math.round(255 * pct / 100f);
-            return (alpha << 24) | (m.hudBgColorRgb() & 0xFFFFFF);
-        }
-        // «Как в модуле»: при 100% не меняем исходный цвет, иначе пропорционально гасим альфу
-        if (pct < 100) {
-            int alpha = Math.round(((base >>> 24) & 0xFF) * (pct / 100f));
-            return (alpha << 24) | (base & 0xFFFFFF);
-        }
-        return base;
+        // 100% — полностью непрозрачный фон; общий ползунок «Прозрачность интерфейса» тоже учитываем.
+        float global = InterfaceOpacityModule.hudFactor();
+        int alpha = Math.round(255 * global * (pct / 100f));
+        alpha = Math.max(0, Math.min(255, alpha));
+        int rgb = "Свой цвет".equals(mode) ? m.hudBgColorRgb() : (base & 0xFFFFFF);
+        return (alpha << 24) | (rgb & 0xFFFFFF);
     }
 
     public static boolean accentBarEnabled(Module m) {

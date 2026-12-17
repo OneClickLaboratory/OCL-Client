@@ -7,6 +7,7 @@ import dev.ocl.client.gui.BindWheelScreen;
 import dev.ocl.client.gui.FriendsScreen;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
@@ -393,6 +394,11 @@ public class FriendsModule extends Module {
     // ---------- список на экране ----------
     private List<String> lines() {
         List<String> out = new ArrayList<>();
+        if (HudStyleRuntime.editorPreview()) {
+            out.add("Alex  \u276420  120 64 -30  \u2192 14 м");
+            out.add("Steve  \u276418  -88 70 12  \u2196 32 м");
+            return out;
+        }
         if (mc.player == null) return out;
         String world = WaypointManager.worldId(), dim = WaypointManager.dimId();
         for (Friend f : FriendsManager.list()) {
@@ -422,7 +428,7 @@ public class FriendsModule extends Module {
 
     @Override
     public void renderHud(DrawContext ctx) {
-        if (!hudList.get() || mc.player == null) return;
+        if (!hudList.get() || (mc.player == null && !HudStyleRuntime.editorPreview())) return;
         List<String> ls = lines();
         if (ls.isEmpty()) return;
         int w = 120;

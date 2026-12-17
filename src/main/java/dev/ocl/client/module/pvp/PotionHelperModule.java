@@ -6,6 +6,7 @@ import dev.ocl.client.util.WorldCompat;
 import dev.ocl.client.gui.PotionHelperScreen;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
@@ -371,20 +372,36 @@ public class PotionHelperModule extends Module {
         return new int[]{x, y, w, h};
     }
 
+    private List<Line> previewLines() {
+        List<Line> sample = new ArrayList<>();
+        String[] texts = {"Potion Helper · Взрывное зелье скорости", "Радиус 4 бл. (по высоте ±2) · сила = 1 − расстояние/4",
+                "Бросок сейчас: 2.3 м от тебя (сила 43%)", "Ты: Скорость 1:17", "Угол → до точки → ты получишь:",
+                "90°  0.2 м  →  2:50", "85°  0.9 м  →  2:19", "80°  1.8 м  →  1:38", "Лучший угол: 90° → 2:50"};
+        for (int i = 0; i < texts.length; i++) {
+            int color = i == 0 ? Theme.ACCENT : (i == 1 || i == 4 ? Theme.TEXT_DIM : Theme.TEXT);
+            sample.add(new Line(texts[i], color));
+        }
+        return sample;
+    }
+
     @Override
     public int[] hudBounds() {
-        List<Line> sample = new ArrayList<>();
-        for (String s : new String[]{"Potion Helper · Взрывное зелье скорости", "Радиус 4 бл. (по высоте ±2) · сила = 1 − расстояние/4",
-                "Бросок сейчас: 2.3 м от тебя (сила 43%)", "Ты: Скорость 1:17", "Угол → до точки → ты получишь:",
-                "90°  0.2 м  →  2:50", "85°  0.9 м  →  2:19", "80°  1.8 м  →  1:38", "Лучший угол: 90° → 2:50"}) sample.add(new Line(s, Theme.TEXT));
-        return box(sample);
+        return box(previewLines());
     }
 
     @Override
     public void renderHud(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            drawLines(ctx, previewLines());
+            return;
+        }
         if (!hudOn.get() || mc.player == null || held.isEmpty()) return;
         List<Line> lines = lines();
         if (lines.isEmpty()) return;
+        drawLines(ctx, lines);
+    }
+
+    private void drawLines(DrawContext ctx, List<Line> lines) {
         int[] b = box(lines);
         Hud.panel(ctx, b[0], b[1], b[2], b[3]);
         for (int i = 0; i < lines.size(); i++) {

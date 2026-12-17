@@ -10,3 +10,5 @@ dev/ocl/client/mixin/extra/OptimizationEntityMixin.java
 dev/ocl/client/mixin/extra/HandledScreenSkinMixin.java
 dev/ocl/client/mixin/extra/HudTextStyleMixin.java
 dev/ocl/client/mixin/extra/HudTextWidthMixin.java
+
+dev/ocl/client/mixin/extra/SmoothFontMixin.java

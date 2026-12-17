@@ -3,6 +3,7 @@ package dev.ocl.client.module.pvp;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.util.ChatUtil;
 import dev.ocl.client.util.CombatTracker;
@@ -33,6 +34,11 @@ public class TotemPopsHud extends HudModule {
 
     private List<String> lines() {
         List<String> r = new ArrayList<>();
+        if (HudStyleRuntime.editorPreview()) {
+            r.add("Игрок  \u2620 2");
+            r.add("Я  \u2620 1");
+            return r;
+        }
         if (mc.player == null) return r;
         for (Map.Entry<UUID, Integer> e : CombatTracker.POPS.entrySet()) {
             boolean me = e.getKey().equals(mc.player.getUuid());

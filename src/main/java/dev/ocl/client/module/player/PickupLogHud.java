@@ -2,12 +2,14 @@ package dev.ocl.client.module.player;
 
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -70,6 +72,22 @@ public class PickupLogHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            int[] b = hudBounds();
+            ItemStack[] items = {new ItemStack(Items.DIAMOND), new ItemStack(Items.ENDER_PEARL), new ItemStack(Items.GOLDEN_APPLE)};
+            int[] deltas = {2, 16, -1};
+            int y = b[1] + b[3] - 12;
+            for (int i = 0; i < items.length; i++) {
+                int d = deltas[i];
+                String txt = (d > 0 ? "+" : "") + d + " " + items[i].getName().getString();
+                int color = d > 0 ? 0xFF55FF55 : 0xFFFF5555;
+                int x = b[0];
+                if (icons.get()) { ctx.drawItem(items[i], x, y - 4); x += 18; }
+                ctx.drawText(mc.textRenderer, txt, x, y, color, true);
+                y -= icons.get() ? 17 : 12;
+            }
+            return;
+        }
         int[] b = hudBounds();
         long t = System.currentTimeMillis();
         int y = b[1] + b[3] - 12;

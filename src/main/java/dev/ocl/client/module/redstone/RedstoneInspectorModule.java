@@ -5,6 +5,7 @@ import dev.ocl.client.util.WorldCompat;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
@@ -124,6 +125,25 @@ public class RedstoneInspectorModule extends Module {
 
     @Override
     public void renderHud(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            List<String> lines = List.of("Повторитель", "Получает сигнал: 15", "Задержка: 2 тика редстоуна (4 игровых)",
+                    "Включён: да", "Выдаёт сигнал: восток");
+            TextRenderer tr = mc.textRenderer;
+            int w = 0;
+            for (String l : lines) w = Math.max(w, tr.getWidth(l));
+            w += 14;
+            int h = 8 + lines.size() * 10;
+            lastW = w;
+            lastH = h;
+            int[] b = hudBounds();
+            Hud.panel(ctx, b[0], b[1], w, h);
+            int y = b[1] + 5;
+            for (int i = 0; i < lines.size(); i++) {
+                ctx.drawText(tr, lines.get(i), b[0] + 7, y, i == 0 ? Theme.TEXT : Theme.TEXT_DIM, i == 0);
+                y += 10;
+            }
+            return;
+        }
         if (!panel.get() || mc.world == null || mc.player == null) return;
         if (!(mc.crosshairTarget instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
         BlockPos pos = hit.getBlockPos();

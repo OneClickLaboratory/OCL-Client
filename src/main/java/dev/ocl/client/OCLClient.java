@@ -5,6 +5,7 @@ import dev.ocl.client.util.WorldCompat;
 
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.ClickGuiScreen;
+import dev.ocl.client.gui.HudEditorScreen;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.gui.KeybindProfilesScreen;
 import dev.ocl.client.module.misc.AutoSortModule;
@@ -115,9 +116,11 @@ public class OCLClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
             boolean hidden = mc.options.hudHidden || mc.currentScreen instanceof ClickGuiScreen;
+            boolean hudEditor = mc.currentScreen instanceof HudEditorScreen;
             if (!hidden) {
                 if (ZoomModule.INSTANCE != null) ZoomModule.INSTANCE.renderOverlay(ctx);
-                ModuleManager.renderHud(ctx);
+                // В редакторе HUD элементы рисуются самим экраном поверх затемнения, чтобы не темнеть.
+                if (!hudEditor) ModuleManager.renderHud(ctx);
             }
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.captureHud(ctx);
             if (hidden) return;

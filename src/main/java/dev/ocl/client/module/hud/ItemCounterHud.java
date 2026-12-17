@@ -2,6 +2,7 @@ package dev.ocl.client.module.hud;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
@@ -23,6 +24,14 @@ public class ItemCounterHud extends HudModule {
     public ItemCounterHud() { super("Счётчик предметов", "Тотемы, кристаллы, яблоки и жемчуг в инвентаре"); }
 
     private int count(Item item) {
+        if (HudStyleRuntime.editorPreview()) {
+            if (item == Items.TOTEM_OF_UNDYING) return 2;
+            if (item == Items.END_CRYSTAL) return 64;
+            if (item == Items.GOLDEN_APPLE) return 8;
+            if (item == Items.ENDER_PEARL) return 16;
+            return 1;
+        }
+        if (mc.player == null) return 0;
         PlayerInventory inv = mc.player.getInventory();
         int n = 0;
         for (int i = 0; i < inv.size(); i++) {
@@ -36,7 +45,7 @@ public class ItemCounterHud extends HudModule {
     public int[] hudBounds() {
         int total = 8;
         int n = 0;
-        if (mc.player != null) {
+        if (mc.player != null || HudStyleRuntime.editorPreview()) {
             for (Item it : enabledItems()) {
                 total += 18 + mc.textRenderer.getWidth(String.valueOf(count(it))) + 8;
                 n++;
@@ -57,13 +66,20 @@ public class ItemCounterHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
-        if (mc.player == null) return;
+        boolean preview = HudStyleRuntime.editorPreview();
+        if (mc.player == null && !preview) return;
         List<Item> items = new ArrayList<>();
         if (totems.get()) items.add(Items.TOTEM_OF_UNDYING);
         if (crystals.get()) items.add(Items.END_CRYSTAL);
         if (apples.get()) items.add(Items.GOLDEN_APPLE);
         if (pearls.get()) items.add(Items.ENDER_PEARL);
-        if (items.isEmpty()) return;
+        if (items.isEmpty()) {
+            if (!preview) return;
+            int[] b = hudBounds();
+            Hud.bg(ctx, b[0], b[1], b[2], b[3]);
+            ctx.drawText(mc.textRenderer, "Счётчик предметов", b[0] + 6, b[1] + 7, Theme.TEXT_DIM, true);
+            return;
+        }
 
         int total = 8;
         List<String> texts = new ArrayList<>();

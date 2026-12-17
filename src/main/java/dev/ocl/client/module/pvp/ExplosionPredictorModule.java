@@ -6,6 +6,7 @@ import dev.ocl.client.util.WorldCompat;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.Alerts;
@@ -178,12 +179,27 @@ public class ExplosionPredictorModule extends HudModule {
 
     @Override
     public int[] hudBounds() {
-        int n = Math.max(1, Math.min(sources.size(), rows.getInt()));
+        int n = HudStyleRuntime.editorPreview() ? 2 : Math.max(1, Math.min(sources.size(), rows.getInt()));
         return new int[]{Hud.sw() / 2 - 80, Hud.sh() / 2 + 100, 160, 6 + n * 11 + 11};
     }
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            int[] b = hudBounds();
+            Hud.panel(ctx, b[0], b[1], b[2], b[3]);
+            ctx.drawText(mc.textRenderer, "Взрывы рядом", b[0] + 7, b[1] + 3, Theme.ACCENT, true);
+            int y = b[1] + 14;
+            String[] left = {"Кристалл 2.4м", "ТНТ 4.1м"};
+            String[] right = {"-4.0\u2665 \u2192 12.0\u2665", "-6.5\u2665 \u2192 7.5\u2665"};
+            int[] colors = {0xFFFFC04C, 0xFFFF6B6B};
+            for (int i = 0; i < 2; i++) {
+                ctx.drawText(mc.textRenderer, left[i], b[0] + 7, y, Theme.TEXT, true);
+                ctx.drawText(mc.textRenderer, right[i], b[0] + b[2] - 6 - mc.textRenderer.getWidth(right[i]), y, colors[i], true);
+                y += 11;
+            }
+            return;
+        }
         if (sources.isEmpty() || mc.player == null) return;
         int n = Math.min(sources.size(), rows.getInt());
         int[] b = hudBounds();

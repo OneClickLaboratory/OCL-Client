@@ -2,6 +2,7 @@ package dev.ocl.client.module.misc;
 
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.render.EnchantGlintModule;
 import dev.ocl.client.module.render.EnchantGlintModule.Ench;
 import dev.ocl.client.setting.BoolSetting;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
@@ -98,6 +100,10 @@ public class EnchantInfoHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            renderPreview(ctx);
+            return;
+        }
         if (shown.isEmpty() || mc.player == null) return;
         long ms = (long) (seconds.get() * 1000);
         long age = System.currentTimeMillis() - shownAt;
@@ -128,6 +134,26 @@ public class EnchantInfoHud extends HudModule {
         if (list.size() > n) {
             Text more = Text.literal("… ещё " + (list.size() - n));
             ctx.drawText(mc.textRenderer, more, cx - mc.textRenderer.getWidth(more) / 2, y, Hud.withAlpha(0x888888, alpha), true);
+        }
+    }
+
+    private void renderPreview(DrawContext ctx) {
+        int cx = Hud.sw() / 2;
+        int y = Hud.sh() - 136;
+        ItemStack icon = new ItemStack(Items.DIAMOND_SWORD);
+        Text title = Text.literal("Алмазный меч");
+        int tw = mc.textRenderer.getWidth(title);
+        int tx = cx - tw / 2;
+        if (showIcon.get()) ctx.drawItem(icon, tx - 20, y - 4);
+        ctx.drawText(mc.textRenderer, title, tx, y, Hud.withAlpha(0xFFFFFF, 255), true);
+        y += 11;
+        String[] names = {"Острота V", "Прочность III", "Разрушение II"};
+        int[] colors = {0xAAAAAA, 0x55FF55, 0x55FFFF};
+        for (int i = 0; i < names.length; i++) {
+            int rgb = colored.get() ? colors[i] : 0xAAAAAA;
+            Text t = Text.literal(names[i]).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)));
+            ctx.drawText(mc.textRenderer, t, cx - mc.textRenderer.getWidth(t) / 2, y, Hud.withAlpha(rgb, 255), true);
+            y += 10;
         }
     }
 }

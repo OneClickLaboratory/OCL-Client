@@ -49,7 +49,13 @@ public final class ConfigManager {
             if (o.has("enabled")) m.setEnabled(o.get("enabled").getAsBoolean());
             if (o.has("settings")) {
                 JsonObject s = o.getAsJsonObject("settings");
-                for (Setting st : m.getSettings()) if (s.has(st.name)) st.load(s.get(st.name));
+                for (Setting st : m.getSettings()) {
+                    if (s.has(st.name)) st.load(s.get(st.name));
+                    else if (st.name.equals("Непрозрачность фона (%)") && s.has("Прозрачность фона (%)"))
+                        st.load(s.get("Прозрачность фона (%)"));
+                    else if (st.name.equals("Непрозрачность текста (%)") && s.has("Прозрачность текста (%)"))
+                        st.load(s.get("Прозрачность текста (%)"));
+                }
             }
         }
     }

@@ -2,11 +2,13 @@ package dev.ocl.client.module.hud;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.render.ArmorDamageModule;
 import dev.ocl.client.setting.BoolSetting;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 
 public class ArmorHud extends HudModule {
     private final BoolSetting percent = add(new BoolSetting("Прочность в %", true));
@@ -20,6 +22,10 @@ public class ArmorHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            renderPreview(ctx);
+            return;
+        }
         if (mc.player == null) return;
         EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         int x = mc.getWindow().getScaledWidth() - 22;
@@ -36,6 +42,26 @@ public class ArmorHud extends HudModule {
                 int col = ArmorDamageModule.INSTANCE != null && ArmorDamageModule.INSTANCE.isEnabled()
                         ? ArmorDamageModule.colorOf(s)
                         : (p > 50 ? Theme.TEXT : (p > 20 ? 0xFFFFC04C : 0xFFFF5555));
+                ctx.drawText(mc.textRenderer, t, x - 4 - mc.textRenderer.getWidth(t), y + 5, col, true);
+            }
+            y += 18;
+        }
+    }
+
+    private void renderPreview(DrawContext ctx) {
+        ItemStack[] samples = {new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE),
+                new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS)};
+        int[] percents = {92, 76, 54, 31};
+        int x = mc.getWindow().getScaledWidth() - 22;
+        int y = mc.getWindow().getScaledHeight() / 2 - 36;
+        for (int i = 0; i < samples.length; i++) {
+            ItemStack s = samples[i];
+            ArmorDamageModule.drawHudPlate(ctx, s, x, y);
+            ctx.drawItem(s, x, y);
+            if (percent.get()) {
+                int p = percents[i];
+                String t = p + "%";
+                int col = p > 50 ? Theme.TEXT : (p > 20 ? 0xFFFFC04C : 0xFFFF5555);
                 ctx.drawText(mc.textRenderer, t, x - 4 - mc.textRenderer.getWidth(t), y + 5, col, true);
             }
             y += 18;

@@ -5,6 +5,7 @@ import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
+import com.google.gson.JsonElement;
 import dev.ocl.client.setting.Setting;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
@@ -14,7 +15,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public abstract class Module {
     /** Необязательная метка функции в списке меню. */
@@ -112,14 +115,14 @@ public abstract class Module {
         hudTextColorOn = addHidden(new BoolSetting("Свой цвет текста", false));
         hudTextColor = addTextStyle(new ColorSetting("Цвет текста", 0xFFFFFF));
         hudTextColor.onChange = () -> { if (hudTextColorOn != null) hudTextColorOn.set(true); };
-        hudTextOpacity = addTextStyle(new NumberSetting("Прозрачность текста (%)", 100, 10, 100, 5));
+        hudTextOpacity = addTextStyle(new NumberSetting("Непрозрачность текста (%)", 100, 10, 100, 5));
 
         // Фон
         hudBgStyle = addBgStyle(new ModeSetting("Фон", "Как в модуле",
                 "Как в модуле", "Свой цвет", "Без фона"));
         hudBgColor = addBgStyle(new ColorSetting("Цвет фона", 0x101014));
         hudBgColor.onChange = () -> { if (hudBgStyle != null) hudBgStyle.set("Свой цвет"); };
-        hudBgOpacity = addBgStyle(new NumberSetting("Прозрачность фона (%)", 100, 0, 100, 5));
+        hudBgOpacity = addBgStyle(new NumberSetting("Непрозрачность фона (%)", 100, 0, 100, 5));
         hudBgRadius = addBgStyle(new NumberSetting("Скругление", 1, 0, 16, 1));
         hudBgBorder = addBgStyle(new BoolSetting("Обводка", false));
         hudBgBorderColor = addBgStyle(new ColorSetting("Цвет обводки", 0x3A3A55));
@@ -175,6 +178,35 @@ public abstract class Module {
 
     public List<Setting> getHudTextStyleSettings() { return Collections.unmodifiableList(hudTextSettings); }
     public List<Setting> getHudBgStyleSettings() { return Collections.unmodifiableList(hudBgSettings); }
+
+    /** Снимок стиля HUD (текст и фон) для копирования/вставки между элементами. */
+    public Map<String, JsonElement> saveHudStyle() {
+        Map<String, JsonElement> out = new LinkedHashMap<>();
+        for (Setting s : hudTextSettings) {
+            if (s instanceof ButtonSetting) continue;
+            out.put("text:" + s.name, s.save());
+        }
+        for (Setting s : hudBgSettings) {
+            if (s instanceof ButtonSetting) continue;
+            out.put("bg:" + s.name, s.save());
+        }
+        return out;
+    }
+
+    /** Применяет сохранённый стиль HUD. Неизвестные/отсутствующие настройки пропускаются. */
+    public void applyHudStyle(Map<String, JsonElement> style) {
+        if (style == null || style.isEmpty()) return;
+        for (Setting s : hudTextSettings) {
+            if (s instanceof ButtonSetting) continue;
+            JsonElement e = style.get("text:" + s.name);
+            if (e != null) s.load(e);
+        }
+        for (Setting s : hudBgSettings) {
+            if (s instanceof ButtonSetting) continue;
+            JsonElement e = style.get("bg:" + s.name);
+            if (e != null) s.load(e);
+        }
+    }
     public String hudFontMode() { return hudFont == null ? "Стандартный" : hudFont.get(); }
     public String hudTextShadowMode() { return hudTextShadow == null ? "Как в модуле" : hudTextShadow.get(); }
     public boolean hudBold() { return hudBold != null && hudBold.get(); }

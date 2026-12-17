@@ -5,6 +5,7 @@ import dev.ocl.client.util.WorldCompat;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ColorSetting;
@@ -219,18 +220,27 @@ public class PearlHelperModule extends Module {
         return new int[]{x, y, w, h};
     }
 
+    private static final String[] PREVIEW_LINES = {"Pearl: бросок  ↑", "XYZ: -552 111 51", "12.3 м · 1.6 с · на блок"};
+
     @Override
     public int[] hudBounds() {
-        String[] sample = {"Pearl: бросок  ↑", "XYZ: -552 111 51", "12.3 м · 1.6 с · на блок"};
-        return box(sample);
+        return box(PREVIEW_LINES);
     }
 
     @Override
     public void renderHud(DrawContext ctx) {
         // renderHud вызывается менеджером внутри translate(hudOff), поэтому рисуем без своего смещения
+        if (HudStyleRuntime.editorPreview()) {
+            drawLines(ctx, PREVIEW_LINES);
+            return;
+        }
         if (!hudOn.get() || mc.player == null) return;
         String[] lines = hudLines(hudResult());
         if (lines.length == 0) return;
+        drawLines(ctx, lines);
+    }
+
+    private void drawLines(DrawContext ctx, String[] lines) {
         int[] b = box(lines);
         Hud.panel(ctx, b[0], b[1], b[2], b[3]);
         for (int i = 0; i < lines.length; i++) {

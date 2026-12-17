@@ -3,6 +3,7 @@ package dev.ocl.client.module.pvp;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.Alerts;
@@ -13,6 +14,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 
 import java.util.ArrayDeque;
 import java.util.Locale;
@@ -118,6 +120,10 @@ public class ArmorForecastHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            renderPreview(ctx);
+            return;
+        }
         if (mc.player == null) return;
         boolean any = false;
         for (int i = 0; i < 4; i++) if (hitsLeft(i) >= 0) any = true;
@@ -146,6 +152,29 @@ public class ArmorForecastHud extends HudModule {
                     ctx.drawText(mc.textRenderer, ts, b[0] + b[2] - 6 - mc.textRenderer.getWidth(ts), y + 9, Theme.TEXT_DIM, false);
                 }
             }
+            y += 18;
+        }
+        ctx.drawText(mc.textRenderer, "* оценка по ожидаемому урону", b[0] + 7, b[1] + b[3] - 10, 0xFF6A6A74, false);
+    }
+
+    private void renderPreview(DrawContext ctx) {
+        int[] b = hudBounds();
+        Hud.panel(ctx, b[0], b[1], b[2], b[3]);
+        ctx.drawText(mc.textRenderer, "Прогноз брони", b[0] + 7, b[1] + 3, Theme.ACCENT, true);
+        ItemStack[] gear = {new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE),
+                new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS)};
+        int[] hits = {120, 98, 76, 54};
+        float[] frac = {0.95f, 0.78f, 0.56f, 0.34f};
+        int y = b[1] + 14;
+        for (int i = 0; i < 4; i++) {
+            ctx.drawItem(gear[i], b[0] + 5, y - 1);
+            int bx = b[0] + 26, bw = 60;
+            ctx.fill(bx, y + 11, bx + bw, y + 14, 0xFF2A2A30);
+            ctx.fill(bx, y + 11, bx + Math.max(1, Math.round(bw * frac[i])), y + 14, 0xFF000000 | Gradient.durability(frac[i]));
+            ctx.drawText(mc.textRenderer, NAMES[i], bx, y, Theme.TEXT_DIM, false);
+            String txt = "~" + hits[i] + " уд.";
+            int col = hits[i] <= warnHits.get() ? 0xFFFF5555 : Theme.TEXT;
+            ctx.drawText(mc.textRenderer, txt, b[0] + b[2] - 6 - mc.textRenderer.getWidth(txt), y, col, true);
             y += 18;
         }
         ctx.drawText(mc.textRenderer, "* оценка по ожидаемому урону", b[0] + 7, b[1] + b[3] - 10, 0xFF6A6A74, false);

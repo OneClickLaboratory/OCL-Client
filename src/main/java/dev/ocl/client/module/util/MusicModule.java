@@ -3,6 +3,7 @@ package dev.ocl.client.module.util;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.KeybindSetting;
@@ -127,7 +128,13 @@ public class MusicModule extends HudModule {
         return time(player.getPosMs()) + (player.getLenMs() > 0 ? " / " + time(player.getLenMs()) : "");
     }
 
+    private static final String PREVIEW_TITLE = "\u266A Название трека";
+    private static final String PREVIEW_POS = "0:42 / 3:15";
+
     private int boxWidth() {
+        if (HudStyleRuntime.editorPreview()) {
+            return Math.max(150, Math.max(mc.textRenderer.getWidth(PREVIEW_TITLE), mc.textRenderer.getWidth(PREVIEW_POS)) + 16);
+        }
         if (!player.isActive() || index < 0 || index >= tracks.size()) return 150;
         return Math.max(150, Math.max(mc.textRenderer.getWidth(title()), mc.textRenderer.getWidth(posText())) + 16);
     }
@@ -140,6 +147,18 @@ public class MusicModule extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            int w = boxWidth();
+            int x = (mc.getWindow().getScaledWidth() - w) / 2, y = 6;
+            Hud.bg(ctx, x, y, w, 26);
+            Hud.accentBar(ctx, x, y, 2, 26);
+            ctx.drawText(mc.textRenderer, PREVIEW_TITLE, x + 8, y + 4, Theme.TEXT, true);
+            ctx.drawText(mc.textRenderer, PREVIEW_POS, x + 8, y + 15, Theme.TEXT_DIM, true);
+            int bw = w - 16;
+            ctx.fill(x + 8, y + 23, x + 8 + bw, y + 24, Theme.OFF);
+            ctx.fill(x + 8, y + 23, x + 8 + (int) (bw * 0.3), y + 24, Theme.ACCENT);
+            return;
+        }
         if (!showHud.get() || !player.isActive() || index < 0 || index >= tracks.size()) return;
         String t = title();
         String pos = posText();

@@ -1,5 +1,6 @@
 package dev.ocl.client.gui;
 
+import com.google.gson.JsonElement;
 import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.menu.Icons;
 import dev.ocl.client.gui.menu.ModuleListView;
@@ -18,6 +19,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Редактор HUD: тяни любой блок мышью. ПКМ — контекстное меню элемента
@@ -33,7 +35,7 @@ public class HudEditorScreen extends OclScreen {
     private static final int SUB_TAB_H = 16;
     private static final int PREVIEW_H = 26;
     private static final int FMT_BTN_W = 30, FMT_BTN_H = 22;
-    private static final int CTX_HEAD = 20, CTX_ITEM_H = 17;
+    private static final int CTX_HEAD = 20, CTX_ITEM_H = 17, CTX_SEP_H = 9;
     private static final int SNAP_DIST = 4;
 
     private record CardHit(int x, int y, int w, int h, Module module) {
@@ -48,7 +50,11 @@ public class HudEditorScreen extends OclScreen {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    private record ContextEntry(String label, Runnable action) {}
+    private record ContextEntry(String label, Runnable action, boolean enabled) {
+        ContextEntry(String label, Runnable action) { this(label, action, true); }
+    }
+
+    private static Map<String, JsonElement> styleClipboard;
 
     private record Tab(String title, Category category, boolean all, boolean onScreen) {}
 
@@ -66,11 +72,14 @@ public class HudEditorScreen extends OclScreen {
     private long highlightUntil;
     private Module contextModule;
     private int contextX, contextY;
+    private String notice = "";
+    private long noticeUntil;
 
     private Module settingsModule;
     private boolean scaleDragging;
     private int settingsTab; // 0 — настройки, 1 — стиль
     private int styleSubTab; // 0 — текст, 1 — фон
+    private float previewZoom = 1f; // масштаб только предпросмотра (колесо мыши справа)
     private final ModuleListView settingsView = new ModuleListView();
 
     private boolean addOpen;
@@ -83,8 +92,16 @@ public class HudEditorScreen extends OclScreen {
     public HudEditorScreen() { super(Text.literal("Редактор HUD")); }
 
     @Override public boolean shouldPause() { return false; }
+
+    @Override
+    public void init() {
+        HudStyleRuntime.setEditorPreview(true);
+    }
+
     @Override public void removed() {
+        HudStyleRuntime.setEditorPreview(false);
         ModuleManager.clearHudPreview(settingsModule);
+        previewZoom = 1f;
         ConfigManager.save();
     }
 
@@ -161,7 +178,11 @@ public class HudEditorScreen extends OclScreen {
         int w = Math.max(1, Math.round(b[2] * s));
         int h = Math.max(1, Math.round(b[3] * s));
         int[] preview = ModuleManager.hudPreviewOrigin(m);
-        if (preview != null) return new int[]{preview[0], preview[1], w, h};
+        if (preview != null) {
+            w = Math.max(1, Math.round(w * previewZoom));
+            h = Math.max(1, Math.round(h * previewZoom));
+            return new int[]{preview[0], preview[1], w, h};
+        }
         return new int[]{b[0] + m.hudOffX(), b[1] + m.hudOffY(), w, h};
     }
 
@@ -172,7 +193,7 @@ public class HudEditorScreen extends OclScreen {
             ModuleManager.clearHudPreview(m);
             return;
         }
-        float s = m.hudScaleFactor();
+        float s = m.hudScaleFactor() * previewZoom;
         int w = Math.max(1, Math.round(b[2] * s));
         int h = Math.max(1, Math.round(b[3] * s));
         int left = setX() + setW() + 16;
@@ -253,10 +274,21 @@ public class HudEditorScreen extends OclScreen {
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         if (settingsModule != null) updatePreviewPosition(settingsModule);
+        // Затемняем только фон игры; сами HUD-элементы рисуем после заливки, в полную яркость.
         ctx.fill(0, 0, width, height, 0x50000000);
 
         long now = System.currentTimeMillis();
-        for (Module m : movable()) {
+        List<Module> movable = movable();
+        for (Module m : movable) {
+            int[] r = rect(m);
+            boolean hov = in(r, mx, my) || m == dragging;
+            boolean hl = (m == highlight && now < highlightUntil) || m == contextModule;
+            if (hov || hl) ctx.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hl ? 0x284C8DFF : 0x184C8DFF);
+        }
+
+        ModuleManager.renderEditorHud(ctx);
+
+        for (Module m : movable) {
             int[] r = rect(m);
             boolean hov = in(r, mx, my) || m == dragging;
             boolean hl = (m == highlight && now < highlightUntil) || m == contextModule;
@@ -265,13 +297,24 @@ public class HudEditorScreen extends OclScreen {
             ctx.fill(r[0] - 1, r[1] + r[3], r[0] + r[2] + 1, r[1] + r[3] + 1, col);
             ctx.fill(r[0] - 1, r[1], r[0], r[1] + r[3], col);
             ctx.fill(r[0] + r[2], r[1], r[0] + r[2] + 1, r[1] + r[3], col);
-            if (hov || hl) ctx.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hl ? 0x504C8DFF : 0x304C8DFF);
         }
 
         // Линии-магнит: показывают, к чему привязался перетаскиваемый HUD
         if (dragging != null) {
             if (snapGuideX >= 0) ctx.fill(snapGuideX, 0, snapGuideX + 1, height, 0xB04C8DFF);
             if (snapGuideY >= 0) ctx.fill(0, snapGuideY, width, snapGuideY + 1, 0xB04C8DFF);
+        }
+
+        // Предпросмотр рисуем после затемнения, чтобы он был ярким и не темнел под оверлеем.
+        if (!addOpen && settingsModule != null) {
+            int[] p = ModuleManager.hudPreviewOrigin(settingsModule);
+            if (p != null) {
+                ModuleManager.renderHudPreview(ctx, settingsModule, p[0], p[1], previewZoom);
+                int[] r = rect(settingsModule);
+                String zoomLabel = "Превью " + Math.round(previewZoom * 100) + "%  •  колесо мыши";
+                int hy = Math.min(height - 10, r[1] + r[3] + 5);
+                ctx.drawCenteredTextWithShadow(textRenderer, zoomLabel, r[0] + r[2] / 2, Math.max(1, hy), Theme.TEXT_DIM);
+            }
         }
 
         if (addOpen) {
@@ -282,6 +325,14 @@ public class HudEditorScreen extends OclScreen {
         } else {
             drawToolbar(ctx, mx, my);
             drawContextMenu(ctx, mx, my);
+            if (!notice.isEmpty() && now < noticeUntil) {
+                int nw = textRenderer.getWidth(notice) + 18;
+                int nx = (width - nw) / 2;
+                int ny = Math.min(height - 22, panelY() + PH + 8);
+                Render2D.round(ctx, nx, ny, nw, 16, 0xEE1A1A22);
+                Render2D.outline(ctx, nx, ny, nw, 16, Theme.ACCENT);
+                ctx.drawCenteredTextWithShadow(textRenderer, notice, nx + nw / 2, ny + 4, Theme.TEXT);
+            }
         }
     }
 
@@ -441,6 +492,7 @@ public class HudEditorScreen extends OclScreen {
         settingsModule = m;
         settingsTab = 0;
         styleSubTab = 0;
+        previewZoom = 1f;
         scaleDragging = false;
         settingsView.reset();
         updatePreviewPosition(m);
@@ -451,6 +503,7 @@ public class HudEditorScreen extends OclScreen {
         settingsModule = null;
         settingsTab = 0;
         styleSubTab = 0;
+        previewZoom = 1f;
         scaleDragging = false;
         settingsView.reset();
         ConfigManager.save();
@@ -470,7 +523,6 @@ public class HudEditorScreen extends OclScreen {
         int px = setX(), py = setY(), pw = setW(), ph = setH();
         Compat.push(ctx);
         Compat.translate(ctx, 0f, 0f, 320f);
-        ctx.fill(0, 0, width, height, 0x66000000);
         Render2D.round(ctx, px, py, pw, ph, 0xFF141419);
         Render2D.outline(ctx, px, py, pw, ph, 0xFF34343E);
 
@@ -584,6 +636,30 @@ public class HudEditorScreen extends OclScreen {
         Render2D.outline(ctx, x0, y, FMT_BTN_W * 3, FMT_BTN_H, 0xFF34343E);
     }
 
+    private void notify(String message) {
+        notice = message;
+        noticeUntil = System.currentTimeMillis() + 1800;
+    }
+
+    private void copyStyle(Module m) {
+        styleClipboard = m.saveHudStyle();
+        notify("Стиль скопирован");
+    }
+
+    private void pasteStyle(Module m) {
+        if (styleClipboard == null) return;
+        m.applyHudStyle(styleClipboard);
+        ConfigManager.save();
+        notify("Стиль вставлен");
+    }
+
+    private void applyStyleToAll(Module m) {
+        Map<String, JsonElement> style = m.saveHudStyle();
+        for (Module other : allHud()) other.applyHudStyle(style);
+        ConfigManager.save();
+        notify("Стиль применён ко всем HUD");
+    }
+
     private List<ContextEntry> contextEntries(Module m) {
         List<ContextEntry> entries = new ArrayList<>();
         entries.add(new ContextEntry("Настройки", () -> openHudSettings(m)));
@@ -591,6 +667,10 @@ public class HudEditorScreen extends OclScreen {
             m.setEnabled(false);
             ConfigManager.save();
         }));
+        entries.add(null);
+        entries.add(new ContextEntry("Скопировать стиль", () -> copyStyle(m)));
+        entries.add(new ContextEntry("Вставить стиль", () -> pasteStyle(m), styleClipboard != null));
+        entries.add(new ContextEntry("Применить стиль ко всем", () -> applyStyleToAll(m)));
         entries.add(null);
         entries.add(new ContextEntry("Сбросить позицию", () -> {
             m.setHudOffset(0, 0);
@@ -607,7 +687,7 @@ public class HudEditorScreen extends OclScreen {
         int w = 152;
         int bodyH = 0;
         for (ContextEntry e : entries) {
-            if (e == null) bodyH += 7;
+            if (e == null) bodyH += CTX_SEP_H;
             else {
                 bodyH += CTX_ITEM_H;
                 w = Math.max(w, textRenderer.getWidth(e.label) + 30);
@@ -626,16 +706,19 @@ public class HudEditorScreen extends OclScreen {
         int iy = y + CTX_HEAD + 2;
         for (ContextEntry e : entries) {
             if (e == null) {
-                iy += 7;
+                int sepY = iy + CTX_SEP_H / 2;
+                ctx.fill(x + 8, sepY, x + w - 8, sepY + 1, 0xFF34343E);
+                iy += CTX_SEP_H;
                 continue;
             }
-            boolean hov = mx >= x + 4 && mx < x + w - 4 && my >= iy && my < iy + CTX_ITEM_H;
+            boolean hov = e.enabled && mx >= x + 4 && mx < x + w - 4 && my >= iy && my < iy + CTX_ITEM_H;
             if (hov) {
                 Render2D.round(ctx, x + 4, iy, w - 8, CTX_ITEM_H, Theme.CARD_HI);
                 ctx.fill(x + 4, iy + 4, x + 6, iy + CTX_ITEM_H - 4, Theme.ACCENT);
             }
-            ctx.drawText(textRenderer, e.label, x + 12, iy + 5, hov ? Theme.TEXT : 0xFFD0D0D8, false);
-            contextHits.add(new ContextHit(x + 4, iy, w - 8, CTX_ITEM_H, e.action));
+            int color = !e.enabled ? 0xFF666670 : hov ? Theme.TEXT : 0xFFD0D0D8;
+            ctx.drawText(textRenderer, e.label, x + 12, iy + 5, color, false);
+            if (e.enabled) contextHits.add(new ContextHit(x + 4, iy, w - 8, CTX_ITEM_H, e.action));
             iy += CTX_ITEM_H;
         }
         Compat.pop(ctx);
@@ -655,6 +738,7 @@ public class HudEditorScreen extends OclScreen {
         ModuleManager.clearHudPreview(settingsModule);
         settingsModule = null;
         styleSubTab = 0;
+        previewZoom = 1f;
         scaleDragging = false;
         settingsView.reset();
     }
@@ -927,7 +1011,14 @@ public class HudEditorScreen extends OclScreen {
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
         if (settingsModule != null) {
-            settingsView.scroll(vertical);
+            if (mx >= setX() + setW()) {
+                // Колесо над правой областью меняет размер только предпросмотра, не настройку масштаба HUD.
+                previewZoom = Math.max(0.5f, Math.min(3f, previewZoom + (float) vertical * 0.1f));
+                previewZoom = Math.round(previewZoom * 100f) / 100f;
+                updatePreviewPosition(settingsModule);
+            } else {
+                settingsView.scroll(vertical);
+            }
             return true;
         }
         if (addOpen) {

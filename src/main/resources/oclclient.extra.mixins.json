@@ -38,6 +38,7 @@
     "DrawContextGlintMixin",
     "HudTextStyleMixin",
     "HudTextWidthMixin",
+    "SmoothFontMixin",
     "HeldItemGlintMixin",
     "ScreenDimMixin",
     "ClickableWidgetAlphaMixin",

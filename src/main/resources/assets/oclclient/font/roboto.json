@@ -4,11 +4,11 @@
       "type": "ttf",
       "file": "oclclient:roboto.ttf",
       "size": 11,
-      "oversample": 2
+      "oversample": 4
     },
     {
       "type": "reference",
-      "id": "minecraft:default"
+      "id": "oclclient:inter"
     }
   ]
 }

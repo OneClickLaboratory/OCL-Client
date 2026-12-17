@@ -6,6 +6,7 @@ import dev.ocl.client.util.WorldCompat;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.ModeSetting;
@@ -193,6 +194,17 @@ public class ServerGhostModule extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            int[] b = hudBounds();
+            Hud.panel(ctx, b[0], b[1], b[2], b[3]);
+            double lim = reachLimit.get();
+            double sReach = 3.12, cReach = 3.0;
+            int col = sReach <= lim ? 0xFF6BE675 : (sReach <= lim + 0.5 ? 0xFFFFC04C : 0xFFFF6B6B);
+            ctx.drawText(mc.textRenderer, String.format(Locale.ROOT, "Сервер: %.2f м", sReach), b[0] + 7, b[1] + 4, col, true);
+            ctx.drawText(mc.textRenderer, String.format(Locale.ROOT, "Клиент: %.2f м  (%+.2f)", cReach, sReach - cReach), b[0] + 7, b[1] + 15, Theme.TEXT, false);
+            ctx.drawText(mc.textRenderer, String.format(Locale.ROOT, "Пинг %d мс", 42), b[0] + 7, b[1] + 25, Theme.TEXT_DIM, false);
+            return;
+        }
         if (!readout.get() || primary == null || serverReach < 0 || mc.player == null) return;
         int[] b = hudBounds();
         Hud.panel(ctx, b[0], b[1], b[2], b[3]);

@@ -1,0 +1,10 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "oclclient:symbols.ttf",
+      "size": 11,
+      "oversample": 4
+    }
+  ]
+}

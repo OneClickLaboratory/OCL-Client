@@ -3,6 +3,7 @@ package dev.ocl.client.module.pvp;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.NumberSetting;
@@ -65,6 +66,10 @@ public class ShieldStatusHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            renderPreview(ctx);
+            return;
+        }
         if (mc.player == null) return;
         ItemStack shield = findShield();
         boolean has = !shield.isEmpty();
@@ -108,6 +113,19 @@ public class ShieldStatusHud extends HudModule {
             ctx.fill(bx, by, bx + Math.max(1, (int) (bw * f)), by + 3, 0xFF000000 | Gradient.durability(f));
         }
         renderTarget(ctx, b);
+    }
+
+    private void renderPreview(DrawContext ctx) {
+        int[] b = hudBounds();
+        Hud.panel(ctx, b[0], b[1], b[2], b[3]);
+        ctx.drawItem(new ItemStack(Items.SHIELD), b[0] + 6, b[1] + 5);
+        ctx.drawText(mc.textRenderer, "Готов", b[0] + 28, b[1] + 4, Theme.TEXT, true);
+        if (durability.get()) {
+            int bx = b[0] + 28, by = b[1] + 16, bw = b[2] - 36;
+            float f = 0.78f;
+            ctx.fill(bx, by, bx + bw, by + 3, 0xFF2A2A30);
+            ctx.fill(bx, by, bx + Math.max(1, (int) (bw * f)), by + 3, 0xFF000000 | Gradient.durability(f));
+        }
     }
 
     private void renderTarget(DrawContext ctx, int[] b) {

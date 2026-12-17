@@ -2,6 +2,7 @@ package dev.ocl.client.module.hud;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
@@ -25,7 +26,7 @@ public class CoordinatesHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
-        if (mc.player == null) return;
+        if (mc.player == null && !HudStyleRuntime.editorPreview()) return;
         String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
         int y = mc.getWindow().getScaledHeight() - 22;

@@ -3,6 +3,7 @@ package dev.ocl.client.module.pvp;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.util.CombatTracker;
@@ -12,6 +13,7 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.Locale;
@@ -48,6 +50,10 @@ public class TargetHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            renderPreview(ctx);
+            return;
+        }
         if (mc.player == null) return;
         LivingEntity t = pick();
         if (t == null) { shownHp = -1; lastShown = null; return; }
@@ -84,6 +90,26 @@ public class TargetHud extends HudModule {
                 ItemStack s = t.getEquippedStack(SLOTS[i]);
                 if (!s.isEmpty()) ctx.drawItem(s, x + 6 + i * 20, y + 37);
             }
+        }
+    }
+
+    private void renderPreview(DrawContext ctx) {
+        int[] b = hudBounds();
+        int x = b[0], y = b[1], w = b[2], h = b[3];
+        Hud.panel(ctx, x, y, w, h);
+        ctx.drawText(mc.textRenderer, "Игрок", x + 8, y + 5, Theme.TEXT, true);
+        String dist = "3.2 м";
+        ctx.drawText(mc.textRenderer, dist, x + w - 6 - mc.textRenderer.getWidth(dist), y + 5, Theme.TEXT_DIM, true);
+        int bx = x + 8, by = y + 17, bw = w - 16;
+        ctx.fill(bx, by, bx + bw, by + 6, 0xFF2A2A30);
+        ctx.fill(bx, by, bx + (int) (bw * 0.7f), by + 6, Hud.ratioColor(0.7f));
+        ctx.drawText(mc.textRenderer, "14.0 / 20", bx, y + 26, Theme.TEXT, true);
+        ctx.drawText(mc.textRenderer, "\u25B2", x + w - 14, y + 26, 0xFF55FF55, true);
+        if (showGear.get()) {
+            ItemStack[] gear = {new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE),
+                    new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS),
+                    new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.SHIELD)};
+            for (int i = 0; i < SLOTS.length; i++) ctx.drawItem(gear[i], x + 6 + i * 20, y + 37);
         }
     }
 }

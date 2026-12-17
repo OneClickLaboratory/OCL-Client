@@ -55,6 +55,10 @@ public final class Compat {
     public static void sprite(DrawContext ctx, Identifier id, int x, int y, int w, int h, int color) {
         ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, id, x, y, w, h, color);
     }
+    public static void effectIcon(DrawContext ctx, int x, int y, net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> effect, int size) {
+        Identifier id = net.minecraft.client.gui.hud.InGameHud.getEffectTexture(effect);
+        ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, id, x, y, size, size);
+    }
     public static void crosshairTex(DrawContext ctx, boolean invert, Identifier id, int x, int y, float u, float v, int w, int h, int tw, int th, int argb) {
         ctx.drawTexture(invert ? RenderPipelines.CROSSHAIR : RenderPipelines.GUI_TEXTURED, id, x, y, u, v, w, h, tw, th, argb);
     }

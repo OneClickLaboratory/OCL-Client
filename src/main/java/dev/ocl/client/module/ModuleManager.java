@@ -272,31 +272,60 @@ public final class ModuleManager {
         for (Module m : MODULES) {
             if (!m.isEnabled()) continue;
             if (m.isMovable()) {
-                Compat.push(ctx);
-                HudStyleRuntime.push(m);
-                try {
-                    float scale = m.hudScaleFactor();
-                    int[] b = m.hudBounds();
-                    int offX = m.hudOffX(), offY = m.hudOffY();
-                    int[] preview = hudPreviewOrigin(m);
-                    if (preview != null && b != null) {
-                        offX = preview[0] - b[0];
-                        offY = preview[1] - b[1];
-                    }
-                    if (scale != 1f && b != null) {
-                        Compat.translate(ctx, offX + b[0] * (1f - scale), offY + b[1] * (1f - scale), 0f);
-                        Compat.scale(ctx, scale, scale, 1.0);
-                    } else {
-                        Compat.translate(ctx, offX, offY, 0f);
-                    }
-                    m.renderHud(ctx);
-                } finally {
-                    HudStyleRuntime.pop();
-                    Compat.pop(ctx);
-                }
+                // Элемент, открытый в настройках, рисуется отдельно поверх экрана редактора
+                // (см. renderHudPreview), иначе он попадает под затемнение интерфейса.
+                if (hudPreviewOrigin(m) != null) continue;
+                renderMovable(ctx, m);
             } else {
                 m.renderHud(ctx);
             }
+        }
+    }
+
+    /** Рисует все включённые перемещаемые HUD-элементы поверх затемнения редактора (без предпросмотра). */
+    public static void renderEditorHud(DrawContext ctx) {
+        for (Module m : MODULES) {
+            if (!m.isEnabled() || !m.isMovable()) continue;
+            if (hudPreviewOrigin(m) != null) continue;
+            renderMovable(ctx, m);
+        }
+    }
+
+    private static void renderMovable(DrawContext ctx, Module m) {
+        Compat.push(ctx);
+        HudStyleRuntime.push(m);
+        try {
+            float scale = m.hudScaleFactor();
+            int[] b = m.hudBounds();
+            int offX = m.hudOffX(), offY = m.hudOffY();
+            if (scale != 1f && b != null) {
+                Compat.translate(ctx, offX + b[0] * (1f - scale), offY + b[1] * (1f - scale), 0f);
+                Compat.scale(ctx, scale, scale, 1.0);
+            } else {
+                Compat.translate(ctx, offX, offY, 0f);
+            }
+            m.renderHud(ctx);
+        } finally {
+            HudStyleRuntime.pop();
+            Compat.pop(ctx);
+        }
+    }
+
+    /** Рисует предпросмотр HUD-элемента в редакторе: поверх затемнения и с отдельным масштабом. */
+    public static void renderHudPreview(DrawContext ctx, Module m, int x, int y, float extraScale) {
+        if (m == null || !m.isEnabled()) return;
+        Compat.push(ctx);
+        HudStyleRuntime.push(m);
+        try {
+            int[] b = m.hudBounds();
+            if (b == null) return;
+            float scale = m.hudScaleFactor() * extraScale;
+            Compat.translate(ctx, x - b[0] * scale, y - b[1] * scale, 0f);
+            if (scale != 1f) Compat.scale(ctx, scale, scale, 1.0);
+            m.renderHud(ctx);
+        } finally {
+            HudStyleRuntime.pop();
+            Compat.pop(ctx);
         }
     }
 }

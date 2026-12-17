@@ -6,6 +6,7 @@ import dev.ocl.client.util.WorldCompat;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.WaypointScreen;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
@@ -147,13 +148,24 @@ public class WaypointsModule extends Module {
 
     @Override
     public void renderHud(DrawContext ctx) {
-        if (!radar.get() || mc.player == null) return;
+        boolean preview = HudStyleRuntime.editorPreview();
+        if (!radar.get() || (mc.player == null && !preview)) return;
         int size = 76;
         int x0 = mc.getWindow().getScaledWidth() - size - 6, y0 = 6;
         Hud.bg(ctx, x0, y0, size, size);
         int cx = x0 + size / 2, cy = y0 + size / 2;
         ctx.fill(x0 + size / 2, y0 + 2, x0 + size / 2 + 1, y0 + size - 2, 0x30FFFFFF);
         ctx.fill(x0 + 2, y0 + size / 2, x0 + size - 2, y0 + size / 2 + 1, 0x30FFFFFF);
+
+        if (preview) {
+            int[][] pts = {{cx + 14, cy - 10, 0xFF55FF55}, {cx - 16, cy + 12, 0xFFFF5555}};
+            for (int[] p : pts) {
+                ctx.fill(p[0] - 2, p[1] - 2, p[0] + 2, p[1] + 2, 0xFF000000);
+                ctx.fill(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1, p[2]);
+            }
+            ctx.fill(cx - 1, cy - 1, cx + 2, cy + 2, Theme.TEXT);
+            return;
+        }
 
         double yaw = Math.toRadians(mc.player.getYaw());
         double fx = -Math.sin(yaw), fz = Math.cos(yaw);

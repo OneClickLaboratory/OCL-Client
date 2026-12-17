@@ -2,6 +2,7 @@ package dev.ocl.client.module.pvp;
 
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
@@ -35,6 +36,10 @@ public class CooldownsHud extends HudModule {
 
     @Override
     public void render(DrawContext ctx) {
+        if (HudStyleRuntime.editorPreview()) {
+            renderPreview(ctx);
+            return;
+        }
         if (mc.player == null) return;
         List<float[]> active = new ArrayList<>();
         List<Entry> act = new ArrayList<>();
@@ -50,6 +55,33 @@ public class CooldownsHud extends HudModule {
         for (int i = 0; i < act.size(); i++) {
             Entry e = act.get(i);
             float p = active.get(i)[0];
+            int x = x0 + i * cell, y = b[1];
+            ctx.drawItem(e.stack, x + 7, y);
+            ctx.fill(x + 3, y + 18, x + cell - 3, y + 21, 0xFF2A2A30);
+            ctx.fill(x + 3, y + 18, x + 3 + (int) ((cell - 6) * (1f - p)), y + 21, 0xFF4C8DFF);
+            String t = e.ticks > 0 ? String.format(Locale.ROOT, "%.1fс", p * e.ticks / 20f) : (int) (p * 100) + "%";
+            ctx.drawText(mc.textRenderer, t, x + (cell - mc.textRenderer.getWidth(t)) / 2, y + 23, 0xFFFFFFFF, true);
+        }
+    }
+
+    private void renderPreview(DrawContext ctx) {
+        List<Entry> act = new ArrayList<>();
+        for (Entry e : entries) {
+            if (e.on.get()) act.add(e);
+            if (act.size() >= 3) break;
+        }
+        int cell = 30;
+        int[] b = hudBounds();
+        if (act.isEmpty()) {
+            String t = "Кулдауны";
+            ctx.drawText(mc.textRenderer, t, b[0] + (b[2] - mc.textRenderer.getWidth(t)) / 2, b[1] + 10, 0xFFFFFFFF, true);
+            return;
+        }
+        float[] demo = {0.35f, 0.6f, 0.75f};
+        int x0 = b[0] + b[2] / 2 - act.size() * cell / 2;
+        for (int i = 0; i < act.size(); i++) {
+            Entry e = act.get(i);
+            float p = demo[i % demo.length];
             int x = x0 + i * cell, y = b[1];
             ctx.drawItem(e.stack, x + 7, y);
             ctx.fill(x + 3, y + 18, x + cell - 3, y + 21, 0xFF2A2A30);

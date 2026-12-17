@@ -44,6 +44,13 @@ public class InterfaceOpacityModule extends Module {
         return m == null || !m.isEnabled() ? argb : withAlpha(argb, m.hud.get());
     }
 
+    /** Множитель непрозрачности фона HUD (0..1), учитывается стилем каждого HUD-элемента. */
+    public static float hudFactor() {
+        InterfaceOpacityModule m = INSTANCE;
+        if (m == null || !m.isEnabled()) return 1f;
+        return (float) (Math.max(0, Math.min(100, m.hud.get())) / 100.0);
+    }
+
     private static float factor(NumberSetting s) {
         InterfaceOpacityModule m = INSTANCE;
         return m == null || !m.isEnabled() ? 1f : (float) (s.get() / 100.0);

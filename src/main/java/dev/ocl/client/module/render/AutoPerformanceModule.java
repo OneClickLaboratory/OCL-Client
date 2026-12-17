@@ -2,6 +2,7 @@ package dev.ocl.client.module.render;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
@@ -222,6 +223,7 @@ public class AutoPerformanceModule extends Module {
     // ------------------------------------------------------------------ HUD
 
     private String hudText() {
+        if (HudStyleRuntime.editorPreview()) return "Auto Perf: 12 чанков · ур. 2 · FPS 144";
         int rd = mc.options == null ? 0 : mc.options.getViewDistance().getValue();
         String s = "Auto Perf: " + rd + " чанков · ур. " + level + " · FPS " + mc.getCurrentFps();
         if (pvpRd != Integer.MAX_VALUE) s += " · PvP";
@@ -233,7 +235,7 @@ public class AutoPerformanceModule extends Module {
 
     @Override
     public void renderHud(DrawContext ctx) {
-        if (!showStatus.get() || mc.player == null) return;
+        if ((!showStatus.get() || mc.player == null) && !HudStyleRuntime.editorPreview()) return;
         String t = hudText();
         int w = mc.textRenderer.getWidth(t) + 12;
         Hud.bg(ctx, 6, 66, w, 16);

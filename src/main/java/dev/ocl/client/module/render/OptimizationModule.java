@@ -4,6 +4,7 @@ import dev.ocl.client.util.Compat;
 
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
@@ -173,14 +174,17 @@ public class OptimizationModule extends Module {
 
     // ------------------------------------------------------------------ HUD
 
-    private String hudText() { return "Optimization: скрыто " + culledShown; }
+    private String hudText() {
+        if (HudStyleRuntime.editorPreview()) return "Optimization: скрыто 12";
+        return "Optimization: скрыто " + culledShown;
+    }
 
     @Override
     public int[] hudBounds() { return new int[]{6, 46, mc.textRenderer.getWidth(hudText()) + 12, 16}; }
 
     @Override
     public void renderHud(DrawContext ctx) {
-        if (!showCounter.get()) return;
+        if (!showCounter.get() && !HudStyleRuntime.editorPreview()) return;
         String t = hudText();
         int w = mc.textRenderer.getWidth(t) + 12;
         Hud.bg(ctx, 6, 46, w, 16);
