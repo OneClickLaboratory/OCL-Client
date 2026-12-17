@@ -3,11 +3,17 @@ package dev.ocl.client.gui;
 import dev.ocl.client.module.misc.BinderModule;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.util.BindManager;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -17,14 +23,18 @@ import java.util.List;
 public class BindWheelScreen extends OclScreen {
     public static long lastClosed;
 
+    /** Пункт колеса: подпись, иконка предмета (может быть пустой) и действие при выборе. */
+    public record Entry(String label, ItemStack icon, Runnable action) {}
+
     private static final double XSTRETCH = 1.55;
     private static final int BW = 80, BH = 28;
 
-    private final List<BindManager.Bind> entries;
+    private final List<Entry> entries;
     private final KeybindSetting key;
     private final String header;
     private final long openedAt = System.currentTimeMillis();
     private boolean tapMode, wasDown = true;
+    private boolean sneakPhysWasDown;
     private int hovered = -1;
 
     public BindWheelScreen(List<BindManager.Bind> entries, KeybindSetting key) {
@@ -33,16 +43,36 @@ public class BindWheelScreen extends OclScreen {
 
     /** header — что писать в центре, пока ничего не выбрано (например, ник игрока). */
     public BindWheelScreen(List<BindManager.Bind> entries, KeybindSetting key, String header) {
+        this(key, header, bindsToEntries(entries));
+    }
+
+    private BindWheelScreen(KeybindSetting key, String header, List<Entry> entries) {
         super(Text.literal("Колесо"));
         this.entries = entries;
         this.key = key;
         this.header = header;
     }
 
+    private static List<Entry> bindsToEntries(List<BindManager.Bind> binds) {
+        List<Entry> list = new ArrayList<>(binds.size());
+        for (BindManager.Bind b : binds) {
+            list.add(new Entry(BindManager.label(b), BindManager.icon(b), () -> BindManager.run(b)));
+        }
+        return list;
+    }
+
+    /** Колесо с произвольными пунктами (например, стрелы инвентаря). */
+    public static BindWheelScreen custom(List<Entry> entries, KeybindSetting key, String header) {
+        return new BindWheelScreen(key, header, entries);
+    }
+
     @Override public boolean shouldPause() { return false; }
 
     @Override
-    public void removed() { lastClosed = System.currentTimeMillis(); }
+    public void removed() {
+        lastClosed = System.currentTimeMillis();
+        restoreMovementKeys();
+    }
 
     private double radius() {
         BinderModule m = BinderModule.INSTANCE;
@@ -61,6 +91,7 @@ public class BindWheelScreen extends OclScreen {
     @Override
     public void tick() {
         if (client == null) return;
+        syncMovementKeys();
         boolean down = key.isDown(client.getWindow().getHandle());
         if (!tapMode) {
             if (!down) {
@@ -73,11 +104,50 @@ public class BindWheelScreen extends OclScreen {
         wasDown = down;
     }
 
+    /** Пока колесо открыто, движение, прыжок и присед читаются напрямую из GLFW. */
+    private void syncMovementKeys() {
+        MinecraftClient mc = client;
+        if (mc == null || mc.options == null) return;
+        long win = mc.getWindow().getHandle();
+        KeyBinding[] keys = {mc.options.forwardKey, mc.options.backKey, mc.options.leftKey, mc.options.rightKey,
+                mc.options.jumpKey, mc.options.sprintKey, mc.options.sneakKey};
+        boolean sneakToggle = mc.options.getSneakToggled().getValue();
+        for (KeyBinding kb : keys) {
+            InputUtil.Key bound = KeyBindingHelper.getBoundKeyOf(kb);
+            boolean down;
+            if (bound.getCategory() == InputUtil.Type.MOUSE) down = GLFW.glfwGetMouseButton(win, bound.getCode()) == GLFW.GLFW_PRESS;
+            else down = bound.getCode() >= 0 && GLFW.glfwGetKey(win, bound.getCode()) == GLFW.GLFW_PRESS;
+            if (kb == mc.options.sneakKey && sneakToggle) {
+                if (down && !sneakPhysWasDown) kb.setPressed(true); // переключаем один раз на нажатие
+                sneakPhysWasDown = down;
+                continue;
+            }
+            kb.setPressed(down);
+        }
+    }
+
+    private void restoreMovementKeys() {
+        MinecraftClient mc = client;
+        if (mc == null || mc.options == null) return;
+        long win = mc.getWindow().getHandle();
+        KeyBinding[] keys = {mc.options.forwardKey, mc.options.backKey, mc.options.leftKey, mc.options.rightKey,
+                mc.options.jumpKey, mc.options.sprintKey, mc.options.sneakKey};
+        boolean sneakToggle = mc.options.getSneakToggled().getValue();
+        for (KeyBinding kb : keys) {
+            if (kb == mc.options.sneakKey && sneakToggle) continue; // режим переключателя не сбрасываем
+            InputUtil.Key bound = KeyBindingHelper.getBoundKeyOf(kb);
+            boolean down;
+            if (bound.getCategory() == InputUtil.Type.MOUSE) down = GLFW.glfwGetMouseButton(win, bound.getCode()) == GLFW.GLFW_PRESS;
+            else down = bound.getCode() >= 0 && GLFW.glfwGetKey(win, bound.getCode()) == GLFW.GLFW_PRESS;
+            kb.setPressed(down);
+        }
+    }
+
     private void choose(int idx) {
         if (idx < 0 || idx >= entries.size()) { close(); return; }
-        BindManager.Bind b = entries.get(idx);
+        Entry e = entries.get(idx);
         client.setScreen(null);
-        BindManager.run(b);
+        e.action().run();
     }
 
     @Override
@@ -100,12 +170,12 @@ public class BindWheelScreen extends OclScreen {
             double a = i * 2 * Math.PI / n;
             int ex = (int) (cx + rx * Math.sin(a)), ey = (int) (cy - ry * Math.cos(a));
             int x = ex - BW / 2, y = ey - BH / 2;
-            BindManager.Bind b = entries.get(i);
+            Entry e = entries.get(i);
             boolean hov = i == hovered;
             ctx.fill(x - 1, y - 1, x + BW + 1, y + BH + 1, hov ? 0xFFFFFFFF : 0xFF000000);
             ctx.fill(x, y, x + BW, y + BH, hov ? Theme.ACCENT : Theme.CARD);
-            String label = BindManager.label(b);
-            ItemStack icon = BindManager.icon(b);
+            String label = e.label();
+            ItemStack icon = e.icon();
             if (!icon.isEmpty()) {
                 ctx.drawItem(icon, x + 4, y + 6);
                 ctx.drawText(textRenderer, textRenderer.trimToWidth(label, BW - 28), x + 24, y + 10, Theme.TEXT, true);
@@ -115,7 +185,7 @@ public class BindWheelScreen extends OclScreen {
             }
         }
 
-        String title = hovered >= 0 ? BindManager.label(entries.get(hovered)) : (header != null ? header : "Выбери действие");
+        String title = hovered >= 0 ? entries.get(hovered).label() : (header != null ? header : "Выбери действие");
         ctx.drawCenteredTextWithShadow(textRenderer, title, cx, cy - 10, Theme.TEXT);
         String hint = tapMode ? "Клик — выбрать, Esc — закрыть" : "Отпусти клавишу, чтобы выбрать";
         ctx.drawCenteredTextWithShadow(textRenderer, hint, cx, cy + 2, Theme.TEXT_DIM);

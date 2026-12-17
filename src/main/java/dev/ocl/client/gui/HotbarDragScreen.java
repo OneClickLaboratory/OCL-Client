@@ -70,7 +70,7 @@ public class HotbarDragScreen extends OclScreen {
             }
             ctx.drawText(textRenderer, String.valueOf(i + 1), x + 3, y + 3, 0xFF8A8A94, false);
         }
-        ctx.drawCenteredTextWithShadow(textRenderer, "Перетащи предмет на другой слот · Esc или та же клавиша — закрыть", width / 2, by - 16, 0xFFFFFFFF);
+        ctx.drawCenteredTextWithShadow(textRenderer, "Перетащи предмет на другой слот · отпусти клавишу или Esc — закрыть", width / 2, by - 16, 0xFFFFFFFF);
         if (dragFrom >= 0) {
             ItemStack st = mc.player.getInventory().getStack(dragFrom);
             if (!st.isEmpty()) ctx.drawItem(st, mx - 8, my - 8);
@@ -112,7 +112,8 @@ public class HotbarDragScreen extends OclScreen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         HotbarDragModule m = HotbarDragModule.INSTANCE;
-        if (m != null && m.key.get() == keyCode) { close(); return true; }
+        // Экран живёт, пока клавиша удерживается: автоповтор не должен его закрывать.
+        if (m != null && m.key.get() == keyCode) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 

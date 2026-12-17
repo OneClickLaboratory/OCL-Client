@@ -55,6 +55,7 @@
     "ChatHudBlurMixin",
     "BobberHideMixin",
     "CloudRendererMixin",
+    "KeepSneakScreenMixin",
     "WindowBorderlessMixin"
   ],
   "injectors": {

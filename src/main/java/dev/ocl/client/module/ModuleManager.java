@@ -42,6 +42,7 @@ import dev.ocl.client.module.misc.DiscordRpcModule;
 import dev.ocl.client.module.player.DropGuardModule;
 import dev.ocl.client.module.player.JunkDropModule;
 import dev.ocl.client.module.misc.BinderModule;
+import dev.ocl.client.module.misc.SwapArrowModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
 import dev.ocl.client.module.misc.MenuSoundsModule;
 import dev.ocl.client.module.misc.ReplayModModule;
@@ -66,6 +67,7 @@ import dev.ocl.client.module.misc.NotesModule;
 import dev.ocl.client.module.misc.QuickSettingsModule;
 import dev.ocl.client.module.misc.StreamerModeModule;
 import dev.ocl.client.module.movement.AutoSprintModule;
+import dev.ocl.client.module.movement.KeepSneakModule;
 import dev.ocl.client.module.player.AlertsModule;
 import dev.ocl.client.module.player.AutoClickerModule;
 import dev.ocl.client.module.pvp.KillEffectModule;
@@ -151,6 +153,7 @@ public final class ModuleManager {
         register(new AlertsModule());
         register(new SpeedHud());
         register(new AutoSprintModule());
+        register(new KeepSneakModule());
         register(new AutoClickerModule());
         register(new PickupLogHud());
         // Утилиты
@@ -161,6 +164,7 @@ public final class ModuleManager {
         register(new NotesModule());
         register(new QuickSettingsModule());
         register(new BinderModule());
+        register(new SwapArrowModule());
         register(new ItemScrollerModule());
         register(new AssetEditorModule());
         // Редстоун

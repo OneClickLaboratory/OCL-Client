@@ -36,9 +36,10 @@ public class HotbarDragModule extends Module {
     private final ArrayDeque<int[]> steps = new ArrayDeque<>();
     private int wait;
     private Object lastPlayer;
+    private boolean wasDown;
 
     public HotbarDragModule() {
-        super("Перестановка хотбара", "Клавиша открывает курсор: перетаскивай предметы хотбара, они меняются местами через левую руку (выбор слота + F) — даже на бегу", Category.PLAYER);
+        super("Перестановка хотбара", "Удерживай клавишу — появляется курсор: перетаскивай предметы хотбара, они меняются местами через левую руку (выбор слота + F) — даже на бегу", Category.PLAYER);
         INSTANCE = this;
         setEnabled(true);
     }
@@ -82,6 +83,18 @@ public class HotbarDragModule extends Module {
         }
 
         long win = mc.getWindow().getHandle();
-        if (key.consumePress(win, mc.currentScreen == null)) mc.setScreen(new HotbarDragScreen());
+        boolean down = key.isDown(win);
+        if (!down) {
+            if (mc.currentScreen instanceof HotbarDragScreen) mc.setScreen(null);
+        } else if (!wasDown && mc.currentScreen == null) {
+            mc.setScreen(new HotbarDragScreen());
+        }
+        wasDown = down;
+    }
+
+    @Override
+    public void onDisable() {
+        wasDown = false;
+        if (mc.currentScreen instanceof HotbarDragScreen) mc.setScreen(null);
     }
 }
