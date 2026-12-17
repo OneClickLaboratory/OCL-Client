@@ -401,7 +401,7 @@ public final class AccountScreen extends OclScreen {
                 }
                 return true;
             }
-            if (key == GLFW.GLFW_KEY_V && hasControlDown()) {
+            if (key == GLFW.GLFW_KEY_V && Compat.ctrlDown()) {
                 paste();
                 return true;
             }

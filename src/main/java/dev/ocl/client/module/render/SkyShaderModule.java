@@ -1,16 +1,15 @@
 package dev.ocl.client.module.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.WorldCompat;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.Fog;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -65,6 +64,7 @@ public class SkyShaderModule extends Module {
 
     private long lastFrame;
     private float shaderTime;
+    private final float[] fogColor = new float[3];
 
     public SkyShaderModule() {
         super("SkyShader", "Шейдерное небо: гроза, тяжёлые облака и молнии", Category.RENDER);
@@ -142,17 +142,16 @@ public class SkyShaderModule extends Module {
         Vector3f up = camera.getRotation().transform(new Vector3f(0f, 1f, 0f));
         Vector3f right = camera.getRotation().transform(new Vector3f(1f, 0f, 0f));
 
-        Matrix4f projection = RenderSystem.getProjectionMatrix();
+        Matrix4f projection = Compat.projectionMatrix(mc);
         float tanY = projection.m11() != 0f ? 1f / Math.abs(projection.m11()) : 0.7f;
         float tanX = projection.m00() != 0f ? 1f / Math.abs(projection.m00()) : tanY * ((float) width / height);
 
-        Vec3d pos = camera.getPos();
-        Fog fog = RenderSystem.getShaderFog();
+        Vec3d pos = Compat.cameraPos(camera);
         float fr = 0.24f, fg = 0.26f, fb = 0.28f;
-        if (fog != null && fog.alpha() > 0.01f) {
-            fr = fog.red();
-            fg = fog.green();
-            fb = fog.blue();
+        if (Compat.fogColor(fogColor)) {
+            fr = fogColor[0];
+            fg = fogColor[1];
+            fb = fogColor[2];
         }
 
         int prevProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);

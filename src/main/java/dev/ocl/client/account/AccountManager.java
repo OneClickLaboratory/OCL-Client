@@ -3,6 +3,7 @@ package dev.ocl.client.account;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.yggdrasil.ProfileResult;
 import dev.ocl.client.mixin.extra.MinecraftClientAccessor;
+import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.DataStore;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.session.Session;
@@ -206,8 +207,7 @@ public final class AccountManager {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null) return;
         UUID uuid = Uuids.getOfflinePlayerUuid(name);
-        Session session = new Session(name, uuid, "0", Optional.empty(), Optional.empty(),
-                Session.AccountType.LEGACY);
+        Session session = Compat.makeOfflineSession(name, uuid);
         MinecraftClientAccessor acc = (MinecraftClientAccessor) (Object) mc;
         acc.ocl$setSession(session);
         // Профиль нужен одиночной игре и экранам, которые читают getGameProfile().

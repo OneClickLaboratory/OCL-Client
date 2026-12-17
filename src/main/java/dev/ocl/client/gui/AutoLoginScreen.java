@@ -59,7 +59,7 @@ public class AutoLoginScreen extends OclScreen {
             serverField.setPlaceholder(Text.literal("адрес сервера, например play.server.net"));
             passField = field(64, "");
             passField.setPlaceholder(Text.literal("пароль"));
-            passField.setRenderTextProvider((s, i) -> masked(s));
+            Compat.fieldFormatter(passField, (s, i) -> masked(s));
             String key = AutoLoginModule.currentServerKey();
             if (key != null) {
                 serverField.setText(key);

@@ -1,5 +1,6 @@
 package dev.ocl.client.util;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
@@ -9,7 +10,9 @@ import net.minecraft.client.gui.screen.MessageScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.Fog;
 import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.session.Session;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -18,13 +21,18 @@ import net.minecraft.entity.Entity;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.text.ClickEvent;
 import net.minecraft.text.HoverEvent;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
@@ -78,6 +86,19 @@ public final class Compat {
     public static boolean widgetClick(ClickableWidget w, double mx, double my, int button) { return w.mouseClicked(mx, my, button); }
     public static boolean widgetKey(TextFieldWidget w, int key, int scan, int mods) { return w.keyPressed(key, scan, mods); }
     public static boolean widgetChar(TextFieldWidget w, char c, int mods) { return w.charTyped(c, mods); }
+    /** Скрытие символов поля (пароль): в 1.21.11 Formatter вместо RenderTextProvider. */
+    public static void fieldFormatter(TextFieldWidget w, BiFunction<String, Integer, OrderedText> fn) { w.setRenderTextProvider(fn); }
+    public static Style withFont(Style style, Identifier id) { return style.withFont(id); }
+    public static Session makeOfflineSession(String name, UUID uuid) {
+        return new Session(name, uuid, "0", Optional.empty(), Optional.empty(), Session.AccountType.LEGACY);
+    }
+    public static Matrix4f projectionMatrix(MinecraftClient mc) { return RenderSystem.getProjectionMatrix(); }
+    public static boolean fogColor(float[] out) {
+        Fog fog = RenderSystem.getShaderFog();
+        if (fog == null || fog.alpha() <= 0.01f) return false;
+        out[0] = fog.red(); out[1] = fog.green(); out[2] = fog.blue();
+        return true;
+    }
 
     public interface MouseClickFilter { boolean allow(Screen s, double mx, double my, int button); }
     public interface KeyPressFilter { boolean allow(Screen s, int key, int scan, int mods); }

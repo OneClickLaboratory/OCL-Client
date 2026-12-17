@@ -140,6 +140,7 @@ public class OCLClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             dev.ocl.client.config.AutoConfig.onLeave();
             dev.ocl.client.module.misc.AutoLoginModule.onLeaveEvent();
+            dev.ocl.client.module.misc.AutoCaptchaModule.onLeaveEvent();
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
@@ -151,6 +152,8 @@ public class OCLClient implements ClientModInitializer {
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.shutdown();
             DiscordRpcModule rpc = dev.ocl.client.module.ModuleManager.get(DiscordRpcModule.class);
             if (rpc != null) rpc.shutdown();
+            dev.ocl.client.module.misc.AutoCaptchaModule captcha = dev.ocl.client.module.ModuleManager.get(dev.ocl.client.module.misc.AutoCaptchaModule.class);
+            if (captcha != null) captcha.shutdown();
             dev.ocl.client.script.ScriptManager.shutdown();
             ConfigManager.save();
         });

@@ -1,6 +1,7 @@
 package dev.ocl.client.module;
 
 import dev.ocl.client.module.hud.InterfaceOpacityModule;
+import dev.ocl.client.util.Compat;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -59,7 +60,7 @@ public final class HudStyleRuntime {
         if (font != null || bold || italic || underline) {
             final Identifier f = font;
             out = out.copy().styled(style -> {
-                if (f != null) style = style.withFont(f);
+                if (f != null) style = Compat.withFont(style, f);
                 if (bold) style = style.withBold(true);
                 if (italic) style = style.withItalic(true);
                 if (underline) style = style.withUnderline(true);

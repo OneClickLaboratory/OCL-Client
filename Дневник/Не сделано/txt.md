@@ -92,3 +92,5 @@ asseteditor(закончить все), conig manager - при сохранен�
 85. подключить api ИИ к созданию модулей в graph
 86. swapparrow
 87. сохранять присед даже при открытие инвенторя или сундука
+88. board tweaks
+89. fast place

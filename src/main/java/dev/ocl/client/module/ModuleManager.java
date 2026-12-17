@@ -30,6 +30,7 @@ import dev.ocl.client.module.hud.WatermarkHud;
 import dev.ocl.client.module.misc.AssetEditorModule;
 import dev.ocl.client.module.misc.AutoSethomeModule;
 import dev.ocl.client.module.misc.AutoLoginModule;
+import dev.ocl.client.module.misc.AutoCaptchaModule;
 import dev.ocl.client.module.misc.QuickReportModule;
 import dev.ocl.client.module.pvp.TrapAlertModule;
 import dev.ocl.client.module.pvp.HitShiftModule;
@@ -215,6 +216,7 @@ public final class ModuleManager {
         register(new PvpSafeModule());
         register(new AutoSethomeModule());
         register(new AutoLoginModule());
+        register(new AutoCaptchaModule());
         register(new QuickReportModule());
         register(new TrapAlertModule());
         register(new dev.ocl.client.module.misc.MultiHotbarModule());

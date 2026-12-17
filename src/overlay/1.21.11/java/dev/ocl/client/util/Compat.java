@@ -13,6 +13,7 @@ import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.input.MouseInput;
 import net.minecraft.client.render.Camera;
+import net.minecraft.client.session.Session;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -22,14 +23,20 @@ import net.minecraft.entity.Entity;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.text.ClickEvent;
 import net.minecraft.text.HoverEvent;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Style;
+import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
@@ -86,6 +93,19 @@ public final class Compat {
     public static boolean widgetChar(TextFieldWidget w, char c, int mods) {
         return w.charTyped(new CharInput(c, mods));
     }
+    /** Скрытие символов поля (пароль): в 1.21.11 Formatter вместо RenderTextProvider. */
+    public static void fieldFormatter(TextFieldWidget w, BiFunction<String, Integer, OrderedText> fn) {
+        w.addFormatter((s, i) -> fn.apply(s, i));
+    }
+    public static Style withFont(Style style, Identifier id) { return style.withFont(new StyleSpriteSource.Font(id)); }
+    public static Session makeOfflineSession(String name, UUID uuid) {
+        return new Session(name, uuid, "0", Optional.empty(), Optional.empty());
+    }
+    public static Matrix4f projectionMatrix(MinecraftClient mc) {
+        return mc.gameRenderer.getBasicProjectionMatrix(mc.options.getFov().getValue());
+    }
+    /** В 1.21.11 туман рисуется через GPU-буфер, готового цвета в RenderSystem больше нет. */
+    public static boolean fogColor(float[] out) { return false; }
 
     public interface MouseClickFilter { boolean allow(Screen s, double mx, double my, int button); }
     public interface KeyPressFilter { boolean allow(Screen s, int key, int scan, int mods); }

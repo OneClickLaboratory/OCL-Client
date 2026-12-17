@@ -1,5 +1,6 @@
 package dev.ocl.client.gui.title;
 
+import dev.ocl.client.util.Compat;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -39,7 +40,7 @@ public final class TitleFonts {
 
         public Text styled(String text) {
             if (id == null) return Text.literal(text);
-            return Text.literal(text).styled(style -> style.withFont(id));
+            return Text.literal(text).styled(style -> Compat.withFont(style, id));
         }
     }
 
