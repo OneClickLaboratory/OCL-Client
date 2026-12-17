@@ -237,8 +237,8 @@ public class AutoSethomeModule extends Module {
         String l2 = "Поставить дом здесь?   [" + acceptKey.displayName() + "] да   [" + declineKey.displayName() + "] нет";
         int w = Math.max(mc.textRenderer.getWidth(l1), mc.textRenderer.getWidth(l2)) + 20;
         int x = Hud.sw() / 2 - w / 2, y = 34, h = 36;
-        Render2D.round(ctx, x, y, w, h, Theme.hudBg());
-        ctx.fill(x, y, x + 2, y + h, Theme.ACCENT);
+        Hud.bg(ctx, x, y, w, h);
+        Hud.accentBar(ctx, x, y, 2, h);
         ctx.drawText(mc.textRenderer, l1, x + 10, y + 6, Theme.TEXT, true);
         ctx.drawText(mc.textRenderer, l2, x + 10, y + 18, Theme.TEXT, true);
         int full = askTime.getInt() * 1000;

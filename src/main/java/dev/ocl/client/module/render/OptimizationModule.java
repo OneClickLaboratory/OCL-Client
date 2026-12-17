@@ -7,7 +7,7 @@ import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
-import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.Hud;
 import net.minecraft.block.entity.BannerBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
@@ -183,8 +183,8 @@ public class OptimizationModule extends Module {
         if (!showCounter.get()) return;
         String t = hudText();
         int w = mc.textRenderer.getWidth(t) + 12;
-        Render2D.round(ctx, 6, 46, w, 16, Theme.hudBg());
-        ctx.fill(6, 46, 8, 62, Theme.ACCENT);
+        Hud.bg(ctx, 6, 46, w, 16);
+        Hud.accentBar(ctx, 6, 46, 2, 16);
         ctx.drawText(mc.textRenderer, t, 12, 50, Theme.TEXT, true);
     }
 }

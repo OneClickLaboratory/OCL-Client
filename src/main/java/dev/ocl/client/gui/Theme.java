@@ -16,5 +16,8 @@ public final class Theme {
     // Фоны с учётом модуля «Прозрачность интерфейса». Рисовать нужно через них, а не через константы выше.
     public static int bg()      { return dev.ocl.client.module.hud.InterfaceOpacityModule.menu(BG); }
     public static int sidebar() { return dev.ocl.client.module.hud.InterfaceOpacityModule.menu(SIDEBAR); }
-    public static int hudBg()   { return dev.ocl.client.module.hud.InterfaceOpacityModule.hud(HUD_BG); }
+    public static int hudBg()   {
+        int base = dev.ocl.client.module.hud.InterfaceOpacityModule.hud(HUD_BG);
+        return dev.ocl.client.module.HudStyleRuntime.applyBackground(base);
+    }
 }

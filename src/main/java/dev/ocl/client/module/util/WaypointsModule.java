@@ -11,6 +11,7 @@ import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.Hud;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.waypoint.Waypoint;
 import dev.ocl.client.waypoint.WaypointManager;
@@ -149,7 +150,7 @@ public class WaypointsModule extends Module {
         if (!radar.get() || mc.player == null) return;
         int size = 76;
         int x0 = mc.getWindow().getScaledWidth() - size - 6, y0 = 6;
-        Render2D.round(ctx, x0, y0, size, size, Theme.hudBg());
+        Hud.bg(ctx, x0, y0, size, size);
         int cx = x0 + size / 2, cy = y0 + size / 2;
         ctx.fill(x0 + size / 2, y0 + 2, x0 + size / 2 + 1, y0 + size - 2, 0x30FFFFFF);
         ctx.fill(x0 + 2, y0 + size / 2, x0 + size - 2, y0 + size / 2 + 1, 0x30FFFFFF);

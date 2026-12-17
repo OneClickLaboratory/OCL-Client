@@ -250,21 +250,50 @@ public final class ModuleManager {
         for (Module m : MODULES) if (m.isEnabled()) m.renderWorld(ctx);
     }
 
+    // ---- предпросмотр элемента в редакторе HUD (временно переносится вправо по центру) ----
+    private static Module hudPreviewModule;
+    private static int hudPreviewX, hudPreviewY;
+
+    public static void setHudPreview(Module m, int x, int y) {
+        hudPreviewModule = m;
+        hudPreviewX = x;
+        hudPreviewY = y;
+    }
+
+    public static void clearHudPreview(Module m) {
+        if (m == null || hudPreviewModule == m) hudPreviewModule = null;
+    }
+
+    public static int[] hudPreviewOrigin(Module m) {
+        return m != null && m == hudPreviewModule ? new int[]{hudPreviewX, hudPreviewY} : null;
+    }
+
     public static void renderHud(DrawContext ctx) {
         for (Module m : MODULES) {
             if (!m.isEnabled()) continue;
             if (m.isMovable()) {
                 Compat.push(ctx);
-                float scale = m.hudScaleFactor();
-                int[] b = m.hudBounds();
-                if (scale != 1f && b != null) {
-                    Compat.translate(ctx, m.hudOffX() + b[0] * (1f - scale), m.hudOffY() + b[1] * (1f - scale), 0f);
-                    Compat.scale(ctx, scale, scale, 1.0);
-                } else {
-                    Compat.translate(ctx, m.hudOffX(), m.hudOffY(), 0f);
+                HudStyleRuntime.push(m);
+                try {
+                    float scale = m.hudScaleFactor();
+                    int[] b = m.hudBounds();
+                    int offX = m.hudOffX(), offY = m.hudOffY();
+                    int[] preview = hudPreviewOrigin(m);
+                    if (preview != null && b != null) {
+                        offX = preview[0] - b[0];
+                        offY = preview[1] - b[1];
+                    }
+                    if (scale != 1f && b != null) {
+                        Compat.translate(ctx, offX + b[0] * (1f - scale), offY + b[1] * (1f - scale), 0f);
+                        Compat.scale(ctx, scale, scale, 1.0);
+                    } else {
+                        Compat.translate(ctx, offX, offY, 0f);
+                    }
+                    m.renderHud(ctx);
+                } finally {
+                    HudStyleRuntime.pop();
+                    Compat.pop(ctx);
                 }
-                m.renderHud(ctx);
-                Compat.pop(ctx);
             } else {
                 m.renderHud(ctx);
             }

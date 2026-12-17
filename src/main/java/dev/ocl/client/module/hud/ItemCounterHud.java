@@ -3,7 +3,7 @@ package dev.ocl.client.module.hud;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
 import dev.ocl.client.setting.BoolSetting;
-import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
@@ -75,7 +75,7 @@ public class ItemCounterHud extends HudModule {
         int h = mc.getWindow().getScaledHeight();
         int x = mc.getWindow().getScaledWidth() - total - 6;
         int y = h - 26;
-        Render2D.round(ctx, x, y, total, 22, Theme.hudBg());
+        Hud.bg(ctx, x, y, total, 22);
         int cx = x + 6;
         for (int i = 0; i < items.size(); i++) {
             ctx.drawItem(new ItemStack(items.get(i)), cx, y + 3);

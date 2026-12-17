@@ -1,6 +1,8 @@
 package dev.ocl.client.util;
 
 import dev.ocl.client.gui.Theme;
+import dev.ocl.client.module.HudStyleRuntime;
+import dev.ocl.client.module.Module;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 
@@ -12,10 +14,32 @@ public final class Hud {
     public static int sh() { return MinecraftClient.getInstance().getWindow().getScaledHeight(); }
     public static int right(int w) { return sw() - w - 6; }
 
-    /** Плашка с акцентной полоской слева. */
+    /** Фон HUD-блока с настраиваемыми цветом, скруглением и обводкой. */
+    public static void bg(DrawContext ctx, int x, int y, int w, int h) {
+        Module m = HudStyleRuntime.current();
+        int fill = Theme.hudBg();
+        int radius = m == null ? 1 : m.hudBgRadius();
+        if ((fill >>> 24) != 0) Render2D.shape(ctx, x, y, w, h, radius, fill);
+        if (m != null && m.hudBgBorderEnabled()) {
+            int border = 0xFF000000 | (m.hudBgBorderColorRgb() & 0xFFFFFF);
+            Render2D.shapeOutline(ctx, x, y, w, h, radius, m.hudBgBorderWidth(), border);
+        }
+    }
+
+    /** Плашка с необязательной акцентной полоской слева (по умолчанию выключена). */
     public static void panel(DrawContext ctx, int x, int y, int w, int h) {
-        Render2D.round(ctx, x, y, w, h, Theme.hudBg());
-        ctx.fill(x, y, x + 2, y + h, Theme.ACCENT);
+        bg(ctx, x, y, w, h);
+        accentBar(ctx, x, y, 2, h);
+    }
+
+    /** Акцентная полоса слева: рисуется, только если включена в настройках HUD этого элемента. */
+    public static void accentBar(DrawContext ctx, int x, int y, int w, int h) {
+        accentBar(ctx, x, y, w, h, Theme.ACCENT);
+    }
+
+    public static void accentBar(DrawContext ctx, int x, int y, int w, int h, int color) {
+        if (!HudStyleRuntime.accentBarEnabled(HudStyleRuntime.current())) return;
+        ctx.fill(x, y, x + w, y + h, color);
     }
 
     public static int withAlpha(int rgb, int a) {

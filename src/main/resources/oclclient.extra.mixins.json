@@ -36,6 +36,8 @@
     "TrapAlertSoundMixin",
     "GlintDrawMixin",
     "DrawContextGlintMixin",
+    "HudTextStyleMixin",
+    "HudTextWidthMixin",
     "HeldItemGlintMixin",
     "ScreenDimMixin",
     "ClickableWidgetAlphaMixin",

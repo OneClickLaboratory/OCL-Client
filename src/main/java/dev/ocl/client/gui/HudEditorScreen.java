@@ -4,9 +4,11 @@ import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.menu.Icons;
 import dev.ocl.client.gui.menu.ModuleListView;
 import dev.ocl.client.module.Category;
+import dev.ocl.client.module.HudStyleRuntime;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.Hud;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
@@ -25,9 +27,14 @@ import java.util.Locale;
 public class HudEditorScreen extends OclScreen {
     private static final int PW = 440, PH = 50;
     private static final int MPW = 440, MPH = 300;
-    private static final int SPW = 400, SPH = 320;
+    private static final int SPW = 300, SPH = 460;
     private static final int TAB_H = 15, CARD_H = 42, CARD_GAP = 6, GRID_COLS = 2;
+    private static final int SET_TAB_H = 18;
+    private static final int SUB_TAB_H = 16;
+    private static final int PREVIEW_H = 26;
+    private static final int FMT_BTN_W = 30, FMT_BTN_H = 22;
     private static final int CTX_HEAD = 20, CTX_ITEM_H = 17;
+    private static final int SNAP_DIST = 4;
 
     private record CardHit(int x, int y, int w, int h, Module module) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -51,6 +58,10 @@ public class HudEditorScreen extends OclScreen {
 
     private Module dragging;
     private double fx, fy;
+    // Неснапленная позиция левого верхнего угла под курсором: копится отдельно от
+    // притянутой, чтобы магнит не «залипал» и не мешал увести элемент с линии.
+    private double dragRawX, dragRawY;
+    private int snapGuideX = -1, snapGuideY = -1;
     private Module highlight;
     private long highlightUntil;
     private Module contextModule;
@@ -58,6 +69,8 @@ public class HudEditorScreen extends OclScreen {
 
     private Module settingsModule;
     private boolean scaleDragging;
+    private int settingsTab; // 0 — настройки, 1 — стиль
+    private int styleSubTab; // 0 — текст, 1 — фон
     private final ModuleListView settingsView = new ModuleListView();
 
     private boolean addOpen;
@@ -70,7 +83,10 @@ public class HudEditorScreen extends OclScreen {
     public HudEditorScreen() { super(Text.literal("Редактор HUD")); }
 
     @Override public boolean shouldPause() { return false; }
-    @Override public void removed() { ConfigManager.save(); }
+    @Override public void removed() {
+        ModuleManager.clearHudPreview(settingsModule);
+        ConfigManager.save();
+    }
 
     private List<Module> movable() {
         List<Module> r = new ArrayList<>();
@@ -130,11 +146,41 @@ public class HudEditorScreen extends OclScreen {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    private int[] bounds(Module m) {
+        HudStyleRuntime.push(m);
+        try {
+            return m.hudBounds();
+        } finally {
+            HudStyleRuntime.pop();
+        }
+    }
+
     private int[] rect(Module m) {
-        int[] b = m.hudBounds();
+        int[] b = bounds(m);
         float s = m.hudScaleFactor();
-        return new int[]{b[0] + m.hudOffX(), b[1] + m.hudOffY(),
-                Math.max(1, Math.round(b[2] * s)), Math.max(1, Math.round(b[3] * s))};
+        int w = Math.max(1, Math.round(b[2] * s));
+        int h = Math.max(1, Math.round(b[3] * s));
+        int[] preview = ModuleManager.hudPreviewOrigin(m);
+        if (preview != null) return new int[]{preview[0], preview[1], w, h};
+        return new int[]{b[0] + m.hudOffX(), b[1] + m.hudOffY(), w, h};
+    }
+
+    private void updatePreviewPosition(Module m) {
+        if (m == null) return;
+        int[] b = bounds(m);
+        if (b == null) {
+            ModuleManager.clearHudPreview(m);
+            return;
+        }
+        float s = m.hudScaleFactor();
+        int w = Math.max(1, Math.round(b[2] * s));
+        int h = Math.max(1, Math.round(b[3] * s));
+        int left = setX() + setW() + 16;
+        int right = width - 16;
+        int areaW = Math.max(1, right - left);
+        int px = left + Math.max(0, (areaW - w) / 2);
+        int py = Math.max(6, (height - h) / 2);
+        ModuleManager.setHudPreview(m, px, py);
     }
 
     private static boolean in(int[] r, double mx, double my) {
@@ -157,20 +203,45 @@ public class HudEditorScreen extends OclScreen {
     private int gridX() { return modalX() + 10 + sideW() + 8; }
     private int gridW() { return modalX() + modalW() - 10 - gridX(); }
 
-    private int setW() { return Math.min(SPW, width - 16); }
-    private int setH() { return Math.min(SPH, height - 16); }
-    private int setX() { return (width - setW()) / 2; }
-    private int setY() { return (height - setH()) / 2; }
+    // Панель настроек HUD закреплена слева (как боковая панель редактора).
+    private int setW() { return Math.min(SPW, width - 12); }
+    private int setH() { return Math.min(SPH, Math.max(160, height - 12)); }
+    private int setX() { return 6; }
+    private int setY() { return 6; }
+    private int contentTop() { return setY() + 64; }
+    private int contentBottom() { return setY() + setH() - 10; }
     private int scaleRowX() { return setX() + 12; }
-    private int scaleRowY() { return setY() + 34; }
+    private int scaleRowY() { return contentTop(); }
     private int scaleRowW() { return setW() - 24; }
     private int scaleTrackX() { return scaleRowX() + 72; }
     private int scaleTrackY() { return scaleRowY() + 10; }
     private int scaleTrackW() { return Math.max(30, scaleRowW() - 72 - 50); }
+    private int previewY() { return contentTop(); }
+    private int styleSubTabY() { return previewY() + PREVIEW_H + 6; }
+    private int styleSubTabW() { return Math.max(20, (setW() - 24 - 4) / 2); }
+    private int styleSubTabX(int i) { return setX() + 12 + i * (styleSubTabW() + 4); }
+    private int formatLabelY() { return styleSubTabY() + SUB_TAB_H + 8; }
+    private int formatRowY() { return formatLabelY() + 12; }
+    private int formatRowX() { return setX() + 12; }
+    private int textListY() { return formatRowY() + FMT_BTN_H + 8; }
+    private int textListH() { return Math.max(20, contentBottom() - textListY()); }
+    private int bgListY() { return styleSubTabY() + SUB_TAB_H + 8; }
+    private int bgListH() { return Math.max(20, contentBottom() - bgListY()); }
     private int settingsX() { return setX() + 12; }
-    private int settingsY() { return setY() + 77; }
+    private int settingsY() { return contentTop() + 43; }
     private int settingsW() { return setW() - 24; }
-    private int settingsH() { return Math.max(30, setH() - 87); }
+    private int settingsH() { return Math.max(20, contentBottom() - settingsY()); }
+    private int activeListY() {
+        if (settingsTab == 0) return settingsY();
+        return styleSubTab == 0 ? textListY() : bgListY();
+    }
+    private int activeListH() {
+        if (settingsTab == 0) return settingsH();
+        return styleSubTab == 0 ? textListH() : bgListH();
+    }
+    private int settingsTabY() { return setY() + 38; }
+    private int settingsTabW() { return Math.max(20, (setW() - 24 - 4) / 2); }
+    private int settingsTabX(int i) { return setX() + 12 + i * (settingsTabW() + 4); }
 
     private static int contentHeight(int count) {
         int rows = (count + GRID_COLS - 1) / GRID_COLS;
@@ -181,6 +252,7 @@ public class HudEditorScreen extends OclScreen {
 
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
+        if (settingsModule != null) updatePreviewPosition(settingsModule);
         ctx.fill(0, 0, width, height, 0x50000000);
 
         long now = System.currentTimeMillis();
@@ -194,14 +266,23 @@ public class HudEditorScreen extends OclScreen {
             ctx.fill(r[0] - 1, r[1], r[0], r[1] + r[3], col);
             ctx.fill(r[0] + r[2], r[1], r[0] + r[2] + 1, r[1] + r[3], col);
             if (hov || hl) ctx.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hl ? 0x504C8DFF : 0x304C8DFF);
-            int ly = r[1] >= 12 ? r[1] - 11 : r[1] + r[3] + 3;
-            ctx.drawText(textRenderer, m.name, r[0], ly, hov || hl ? Theme.TEXT : Theme.TEXT_DIM, true);
         }
 
-        drawToolbar(ctx, mx, my);
-        if (addOpen) drawAddDialog(ctx, mx, my);
-        else if (settingsModule != null) drawHudSettings(ctx, mx, my);
-        else drawContextMenu(ctx, mx, my);
+        // Линии-магнит: показывают, к чему привязался перетаскиваемый HUD
+        if (dragging != null) {
+            if (snapGuideX >= 0) ctx.fill(snapGuideX, 0, snapGuideX + 1, height, 0xB04C8DFF);
+            if (snapGuideY >= 0) ctx.fill(0, snapGuideY, width, snapGuideY + 1, 0xB04C8DFF);
+        }
+
+        if (addOpen) {
+            drawToolbar(ctx, mx, my);
+            drawAddDialog(ctx, mx, my);
+        } else if (settingsModule != null) {
+            drawHudSettings(ctx, mx, my);
+        } else {
+            drawToolbar(ctx, mx, my);
+            drawContextMenu(ctx, mx, my);
+        }
     }
 
     private void drawToolbar(DrawContext ctx, int mx, int my) {
@@ -210,7 +291,7 @@ public class HudEditorScreen extends OclScreen {
         Render2D.round(ctx, px, py, pw, PH, 0xFF141418);
         Render2D.outline(ctx, px, py, pw, PH, 0xFF34343E);
         ctx.drawCenteredTextWithShadow(textRenderer, "Редактор HUD", width / 2, py + 5, Theme.TEXT);
-        ctx.drawCenteredTextWithShadow(textRenderer, "ЛКМ — перетащить  |  ПКМ — меню  |  Esc — готово",
+        ctx.drawCenteredTextWithShadow(textRenderer, "ЛКМ — тянуть  |  ПКМ — меню  |  Shift — без магнита  |  Esc — готово",
                 width / 2, py + 17, Theme.TEXT_DIM);
         button(ctx, px + 10, py + 30, 104, "Сбросить всё", mx, my, false);
         int addW = 124, addX = px + (pw - addW) / 2;
@@ -358,12 +439,18 @@ public class HudEditorScreen extends OclScreen {
         contextHits.clear();
         addOpen = false;
         settingsModule = m;
+        settingsTab = 0;
+        styleSubTab = 0;
         scaleDragging = false;
         settingsView.reset();
+        updatePreviewPosition(m);
     }
 
     private void closeHudSettings() {
+        ModuleManager.clearHudPreview(settingsModule);
         settingsModule = null;
+        settingsTab = 0;
+        styleSubTab = 0;
         scaleDragging = false;
         settingsView.reset();
         ConfigManager.save();
@@ -374,6 +461,7 @@ public class HudEditorScreen extends OclScreen {
         double t = Math.max(0, Math.min(1, (mx - scaleTrackX()) / Math.max(1, scaleTrackW())));
         int percent = (int) Math.round((50 + t * 150) / 5.0) * 5;
         settingsModule.setHudScale(percent);
+        updatePreviewPosition(settingsModule);
     }
 
     private void drawHudSettings(DrawContext ctx, int mx, int my) {
@@ -386,30 +474,114 @@ public class HudEditorScreen extends OclScreen {
         Render2D.round(ctx, px, py, pw, ph, 0xFF141419);
         Render2D.outline(ctx, px, py, pw, ph, 0xFF34343E);
 
-        ctx.drawText(textRenderer, Text.literal("Настройки HUD").formatted(Formatting.BOLD), px + 12, py + 8, Theme.TEXT, false);
+        ctx.drawText(textRenderer, Text.literal("Настройки HUD").formatted(Formatting.BOLD), px + 12, py + 9, Theme.TEXT, false);
         String sub = m.name + " \u2022 " + m.category.title;
-        ctx.drawText(textRenderer, textRenderer.trimToWidth(sub, pw - 60), px + 12, py + 20, Theme.TEXT_DIM, false);
+        ctx.drawText(textRenderer, textRenderer.trimToWidth(sub, pw - 50), px + 12, py + 21, Theme.TEXT_DIM, false);
         boolean closeHov = inRect(mx, my, px + pw - 24, py + 6, 14, 14);
         Render2D.round(ctx, px + pw - 24, py + 6, 14, 14, closeHov ? Theme.ACCENT : Theme.CARD_HI);
         String xGlyph = "×";
         ctx.drawText(textRenderer, xGlyph, px + pw - 24 + (14 - textRenderer.getWidth(xGlyph)) / 2, py + 9, Theme.TEXT, false);
 
-        // Масштаб элемента
-        int rx = scaleRowX(), ry = scaleRowY(), rw = scaleRowW();
-        Render2D.round(ctx, rx, ry, rw, 24, Theme.CARD);
-        ctx.drawText(textRenderer, "Масштаб", rx + 8, ry + 8, Theme.TEXT_DIM, false);
-        int tx = scaleTrackX(), ty = scaleTrackY(), tw = scaleTrackW();
-        ctx.fill(tx, ty, tx + tw, ty + 4, Theme.OFF);
-        int percent = m.hudScalePercent();
-        int fill = (int) ((percent - 50) / 150.0 * tw);
-        ctx.fill(tx, ty, tx + fill, ty + 4, Theme.ACCENT);
-        ctx.fill(tx + fill - 1, ty - 2, tx + fill + 1, ty + 6, Theme.TEXT);
-        String val = percent + "%";
-        ctx.drawText(textRenderer, val, rx + rw - 8 - textRenderer.getWidth(val), ry + 8, Theme.TEXT, false);
+        // Вкладки: Настройки / Стиль
+        int tabY = settingsTabY(), tabW = settingsTabW();
+        String[] tabTitles = {"Настройки", "Стиль"};
+        for (int i = 0; i < 2; i++) {
+            int tx = settingsTabX(i);
+            boolean sel = settingsTab == i;
+            boolean hov = inRect(mx, my, tx, tabY, tabW, SET_TAB_H);
+            Render2D.round(ctx, tx, tabY, tabW, SET_TAB_H, sel ? Theme.CARD_HI : (hov ? 0xFF202027 : Theme.CARD));
+            if (sel) ctx.fill(tx + 4, tabY + SET_TAB_H - 2, tx + tabW - 4, tabY + SET_TAB_H, Theme.ACCENT);
+            ctx.drawCenteredTextWithShadow(textRenderer, tabTitles[i], tx + tabW / 2, tabY + 5,
+                    sel ? Theme.TEXT : 0xFFB4B4BE);
+        }
 
-        ctx.drawText(textRenderer, "Параметры элемента", px + 12, py + 65, Theme.TEXT_DIM, false);
-        settingsView.renderEmbedded(ctx, textRenderer, m, settingsX(), settingsY(), settingsW(), settingsH(), mx, my);
+        int top = contentTop();
+        if (settingsTab == 0) {
+            // Масштаб элемента
+            int rx = scaleRowX(), ry = scaleRowY(), rw = scaleRowW();
+            Render2D.round(ctx, rx, ry, rw, 24, Theme.CARD);
+            ctx.drawText(textRenderer, "Масштаб", rx + 8, ry + 8, Theme.TEXT_DIM, false);
+            int tx = scaleTrackX(), ty = scaleTrackY(), tw = scaleTrackW();
+            ctx.fill(tx, ty, tx + tw, ty + 4, Theme.OFF);
+            int percent = m.hudScalePercent();
+            int fill = (int) ((percent - 50) / 150.0 * tw);
+            ctx.fill(tx, ty, tx + fill, ty + 4, Theme.ACCENT);
+            ctx.fill(tx + fill - 1, ty - 2, tx + fill + 1, ty + 6, Theme.TEXT);
+            String val = percent + "%";
+            ctx.drawText(textRenderer, val, rx + rw - 8 - textRenderer.getWidth(val), ry + 8, Theme.TEXT, false);
+            ctx.drawText(textRenderer, "Параметры элемента", px + 12, top + 30, Theme.TEXT_DIM, false);
+            settingsView.renderEmbedded(ctx, textRenderer, m, settingsX(), settingsY(), settingsW(), settingsH(), mx, my);
+        } else {
+            // Превью выбранного стиля (фон + текст)
+            int rx = setX() + 12, ry = previewY(), rw = setW() - 24;
+            HudStyleRuntime.push(m);
+            try {
+                Hud.bg(ctx, rx, ry, rw, PREVIEW_H);
+                if (((Theme.hudBg() >>> 24) == 0) && !m.hudBgBorderEnabled()) {
+                    Render2D.outline(ctx, rx, ry, rw, PREVIEW_H, Theme.OFF);
+                }
+                String sample = textRenderer.trimToWidth("Пример текста Aa Бб 123", rw - 16);
+                ctx.drawText(textRenderer, sample, rx + 8, ry + 9, Theme.TEXT, true);
+            } finally {
+                HudStyleRuntime.pop();
+            }
+            drawStyleSubTabs(ctx, mx, my);
+            if (styleSubTab == 0) {
+                ctx.drawText(textRenderer, "Форматирование", px + 12, formatLabelY(), Theme.TEXT_DIM, false);
+                drawFormatButtons(ctx, mx, my);
+                settingsView.renderEmbedded(ctx, textRenderer, m, m.getHudTextStyleSettings(),
+                        settingsX(), textListY(), settingsW(), textListH(), mx, my);
+            } else {
+                settingsView.renderEmbedded(ctx, textRenderer, m, m.getHudBgStyleSettings(),
+                        settingsX(), bgListY(), settingsW(), bgListH(), mx, my);
+            }
+        }
         Compat.pop(ctx);
+    }
+
+    private void drawStyleSubTabs(DrawContext ctx, int mx, int my) {
+        int y = styleSubTabY(), w = styleSubTabW();
+        String[] titles = {"Текст", "Фон"};
+        for (int i = 0; i < 2; i++) {
+            int x = styleSubTabX(i);
+            boolean sel = styleSubTab == i;
+            boolean hov = inRect(mx, my, x, y, w, SUB_TAB_H);
+            Render2D.round(ctx, x, y, w, SUB_TAB_H, sel ? Theme.CARD_HI : (hov ? 0xFF202027 : Theme.CARD));
+            if (sel) ctx.fill(x + 4, y + SUB_TAB_H - 2, x + w - 4, y + SUB_TAB_H, Theme.ACCENT);
+            ctx.drawCenteredTextWithShadow(textRenderer, titles[i], x + w / 2, y + 4,
+                    sel ? Theme.TEXT : 0xFFB4B4BE);
+        }
+    }
+
+    private int formatButtonAt(double mx, double my) {
+        if (settingsTab != 1 || styleSubTab != 0) return -1;
+        int x0 = formatRowX(), y = formatRowY();
+        for (int i = 0; i < 3; i++) {
+            if (inRect(mx, my, x0 + i * FMT_BTN_W, y, FMT_BTN_W, FMT_BTN_H)) return i;
+        }
+        return -1;
+    }
+
+    private void drawFormatButtons(DrawContext ctx, int mx, int my) {
+        Module m = settingsModule;
+        if (m == null) return;
+        int x0 = formatRowX(), y = formatRowY();
+        Render2D.round(ctx, x0, y, FMT_BTN_W * 3, FMT_BTN_H, Theme.CARD);
+        for (int i = 0; i < 3; i++) {
+            int x = x0 + i * FMT_BTN_W;
+            boolean on = i == 0 ? m.hudBold() : i == 1 ? m.hudItalic() : m.hudUnderline();
+            boolean hov = inRect(mx, my, x, y, FMT_BTN_W, FMT_BTN_H);
+            if (on) Render2D.round(ctx, x, y, FMT_BTN_W, FMT_BTN_H, Theme.ACCENT);
+            else if (hov) Render2D.round(ctx, x, y, FMT_BTN_W, FMT_BTN_H, Theme.CARD_HI);
+            Text glyph = switch (i) {
+                case 0 -> Text.literal("B").formatted(Formatting.BOLD);
+                case 1 -> Text.literal("I").formatted(Formatting.ITALIC);
+                default -> Text.literal("U").formatted(Formatting.UNDERLINE);
+            };
+            int tw = textRenderer.getWidth(glyph);
+            ctx.drawText(textRenderer, glyph, x + (FMT_BTN_W - tw) / 2, y + 7, on ? Theme.TEXT : 0xFFB4B4BE, false);
+        }
+        Render2D.outline(ctx, x0, y, FMT_BTN_W * 3, FMT_BTN_H, 0xFF34343E);
     }
 
     private List<ContextEntry> contextEntries(Module m) {
@@ -480,7 +652,9 @@ public class HudEditorScreen extends OclScreen {
         dragging = null;
         contextModule = null;
         contextHits.clear();
+        ModuleManager.clearHudPreview(settingsModule);
         settingsModule = null;
+        styleSubTab = 0;
         scaleDragging = false;
         settingsView.reset();
     }
@@ -495,16 +669,54 @@ public class HudEditorScreen extends OclScreen {
             closeHudSettings();
             return;
         }
-        if (button != 0) return;
-        int tx = scaleTrackX(), ty = scaleTrackY(), tw = scaleTrackW();
-        if (mx >= tx - 3 && mx <= tx + tw + 3 && my >= ty - 5 && my <= ty + 9) {
-            settingsView.closeDropdown();
-            settingsView.stopEditing();
-            applyScale(mx);
-            scaleDragging = true;
-            return;
+        int ty = settingsTabY(), tw = settingsTabW();
+        if (button == 0 && my >= ty && my < ty + SET_TAB_H) {
+            for (int i = 0; i < 2; i++) {
+                if (mx >= settingsTabX(i) && mx < settingsTabX(i) + tw) {
+                    if (settingsTab != i) {
+                        settingsTab = i;
+                        scaleDragging = false;
+                        settingsView.reset();
+                    }
+                    return;
+                }
+            }
         }
-        if (inRect(mx, my, settingsX(), settingsY(), settingsW(), settingsH())) {
+        int sy = styleSubTabY(), sw = styleSubTabW();
+        if (button == 0 && settingsTab == 1 && my >= sy && my < sy + SUB_TAB_H) {
+            for (int i = 0; i < 2; i++) {
+                if (mx >= styleSubTabX(i) && mx < styleSubTabX(i) + sw) {
+                    if (styleSubTab != i) {
+                        styleSubTab = i;
+                        scaleDragging = false;
+                        settingsView.reset();
+                    }
+                    return;
+                }
+            }
+        }
+        if (button != 0) return;
+        if (settingsTab == 0) {
+            int tx = scaleTrackX(), tyy = scaleTrackY(), tww = scaleTrackW();
+            if (mx >= tx - 3 && mx <= tx + tww + 3 && my >= tyy - 5 && my <= tyy + 9) {
+                settingsView.closeDropdown();
+                settingsView.stopEditing();
+                applyScale(mx);
+                scaleDragging = true;
+                return;
+            }
+        } else {
+            int fi = formatButtonAt(mx, my);
+            if (fi >= 0) {
+                settingsView.closeDropdown();
+                settingsView.stopEditing();
+                if (fi == 0) settingsModule.toggleHudBold();
+                else if (fi == 1) settingsModule.toggleHudItalic();
+                else settingsModule.toggleHudUnderline();
+                return;
+            }
+        }
+        if (inRect(mx, my, settingsX(), activeListY(), settingsW(), activeListH())) {
             settingsView.mouseClicked(mx, my, button);
             return;
         }
@@ -596,11 +808,16 @@ public class HudEditorScreen extends OclScreen {
         List<Module> list = movable();
         for (int i = list.size() - 1; i >= 0; i--) {
             Module m = list.get(i);
-            if (!in(rect(m), mx, my)) continue;
+            int[] r = rect(m);
+            if (!in(r, mx, my)) continue;
             if (button == 0) {
                 dragging = m;
                 fx = m.hudOffX();
                 fy = m.hudOffY();
+                dragRawX = r[0];
+                dragRawY = r[1];
+                snapGuideX = -1;
+                snapGuideY = -1;
             } else if (button == 1) {
                 openContext(m, mx, my);
             }
@@ -613,25 +830,83 @@ public class HudEditorScreen extends OclScreen {
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (addOpen) return true;
         if (settingsModule != null) {
-            if (scaleDragging) applyScale(mx);
-            else settingsView.mouseDragged(mx, my);
+            if (scaleDragging) {
+                if (settingsTab == 0) applyScale(mx);
+            } else {
+                settingsView.mouseDragged(mx, my);
+            }
             return true;
         }
         if (contextModule != null) return true;
         if (dragging != null) {
-            int[] b = dragging.hudBounds();
+            int[] b = bounds(dragging);
             float sc = dragging.hudScaleFactor();
             int bw = Math.max(1, Math.round(b[2] * sc));
             int bh = Math.max(1, Math.round(b[3] * sc));
-            fx += dx;
-            fy += dy;
-            // не даём блоку уйти за экран
-            fx = Math.max(-b[0], Math.min(width - bw - b[0], fx));
-            fy = Math.max(-b[1], Math.min(height - bh - b[1], fy));
+            // Свободная позиция под курсором; магнит лишь подменяет её при отрисовке,
+            // не сдвигая саму точку захвата.
+            dragRawX = Math.max(0, Math.min(width - bw, dragRawX + dx));
+            dragRawY = Math.max(0, Math.min(height - bh, dragRawY + dy));
+            int[] snapped;
+            if (Compat.shiftDown()) {
+                snapped = new int[]{(int) Math.round(dragRawX), (int) Math.round(dragRawY), -1, -1};
+            } else {
+                snapped = snapDrag(dragging, dragRawX, dragRawY, bw, bh);
+            }
+            fx = snapped[0] - b[0];
+            fy = snapped[1] - b[1];
+            snapGuideX = snapped[2];
+            snapGuideY = snapped[3];
             dragging.setHudOffset((int) Math.round(fx), (int) Math.round(fy));
             return true;
         }
         return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    /** Возвращает {x, y, линия_X, линия_Y}; линия = -1, если привязки по этой оси нет. */
+    private int[] snapDrag(Module current, double x, double y, int bw, int bh) {
+        double bestDx = 999, bestDy = 999;
+        int guideX = -1, guideY = -1;
+        int[] screenX = {0, width / 2, width};
+        int[] screenY = {0, height / 2, height};
+        int[] edgesX = {0, bw / 2, bw};
+        int[] edgesY = {0, bh / 2, bh};
+        for (int target : screenX) {
+            for (int edge : edgesX) {
+                double d = target - (x + edge);
+                if (Math.abs(d) < Math.abs(bestDx)) { bestDx = d; guideX = target; }
+            }
+        }
+        for (int target : screenY) {
+            for (int edge : edgesY) {
+                double d = target - (y + edge);
+                if (Math.abs(d) < Math.abs(bestDy)) { bestDy = d; guideY = target; }
+            }
+        }
+        for (Module o : movable()) {
+            if (o == current) continue;
+            int[] r = rect(o);
+            int[] targetsX = {r[0], r[0] + r[2] / 2, r[0] + r[2]};
+            int[] targetsY = {r[1], r[1] + r[3] / 2, r[1] + r[3]};
+            for (int target : targetsX) {
+                for (int edge : edgesX) {
+                    double d = target - (x + edge);
+                    if (Math.abs(d) < Math.abs(bestDx)) { bestDx = d; guideX = target; }
+                }
+            }
+            for (int target : targetsY) {
+                for (int edge : edgesY) {
+                    double d = target - (y + edge);
+                    if (Math.abs(d) < Math.abs(bestDy)) { bestDy = d; guideY = target; }
+                }
+            }
+        }
+        double nx = x, ny = y;
+        if (Math.abs(bestDx) <= SNAP_DIST) nx += bestDx; else guideX = -1;
+        if (Math.abs(bestDy) <= SNAP_DIST) ny += bestDy; else guideY = -1;
+        nx = Math.max(0, Math.min(width - bw, nx));
+        ny = Math.max(0, Math.min(height - bh, ny));
+        return new int[]{(int) Math.round(nx), (int) Math.round(ny), guideX, guideY};
     }
 
     @Override
@@ -644,6 +919,8 @@ public class HudEditorScreen extends OclScreen {
         }
         if (contextModule != null) return true;
         dragging = null;
+        snapGuideX = -1;
+        snapGuideY = -1;
         return super.mouseReleased(mx, my, button);
     }
 

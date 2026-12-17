@@ -3,7 +3,7 @@ package dev.ocl.client.module.hud;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.HudModule;
 import dev.ocl.client.setting.BoolSetting;
-import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
 
@@ -28,8 +28,8 @@ public class FpsPingHud extends HudModule {
     public void render(DrawContext ctx) {
         String text = text();
         int w = mc.textRenderer.getWidth(text) + 12;
-        Render2D.round(ctx, 6, 26, w, 16, Theme.hudBg());
-        ctx.fill(6, 26, 8, 42, Theme.ACCENT);
+        Hud.bg(ctx, 6, 26, w, 16);
+        Hud.accentBar(ctx, 6, 26, 2, 16);
         ctx.drawText(mc.textRenderer, text, 12, 30, Theme.TEXT, true);
     }
 }

@@ -10,12 +10,17 @@ public class ColorSetting extends Setting {
     public static final float GRAY_PART = 0.12f;
 
     private int rgb;
+    /** Необязательный обработчик изменения цвета пользователем (не вызывается при загрузке конфига). */
+    public Runnable onChange;
 
     public ColorSetting(String name, int rgb) { super(name); this.rgb = rgb & 0xFFFFFF; }
 
     public int get() { return rgb; }
     public int argb(int alpha) { return (Math.max(0, Math.min(255, alpha)) << 24) | rgb; }
-    public void set(int rgb) { this.rgb = rgb & 0xFFFFFF; }
+    public void set(int rgb) {
+        this.rgb = rgb & 0xFFFFFF;
+        if (onChange != null) onChange.run();
+    }
 
     public float r() { return ((rgb >> 16) & 255) / 255f; }
     public float g() { return ((rgb >> 8) & 255) / 255f; }
@@ -33,7 +38,10 @@ public class ColorSetting extends Setting {
         return MathHelper.hsvToRgb(t / hueEnd, 1f, 1f) & 0xFFFFFF;
     }
 
-    public void setFromBar(float t) { this.rgb = barColor(t); }
+    public void setFromBar(float t) {
+        this.rgb = barColor(t);
+        if (onChange != null) onChange.run();
+    }
 
     @Override public JsonElement save() { return new JsonPrimitive(rgb); }
     @Override public void load(JsonElement e) { if (e != null && e.isJsonPrimitive()) rgb = e.getAsInt() & 0xFFFFFF; }

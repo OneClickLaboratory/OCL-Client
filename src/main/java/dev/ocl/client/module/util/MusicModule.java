@@ -7,6 +7,7 @@ import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ButtonSetting;
 import dev.ocl.client.setting.KeybindSetting;
 import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.Hud;
 import dev.ocl.client.util.MusicPlayer;
 import dev.ocl.client.util.Render2D;
 import net.fabricmc.loader.api.FabricLoader;
@@ -144,8 +145,8 @@ public class MusicModule extends HudModule {
         String pos = posText();
         int w = boxWidth();
         int x = (mc.getWindow().getScaledWidth() - w) / 2, y = 6;
-        Render2D.round(ctx, x, y, w, 26, Theme.hudBg());
-        ctx.fill(x, y, x + 2, y + 26, Theme.ACCENT);
+        Hud.bg(ctx, x, y, w, 26);
+        Hud.accentBar(ctx, x, y, 2, 26);
         ctx.drawText(mc.textRenderer, t, x + 8, y + 4, Theme.TEXT, true);
         ctx.drawText(mc.textRenderer, pos, x + 8, y + 15, Theme.TEXT_DIM, true);
         if (player.getLenMs() > 0) {

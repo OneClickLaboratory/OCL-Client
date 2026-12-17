@@ -14,3 +14,5 @@ dev/ocl/client/mixin/extra/HeldItemGlintMixin.java
 dev/ocl/client/mixin/extra/OptimizationSignTextMixin.java
 dev/ocl/client/mixin/extra/ShieldCosmeticMixin.java
 dev/ocl/client/mixin/extra/HandledScreenSkinMixin.java
+dev/ocl/client/mixin/extra/HudTextStyleMixin.java
+dev/ocl/client/mixin/extra/HudTextWidthMixin.java

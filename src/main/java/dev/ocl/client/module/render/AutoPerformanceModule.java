@@ -5,7 +5,7 @@ import dev.ocl.client.module.Category;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.NumberSetting;
-import dev.ocl.client.util.Render2D;
+import dev.ocl.client.util.Hud;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
@@ -236,8 +236,8 @@ public class AutoPerformanceModule extends Module {
         if (!showStatus.get() || mc.player == null) return;
         String t = hudText();
         int w = mc.textRenderer.getWidth(t) + 12;
-        Render2D.round(ctx, 6, 66, w, 16, Theme.hudBg());
-        ctx.fill(6, 66, 8, 82, Theme.ACCENT);
+        Hud.bg(ctx, 6, 66, w, 16);
+        Hud.accentBar(ctx, 6, 66, 2, 16);
         ctx.drawText(mc.textRenderer, t, 12, 70, Theme.TEXT, true);
     }
 }

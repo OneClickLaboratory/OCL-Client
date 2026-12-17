@@ -1,5 +1,9 @@
 package dev.ocl.client.module;
 
+import dev.ocl.client.setting.BoolSetting;
+import dev.ocl.client.setting.ButtonSetting;
+import dev.ocl.client.setting.ColorSetting;
+import dev.ocl.client.setting.ModeSetting;
 import dev.ocl.client.setting.NumberSetting;
 import dev.ocl.client.setting.Setting;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -80,17 +84,130 @@ public abstract class Module {
     // ---- перемещаемые HUD-элементы ----
     private NumberSetting hudDx, hudDy, hudScale;
 
+    // ---- стиль HUD (вкладка «Стиль» в редакторе HUD) ----
+    private ModeSetting hudFont, hudTextShadow, hudBgStyle;
+    private BoolSetting hudBold, hudItalic, hudUnderline;
+    private BoolSetting hudTextColorOn, hudUppercase;
+    private ColorSetting hudTextColor, hudBgColor, hudBgBorderColor;
+    private NumberSetting hudTextOpacity, hudBgOpacity, hudBgRadius, hudBgBorderWidth;
+    private BoolSetting hudBgBorder, hudAccentBar;
+    private final List<Setting> hudTextSettings = new ArrayList<>();
+    private final List<Setting> hudBgSettings = new ArrayList<>();
+
     /** Вызвать в конструкторе, если модуль рисует HUD-блок, который можно двигать. */
     protected void enableHudMove() {
-        hudDx = new NumberSetting("hud_dx", 0, -5000, 5000, 1);
-        hudDy = new NumberSetting("hud_dy", 0, -5000, 5000, 1);
-        hudScale = new NumberSetting("hud_scale", 100, 50, 200, 5);
-        hudDx.hidden = true;
-        hudDy.hidden = true;
-        hudScale.hidden = true;
-        settings.add(hudDx);
-        settings.add(hudDy);
-        settings.add(hudScale);
+        hudDx = addHidden(new NumberSetting("hud_dx", 0, -5000, 5000, 1));
+        hudDy = addHidden(new NumberSetting("hud_dy", 0, -5000, 5000, 1));
+        hudScale = addHidden(new NumberSetting("hud_scale", 100, 50, 200, 5));
+
+        // Текст
+        hudFont = addTextStyle(new ModeSetting("Шрифт", "Стандартный",
+                "Стандартный", "Inter", "Roboto", "Unicode", "Галактический", "Иллигеральт"));
+        hudBold = addHidden(new BoolSetting("Жирный", false));
+        hudItalic = addHidden(new BoolSetting("Курсив", false));
+        hudUnderline = addHidden(new BoolSetting("Подчёркнутый", false));
+        hudTextShadow = addTextStyle(new ModeSetting("Тень текста", "Как в модуле",
+                "Как в модуле", "Включена", "Выключена"));
+        hudUppercase = addTextStyle(new BoolSetting("ВЕРХНИЙ РЕГИСТР", false));
+        hudTextColorOn = addHidden(new BoolSetting("Свой цвет текста", false));
+        hudTextColor = addTextStyle(new ColorSetting("Цвет текста", 0xFFFFFF));
+        hudTextColor.onChange = () -> { if (hudTextColorOn != null) hudTextColorOn.set(true); };
+        hudTextOpacity = addTextStyle(new NumberSetting("Прозрачность текста (%)", 100, 10, 100, 5));
+
+        // Фон
+        hudBgStyle = addBgStyle(new ModeSetting("Фон", "Как в модуле",
+                "Как в модуле", "Свой цвет", "Без фона"));
+        hudBgColor = addBgStyle(new ColorSetting("Цвет фона", 0x101014));
+        hudBgColor.onChange = () -> { if (hudBgStyle != null) hudBgStyle.set("Свой цвет"); };
+        hudBgOpacity = addBgStyle(new NumberSetting("Прозрачность фона (%)", 100, 0, 100, 5));
+        hudBgRadius = addBgStyle(new NumberSetting("Скругление", 1, 0, 16, 1));
+        hudBgBorder = addBgStyle(new BoolSetting("Обводка", false));
+        hudBgBorderColor = addBgStyle(new ColorSetting("Цвет обводки", 0x3A3A55));
+        hudBgBorderColor.onChange = () -> { if (hudBgBorder != null) hudBgBorder.set(true); };
+        hudBgBorderWidth = addBgStyle(new NumberSetting("Толщина обводки", 1, 1, 3, 1));
+        hudAccentBar = addBgStyle(new BoolSetting("Полоса слева", false));
+
+        ButtonSetting reset = new ButtonSetting("Сбросить стиль", this::resetHudStyle);
+        addHidden(reset);
+        hudTextSettings.add(reset);
+        hudBgSettings.add(reset);
+    }
+
+    private <T extends Setting> T addHidden(T setting) {
+        setting.hidden = true;
+        settings.add(setting);
+        return setting;
+    }
+
+    private <T extends Setting> T addTextStyle(T setting) {
+        addHidden(setting);
+        hudTextSettings.add(setting);
+        return setting;
+    }
+
+    private <T extends Setting> T addBgStyle(T setting) {
+        addHidden(setting);
+        hudBgSettings.add(setting);
+        return setting;
+    }
+
+    private void resetHudStyle() {
+        if (hudFont != null) hudFont.set("Стандартный");
+        if (hudBold != null) hudBold.set(false);
+        if (hudItalic != null) hudItalic.set(false);
+        if (hudUnderline != null) hudUnderline.set(false);
+        if (hudTextShadow != null) hudTextShadow.set("Как в модуле");
+        if (hudUppercase != null) hudUppercase.set(false);
+        // ColorSetting.set() сам включает «свой цвет»/«свой фон», поэтому сбрасываем флаги после цвета
+        if (hudTextColor != null) hudTextColor.set(0xFFFFFF);
+        if (hudTextColorOn != null) hudTextColorOn.set(false);
+        if (hudTextOpacity != null) hudTextOpacity.set(100);
+
+        if (hudBgColor != null) hudBgColor.set(0x101014);
+        if (hudBgStyle != null) hudBgStyle.set("Как в модуле");
+        if (hudBgOpacity != null) hudBgOpacity.set(100);
+        if (hudBgRadius != null) hudBgRadius.set(1);
+        if (hudBgBorderColor != null) hudBgBorderColor.set(0x3A3A55);
+        if (hudBgBorder != null) hudBgBorder.set(false);
+        if (hudBgBorderWidth != null) hudBgBorderWidth.set(1);
+        if (hudAccentBar != null) hudAccentBar.set(false);
+    }
+
+    public List<Setting> getHudTextStyleSettings() { return Collections.unmodifiableList(hudTextSettings); }
+    public List<Setting> getHudBgStyleSettings() { return Collections.unmodifiableList(hudBgSettings); }
+    public String hudFontMode() { return hudFont == null ? "Стандартный" : hudFont.get(); }
+    public String hudTextShadowMode() { return hudTextShadow == null ? "Как в модуле" : hudTextShadow.get(); }
+    public boolean hudBold() { return hudBold != null && hudBold.get(); }
+    public boolean hudItalic() { return hudItalic != null && hudItalic.get(); }
+    public boolean hudUnderline() { return hudUnderline != null && hudUnderline.get(); }
+    public void toggleHudBold() { if (hudBold != null) hudBold.toggle(); }
+    public void toggleHudItalic() { if (hudItalic != null) hudItalic.toggle(); }
+    public void toggleHudUnderline() { if (hudUnderline != null) hudUnderline.toggle(); }
+    public boolean hudTextColorEnabled() { return hudTextColorOn != null && hudTextColorOn.get(); }
+    public boolean hudUppercase() { return hudUppercase != null && hudUppercase.get(); }
+    public int hudTextColorRgb() { return hudTextColor == null ? 0xFFFFFF : hudTextColor.get(); }
+    public int hudTextOpacityPercent() { return hudTextOpacity == null ? 100 : hudTextOpacity.getInt(); }
+    public String hudBgMode() { return hudBgStyle == null ? "Как в модуле" : hudBgStyle.get(); }
+    public int hudBgColorRgb() { return hudBgColor == null ? 0x101014 : hudBgColor.get(); }
+    public int hudBgOpacityPercent() { return hudBgOpacity == null ? 100 : hudBgOpacity.getInt(); }
+    public int hudBgRadius() { return hudBgRadius == null ? 1 : hudBgRadius.getInt(); }
+    public boolean hudBgBorderEnabled() { return hudBgBorder != null && hudBgBorder.get(); }
+    public int hudBgBorderColorRgb() { return hudBgBorderColor == null ? 0x3A3A55 : hudBgBorderColor.get(); }
+    public int hudBgBorderWidth() { return hudBgBorderWidth == null ? 1 : hudBgBorderWidth.getInt(); }
+    public boolean hudAccentBarEnabled() { return hudAccentBar != null && hudAccentBar.get(); }
+
+    /** Меняет ли стиль начертание/шрифт/регистр (нужно для пересчёта ширины текста). */
+    public boolean hudHasFontStyle() {
+        return (hudFont != null && !"Стандартный".equals(hudFont.get()))
+                || hudBold() || hudItalic() || hudUnderline() || hudUppercase();
+    }
+
+    /** Есть ли вообще активный стиль текста (иначе строки рисуются старым быстрым путём). */
+    public boolean hudHasTextStyle() {
+        return hudHasFontStyle()
+                || hudTextColorEnabled()
+                || (hudTextShadow != null && !"Как в модуле".equals(hudTextShadow.get()))
+                || hudTextOpacityPercent() < 100;
     }
 
     public boolean isMovable() { return hudDx != null; }

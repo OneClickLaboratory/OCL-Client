@@ -270,11 +270,16 @@ public final class ModuleListView {
     /** Рисует только список настроек (без шапки и описания) — для встроенных панелей, например настроек HUD. */
     public void renderEmbedded(DrawContext ctx, TextRenderer tr, Module m, int cx, int cy, int cw, int ch,
                                int mx, int my) {
+        renderEmbedded(ctx, tr, m, m.getVisibleSettings(), cx, cy, cw, ch, mx, my);
+    }
+
+    /** То же, но с произвольным списком настроек (например, вкладка «Стиль» редактора HUD). */
+    public void renderEmbedded(DrawContext ctx, TextRenderer tr, Module m, List<Setting> list,
+                               int cx, int cy, int cw, int ch, int mx, int my) {
         rx = cx; ry = cy; rw = cw; rh = ch;
         embedded = true;
         detail = null;
         hits.clear();
-        List<Setting> list = m.getVisibleSettings();
         List<List<Setting>> rows = buildRows(list);
         int total = 0;
         for (List<Setting> row : rows) total += rowMaxHeight(row) + 2;

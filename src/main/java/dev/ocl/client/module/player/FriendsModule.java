@@ -17,6 +17,7 @@ import dev.ocl.client.setting.TextSetting;
 import dev.ocl.client.module.misc.QuickReportModule;
 import dev.ocl.client.util.BindManager;
 import dev.ocl.client.util.Compat;
+import dev.ocl.client.util.Hud;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.util.Toasts;
 import dev.ocl.client.util.WorldCompat;
@@ -427,7 +428,7 @@ public class FriendsModule extends Module {
         int w = 120;
         for (String s : ls) w = Math.max(w, mc.textRenderer.getWidth(s) + 12);
         int x = 6, y = 120;
-        Render2D.round(ctx, x, y, w, ls.size() * 11 + 6, Theme.hudBg());
+        Hud.bg(ctx, x, y, w, ls.size() * 11 + 6);
         int i = 0;
         for (String s : ls) {
             ctx.drawText(mc.textRenderer, s, x + 6, y + 4 + i * 11, 0xFF000000 | tagColor.get(), false);
