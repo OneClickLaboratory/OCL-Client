@@ -1,5 +1,6 @@
 package dev.ocl.client.mixin.extra;
 
+import dev.ocl.client.module.misc.ChatCorrectorModule;
 import dev.ocl.client.module.misc.ChatToolsModule;
 import dev.ocl.client.util.CoordsMenu;
 import net.minecraft.client.MinecraftClient;
@@ -15,6 +16,32 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Чат+: контекстное меню над координатами (ПКМ). */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
+    private boolean ocl$correctingCommand;
+
+    /** Chat Corrector: .ызфцт -> /spawn (и вообще любые команды через точку / русскую раскладку). */
+    @Inject(method = "sendMessage", at = @At("HEAD"), cancellable = true, require = 0)
+    private void ocl$correctChatCommand(String message, boolean addToHistory, CallbackInfo ci) {
+        if (ocl$correctingCommand) return;
+        try {
+            ChatCorrectorModule m = ChatCorrectorModule.INSTANCE;
+            if (m == null || !m.isEnabled()) return;
+            ChatScreen self = (ChatScreen) (Object) this;
+            String normalized = self.normalize(message);
+            String corrected = m.correctInput(normalized);
+            if (corrected == null || corrected.equals(normalized)) return;
+            ocl$correctingCommand = true;
+            try {
+                self.sendMessage(corrected, addToHistory);
+            } finally {
+                ocl$correctingCommand = false;
+            }
+            m.showCorrection(normalized, corrected);
+            ci.cancel();
+        } catch (Throwable t) {
+            ocl$correctingCommand = false;
+            t.printStackTrace();
+        }
+    }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
     private void ocl$coordsClick(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {

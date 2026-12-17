@@ -62,6 +62,7 @@ import dev.ocl.client.module.render.CustomFovModule;
 import dev.ocl.client.module.render.FrameSyncModule;
 import dev.ocl.client.module.render.MotionBlurModule;
 import dev.ocl.client.module.misc.ChatToolsModule;
+import dev.ocl.client.module.misc.ChatCorrectorModule;
 import dev.ocl.client.module.misc.ChestSearchModule;
 import dev.ocl.client.module.misc.ContainerPreviewModule;
 import dev.ocl.client.module.misc.NotesModule;
@@ -161,6 +162,7 @@ public final class ModuleManager {
         register(new ContainerPreviewModule());
         register(new ChestSearchModule());
         register(new ChatToolsModule());
+        register(new ChatCorrectorModule());
         register(new StreamerModeModule());
         register(new NotesModule());
         register(new QuickSettingsModule());
