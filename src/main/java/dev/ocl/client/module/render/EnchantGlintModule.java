@@ -107,6 +107,7 @@ public class EnchantGlintModule extends Module {
                         + "Режим «Полосами» — части блеска разных цветов; «Переливание» — плавная смена цветов зачарований",
                 Category.RENDER);
         INSTANCE = this;
+        setStatus(Status.DEV);
         for (Row r : TABLE) colors.put(r.id, add(new ColorSetting("Цвет: " + r.ru, r.rgb)));
     }
 

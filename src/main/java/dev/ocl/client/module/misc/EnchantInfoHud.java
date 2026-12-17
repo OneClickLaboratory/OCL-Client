@@ -38,6 +38,7 @@ public class EnchantInfoHud extends HudModule {
 
     public EnchantInfoHud() {
         super("Зачарования при взятии", "Пишет зачарования предмета над хотбаром, когда берёшь его в руку или подбираешь", Category.PLAYER);
+        setStatus(Status.BETA);
     }
 
     private static String key(ItemStack s) {

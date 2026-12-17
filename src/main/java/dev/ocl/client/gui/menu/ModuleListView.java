@@ -32,6 +32,7 @@ import java.util.Locale;
  */
 public final class ModuleListView {
     private static final int HEADER = 20, ROW = 22, GAP = 6, PICK_H = 80, BAR_W = 12;
+    private static final int HELP_SIZE = 12, HELP_GAP = 4, MODE_ITEM = 16;
 
     private record Hit(int x, int y, int w, int h, Module module, Setting setting) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -41,6 +42,10 @@ public final class ModuleListView {
     private Module detail;
     private NumberSetting dragging;
     private ColorSetting openColor;
+    private ModeSetting openMode;
+    private int modeAnchorX, modeAnchorY, modeAnchorW;
+    private int modeX, modeY, modeW, modeH, modeVisible;
+    private double modeScroll;
     private final float[] hsv = {0f, 1f, 1f};
     private int pickMode; // 0 нет, 1 квадрат, 2 полоса оттенков
     private int pickX, pickY, pickW, pickH;
@@ -51,22 +56,42 @@ public final class ModuleListView {
     private double scroll;
     private int dragX, dragW;
     private int rx, ry, rw, rh;
+    private boolean embedded;
 
     public void reset() {
         detail = null;
         openColor = null;
+        openMode = null;
         pickMode = 0;
         scroll = 0;
+        embedded = false;
         stopListening();
         stopEditing();
     }
 
     public boolean inDetail() { return detail != null; }
 
+    /** Открыть окно настроек конкретной функции. */
+    public void openDetail(Module m) {
+        detail = m;
+        openColor = null;
+        openMode = null;
+        pickMode = 0;
+        bindNote = null;
+        scroll = 0;
+        embedded = false;
+        stopListening();
+        stopEditing();
+    }
+
+    /** Закрыть всплывающий список режимов (если открыт). */
+    public void closeDropdown() { openMode = null; }
+
     public void closeDetail() {
         bindNote = null;
         detail = null;
         openColor = null;
+        openMode = null;
         pickMode = 0;
         scroll = 0;
         stopListening();
@@ -115,33 +140,90 @@ public final class ModuleListView {
         }
         int colW = (cw - 8) / 2;
         int[] heights = {0, 0};
+        // сначала считаем высоту колонок и ограничиваем прокрутку, потом рисуем — без рывка на краях
+        for (Module m : list) {
+            int col = heights[0] <= heights[1] ? 0 : 1;
+            heights[col] += cardHeight(m) + GAP;
+        }
+        double maxScroll = Math.max(0, Math.max(heights[0], heights[1]) - GAP - ch);
+        scroll = Math.max(0, Math.min(maxScroll, scroll));
+        int offset = (int) scroll;
+        heights[0] = 0;
+        heights[1] = 0;
 
         ctx.enableScissor(cx, cy, cx + cw, cy + ch);
         for (Module m : list) {
             int col = heights[0] <= heights[1] ? 0 : 1;
             int x = cx + col * (colW + 8);
-            int y = cy + heights[col] - (int) scroll;
+            int y = cy + heights[col] - offset;
             int h = cardHeight(m);
             drawCard(ctx, tr, m, x, y, colW, h, mx, my);
             heights[col] += h + GAP;
         }
         if (list.isEmpty()) ctx.drawText(tr, emptyText, cx + 4, cy + 8, Theme.TEXT_DIM, false);
         ctx.disableScissor();
-
-        double maxScroll = Math.max(0, Math.max(heights[0], heights[1]) - ch);
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
     }
 
     private void drawCard(DrawContext ctx, TextRenderer tr, Module m, int x, int y, int w, int h, int mx, int my) {
         boolean hov = mx >= x && mx < x + w && my >= y && my < y + HEADER && my >= ry && my < ry + rh;
         Render2D.round(ctx, x, y, w, h, MenuBackground.panel(hov ? Theme.CARD_HI : Theme.CARD));
-        ctx.drawText(tr, m.name, x + 7, y + 6, m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
+        int textRight = x + w - 29;
+        Module.Status st = m.status();
+        if (st != Module.Status.NONE && st.label != null && !st.label.isEmpty()) {
+            int bw = tr.getWidth(st.label) + 8;
+            int bx = x + w - 29 - bw;
+            int by = y + (HEADER - 10) / 2;
+            Render2D.round(ctx, bx, by, bw, 10, MenuBackground.panel(st.bg));
+            ctx.drawText(tr, st.label, bx + 4, by + 2, st.fg, false);
+            textRight = bx - 4;
+        }
+        String name = tr.trimToWidth(m.name, Math.max(16, textRight - (x + 7)));
+        ctx.drawText(tr, name, x + 7, y + 6, m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
         drawToggle(ctx, x + w - 25, y + 6, m.isEnabled());
         hits.add(new Hit(x, y, w, HEADER, m, null));
 
     }
 
     private static final int DETAIL_HEAD = 40;
+
+    private int helpX() { return rx + rw - 22 - HELP_GAP - HELP_SIZE; }
+    private int helpY() { return ry + 2; }
+
+    private boolean inHelp(int mx, int my) {
+        int hx = helpX(), hy = helpY();
+        return mx >= hx && mx < hx + HELP_SIZE && my >= hy && my < hy + HELP_SIZE;
+    }
+
+    /** Пары подряд идущих булевых настроек рисуются в две колонки. */
+    private static boolean canPair(Setting s) {
+        return s instanceof BoolSetting;
+    }
+
+    private static List<List<Setting>> buildRows(List<Setting> list) {
+        List<List<Setting>> rows = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Setting s = list.get(i);
+            if (canPair(s) && i + 1 < list.size() && canPair(list.get(i + 1))) {
+                rows.add(List.of(s, list.get(i + 1)));
+                i++;
+            } else {
+                rows.add(List.of(s));
+            }
+        }
+        return rows;
+    }
+
+    private int rowMaxHeight(List<Setting> row) {
+        int h = 0;
+        for (Setting s : row) h = Math.max(h, rowHeight(s));
+        return h;
+    }
+
+    private void setModeAnchor(int x, int y, int w) {
+        modeAnchorX = x;
+        modeAnchorY = y;
+        modeAnchorW = w;
+    }
 
     private void renderDetail(DrawContext ctx, TextRenderer tr, int cx, int cy, int cw, int ch, int mx, int my) {
         Module m = detail;
@@ -151,6 +233,12 @@ public final class ModuleListView {
         ctx.drawText(tr, Text.literal(m.name).formatted(net.minecraft.util.Formatting.BOLD), cx + 68, cy + 4,
                 m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
         drawToggle(ctx, cx + cw - 22, cy + 4, m.isEnabled());
+        boolean helpHov = inHelp(mx, my);
+        Render2D.round(ctx, helpX(), helpY(), HELP_SIZE, HELP_SIZE,
+                helpHov ? Theme.ACCENT : MenuBackground.panel(Theme.CARD_HI));
+        String qm = "?";
+        ctx.drawText(tr, qm, helpX() + (HELP_SIZE - tr.getWidth(qm)) / 2, helpY() + 2,
+                helpHov ? Theme.TEXT : Theme.TEXT_DIM, false);
         List<OrderedText> lines = tr.wrapLines(Text.literal(m.description), cw - 4);
         for (int i = 0; i < Math.min(2, lines.size()); i++) {
             ctx.drawText(tr, lines.get(i), cx + 2, cy + 20 + i * 9, 0xFF6E6E78, false);
@@ -159,24 +247,175 @@ public final class ModuleListView {
         List<Setting> list = m.getVisibleSettings();
         int top = cy + DETAIL_HEAD;
         int view = ch - DETAIL_HEAD;
+        List<List<Setting>> rows = buildRows(list);
         int total = 0;
-        for (Setting q : list) total += rowHeight(q) + 2;
+        for (List<Setting> row : rows) total += rowMaxHeight(row) + 2;
         scroll = Math.max(0, Math.min(Math.max(0, total - view), scroll));
         ctx.enableScissor(cx, top, cx + cw, cy + ch);
         if (list.isEmpty()) ctx.drawText(tr, "У этой функции нет настроек.", cx + 4, top + 6, Theme.TEXT_DIM, false);
         int y = top - (int) scroll;
-        for (Setting s : list) {
-            int rh = rowHeight(s);
+        for (List<Setting> row : rows) {
+            int rh = rowMaxHeight(row);
             if (y + rh > top && y < cy + ch) {
-                Render2D.round(ctx, cx, y, cw, rh, MenuBackground.panel(Theme.CARD));
-                drawSetting(ctx, tr, s, cx, y, cw);
-                if (s == openColor) drawPalette(ctx, cx, y, cw);
-                hits.add(new Hit(cx, y, cw, rh, m, s));
+                drawRow(ctx, tr, m, row, cx, y, cw);
             }
             y += rh + 2;
         }
         ctx.disableScissor();
         drawBindNote(ctx, tr, cx, cy, cw, ch);
+        drawModeDropdown(ctx, tr, mx, my);
+        drawHelpTooltip(ctx, tr, mx, my);
+    }
+
+    /** Рисует только список настроек (без шапки и описания) — для встроенных панелей, например настроек HUD. */
+    public void renderEmbedded(DrawContext ctx, TextRenderer tr, Module m, int cx, int cy, int cw, int ch,
+                               int mx, int my) {
+        rx = cx; ry = cy; rw = cw; rh = ch;
+        embedded = true;
+        detail = null;
+        hits.clear();
+        List<Setting> list = m.getVisibleSettings();
+        List<List<Setting>> rows = buildRows(list);
+        int total = 0;
+        for (List<Setting> row : rows) total += rowMaxHeight(row) + 2;
+        scroll = Math.max(0, Math.min(Math.max(0, total - ch), scroll));
+        ctx.enableScissor(cx, cy, cx + cw, cy + ch);
+        if (list.isEmpty()) {
+            ctx.drawText(tr, "У этого элемента нет дополнительных настроек.", cx + 4, cy + 6, Theme.TEXT_DIM, false);
+        }
+        int y = cy - (int) scroll;
+        for (List<Setting> row : rows) {
+            int rh = rowMaxHeight(row);
+            if (y + rh > cy && y < cy + ch) drawRow(ctx, tr, m, row, cx, y, cw);
+            y += rh + 2;
+        }
+        ctx.disableScissor();
+        drawModeDropdown(ctx, tr, mx, my);
+    }
+
+    private void drawRow(DrawContext ctx, TextRenderer tr, Module m, List<Setting> row, int cx, int y, int cw) {
+        if (row.size() == 1) {
+            Setting s = row.get(0);
+            int h = rowHeight(s);
+            Render2D.round(ctx, cx, y, cw, h, MenuBackground.panel(s == openMode ? Theme.CARD_HI : Theme.CARD));
+            drawSetting(ctx, tr, s, cx, y, cw);
+            if (s == openColor) drawPalette(ctx, cx, y, cw);
+            if (s == openMode) setModeAnchor(cx, y, cw);
+            hits.add(new Hit(cx, y, cw, h, m, s));
+        } else {
+            int gap = 6;
+            int cellW = (cw - gap) / 2;
+            for (int c = 0; c < row.size(); c++) {
+                Setting s = row.get(c);
+                int x = cx + c * (cellW + gap);
+                int w = c == row.size() - 1 ? cw - (cellW + gap) * c : cellW;
+                Render2D.round(ctx, x, y, w, ROW, MenuBackground.panel(Theme.CARD));
+                drawSetting(ctx, tr, s, x, y, w);
+                if (s == openMode) setModeAnchor(x, y, w);
+                hits.add(new Hit(x, y, w, ROW, m, s));
+            }
+        }
+    }
+
+    private void drawHelpTooltip(DrawContext ctx, TextRenderer tr, int mx, int my) {
+        if (detail == null || !inHelp(mx, my)) return;
+        String[][] rows = {
+                {"Версия: ", detail.version()},
+                {"YG?: ", detail.yg() ? "Да" : "Нет"},
+                {"Дата добавления: ", detail.addedDate() + " \u2022 " + detail.version()},
+                {"Автор: ", detail.author()}
+        };
+        int w = 0;
+        for (String[] r : rows) w = Math.max(w, tr.getWidth(r[0] + r[1]));
+        w += 16;
+        int h = rows.length * 10 + 8;
+        int tx = helpX() + HELP_SIZE - w;
+        tx = Math.max(rx + 2, Math.min(rx + rw - w - 2, tx));
+        int ty = helpY() + HELP_SIZE + 4;
+        if (ty + h > ry + rh - 2) ty = Math.max(ry + 2, helpY() - h - 4);
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 400f);
+        Render2D.round(ctx, tx, ty, w, h, 0xFF101016);
+        Render2D.outline(ctx, tx, ty, w, h, 0xFF3A3A55);
+        ctx.fill(tx + 1, ty + 3, tx + 3, ty + h - 3, Theme.ACCENT);
+        for (int i = 0; i < rows.length; i++) {
+            int ly = ty + 5 + i * 10;
+            ctx.drawText(tr, rows[i][0], tx + 8, ly, Theme.TEXT_DIM, false);
+            ctx.drawText(tr, rows[i][1], tx + 8 + tr.getWidth(rows[i][0]), ly, Theme.TEXT, false);
+        }
+        Compat.pop(ctx);
+    }
+
+    private void computeModeDropdown() {
+        if (openMode == null) return;
+        int n = openMode.modes.length;
+        int w = Math.max(40, Math.min(modeAnchorW, Math.max(40, rw - 4)));
+        int x = Math.max(rx + 2, Math.min(rx + rw - w - 2, modeAnchorX));
+        int maxRows = Math.max(1, (rh - 12) / MODE_ITEM);
+        int vis = Math.max(0, Math.min(n, maxRows));
+        int listH = vis * MODE_ITEM + 4;
+        int y = modeAnchorY + ROW + 1;
+        if (y + listH > ry + rh - 2) {
+            int up = modeAnchorY - listH - 2;
+            if (up >= ry + 2) y = up;
+            else y = Math.max(ry + 2, ry + rh - 2 - listH);
+        }
+        modeX = x;
+        modeY = y;
+        modeW = w;
+        modeVisible = vis;
+        modeH = listH;
+        int maxScroll = Math.max(0, n - vis);
+        modeScroll = Math.max(0, Math.min(maxScroll, modeScroll));
+    }
+
+    private boolean inModeDropdown(double mx, double my) {
+        return openMode != null && mx >= modeX && mx < modeX + modeW && my >= modeY && my < modeY + modeH;
+    }
+
+    private int modeIndexAt(double mx, double my) {
+        if (!inModeDropdown(mx, my)) return -1;
+        double rel = my - (modeY + 2);
+        if (rel < 0) return -1;
+        int r = (int) (rel / MODE_ITEM);
+        if (r < 0 || r >= modeVisible) return -1;
+        int idx = (int) Math.floor(modeScroll) + r;
+        if (idx < 0 || idx >= openMode.modes.length) return -1;
+        return idx;
+    }
+
+    private void drawModeDropdown(DrawContext ctx, TextRenderer tr, int mx, int my) {
+        if (openMode == null) return;
+        computeModeDropdown();
+        ModeSetting md = openMode;
+        int n = md.modes.length;
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 300f);
+        Render2D.round(ctx, modeX, modeY, modeW, modeH, 0xFF17171C);
+        Render2D.outline(ctx, modeX, modeY, modeW, modeH, 0xFF3A3A55);
+        int start = (int) Math.floor(modeScroll);
+        boolean scrollbar = n > modeVisible;
+        int textMax = modeW - 16 - (scrollbar ? 5 : 0);
+        String cur = md.get();
+        for (int r = 0; r < modeVisible; r++) {
+            int idx = start + r;
+            if (idx >= n) break;
+            int iy = modeY + 2 + r * MODE_ITEM;
+            boolean hov = mx >= modeX + 2 && mx < modeX + modeW - 2 && my >= iy && my < iy + MODE_ITEM;
+            boolean sel = md.modes[idx].equals(cur);
+            if (hov) Render2D.round(ctx, modeX + 2, iy, modeW - 4, MODE_ITEM, Theme.CARD_HI);
+            if (sel) ctx.fill(modeX + 2, iy + 3, modeX + 4, iy + MODE_ITEM - 3, Theme.ACCENT);
+            String label = tr.trimToWidth(md.modes[idx], Math.max(10, textMax));
+            ctx.drawText(tr, label, modeX + 8, iy + 4, sel || hov ? Theme.TEXT : 0xFFB4B4BE, false);
+        }
+        if (scrollbar) {
+            int trackY = modeY + 3, trackH = modeH - 6;
+            int thumbH = Math.max(8, (int) (trackH * modeVisible / (double) n));
+            int thumbY = trackY + (int) ((trackH - thumbH) * (modeScroll / Math.max(1, n - modeVisible)));
+            ctx.fill(modeX + modeW - 5, trackY, modeX + modeW - 3, trackY + trackH, 0x33FFFFFF);
+            ctx.fill(modeX + modeW - 5, thumbY, modeX + modeW - 3, thumbY + thumbH, 0xAAFFFFFF);
+        }
+        Compat.pop(ctx);
     }
 
     private void drawToggle(DrawContext ctx, int x, int y, boolean on) {
@@ -305,8 +544,27 @@ public final class ModuleListView {
         }
         if (editingText != null) stopEditing();
         if (mx < rx || mx >= rx + rw || my < ry || my >= ry + rh) return false;
+        ModeSetting justClosed = null;
+        if (openMode != null) {
+            computeModeDropdown();
+            if (inModeDropdown(mx, my)) {
+                if (button == 0) {
+                    int idx = modeIndexAt(mx, my);
+                    if (idx >= 0) {
+                        MenuSoundsModule.fire(MenuSounds.Action.CLICK);
+                        openMode.set(openMode.modes[idx]);
+                    }
+                }
+                openMode = null;
+                return true;
+            }
+            justClosed = openMode;
+            openMode = null;
+        }
+        if (embedded && button != 0) return true;
         if (detail != null) {
             if (my < ry + DETAIL_HEAD) {
+                if (inHelp((int) mx, (int) my)) return true;
                 if (button == 0 && mx < rx + 58 && my < ry + 16) closeDetail();
                 else if (button == 0 && mx >= rx + rw - 24 && my < ry + 16) toggle(detail);
                 else if (button == 1) closeDetail();
@@ -339,8 +597,13 @@ public final class ModuleListView {
                 MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                 bt.action.run();
             } else if (h.setting instanceof ModeSetting md) {
+                if (md == justClosed) return true;
                 MenuSoundsModule.fire(MenuSounds.Action.CLICK);
-                md.cycle();
+                openColor = null;
+                openMode = md;
+                setModeAnchor(h.x, h.y, h.w);
+                modeScroll = 0;
+                computeModeDropdown();
             } else if (h.setting instanceof ColorSetting cs) {
                 if (cs == openColor && my >= h.y + ROW) {
                     int bx = pickX + pickW + 6;
@@ -388,10 +651,22 @@ public final class ModuleListView {
         pickMode = 0;
     }
 
-    public void scroll(double vertical) { scroll -= vertical * 20; }
+    public void scroll(double vertical) {
+        if (openMode != null) {
+            computeModeDropdown();
+            int max = Math.max(0, openMode.modes.length - modeVisible);
+            if (max > 0) modeScroll = Math.max(0, Math.min(max, modeScroll - vertical));
+            return;
+        }
+        scroll -= vertical * 20;
+    }
 
     /** Назначение клавиши для KeybindSetting. true — клавиша поглощена. */
     public boolean keyPressed(int keyCode) {
+        if (openMode != null && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            openMode = null;
+            return true;
+        }
         if (editingText != null) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 stopEditing();

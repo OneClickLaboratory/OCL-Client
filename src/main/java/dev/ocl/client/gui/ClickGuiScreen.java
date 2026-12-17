@@ -57,6 +57,7 @@ public class ClickGuiScreen extends OclScreen {
     // выбор переживает закрытие меню
     private static Menu lastMenu;
     private static Cat lastCat;
+    private static String lastSearch = "";
     private static final Map<Cat, Tab> LAST_TAB = new HashMap<>();
     private static final Set<Object> OPEN = new HashSet<>();
 
@@ -70,7 +71,7 @@ public class ClickGuiScreen extends OclScreen {
     private Tab tab;
     private boolean dropdown;
     private boolean classicMode = MenuOptions.classic();
-    private String search = "";
+    private String search = lastSearch;
     private boolean searching;
     private double navScroll;
     private double stripScroll;
@@ -93,8 +94,14 @@ public class ClickGuiScreen extends OclScreen {
         MenuSoundsModule.fire(MenuSounds.Action.OPEN);
     }
 
+    private void setSearch(String value) {
+        search = value;
+        lastSearch = value;
+    }
+
     /** Открыть сразу на странице «Аккаунт» (например, кнопкой из главного меню). */
     public static ClickGuiScreen account(Screen parent) {
+        lastSearch = "";
         for (Menu m : MenuLayout.available()) {
             for (Cat c : m.cats) {
                 if ("account".equals(c.id)) {
@@ -105,6 +112,14 @@ public class ClickGuiScreen extends OclScreen {
             }
         }
         return new ClickGuiScreen(parent);
+    }
+
+    /** Открыть окно настроек функции (например, из контекстного меню HUD). */
+    public void openModuleDetail(Module m) {
+        if (m == null) return;
+        setSearch("");
+        searching = false;
+        view.openDetail(m);
     }
 
     @Override public boolean shouldPause() { return false; }
@@ -202,7 +217,7 @@ public class ClickGuiScreen extends OclScreen {
         cat = firstSelectable(m);
         lastCat = cat;
         tab = cat == null ? null : tabFor(cat);
-        search = "";
+        setSearch("");
         navScroll = 0;
         view.reset();
     }
@@ -217,7 +232,7 @@ public class ClickGuiScreen extends OclScreen {
         cat = c;
         lastCat = c;
         tab = tabFor(c);
-        search = "";
+        setSearch("");
         navScroll = 0;
         view.reset();
     }
@@ -582,7 +597,10 @@ public class ClickGuiScreen extends OclScreen {
         }
 
         boolean inContent = mx >= cx && mx < cx + cw && my >= cy && my < cy + ch;
-        if (!inContent) blurPage();
+        if (!inContent) {
+            blurPage();
+            view.closeDropdown();
+        }
 
         if (button == 0) for (NavHit h : stripHits) if (h.in(mx, my)) { h.action().accept(button); return true; }
         if (button <= 1) {
@@ -660,13 +678,13 @@ public class ClickGuiScreen extends OclScreen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (dropdown && keyCode == GLFW.GLFW_KEY_ESCAPE) { dropdown = false; return true; }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !searching && view.inDetail() && !view.isEditing()) { view.closeDetail(); return true; }
         if (view.keyPressed(keyCode)) return true;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !searching && view.inDetail() && !view.isEditing()) { view.closeDetail(); return true; }
         if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
                 && cat.pageInstance().keyPressed(keyCode, scanCode, modifiers)) return true;
         if (searching) {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
-                search = search.substring(0, search.length() - 1);
+                setSearch(search.substring(0, search.length() - 1));
                 view.reset();
                 return true;
             }
@@ -685,7 +703,7 @@ public class ClickGuiScreen extends OclScreen {
         if (search.isEmpty() && !searching && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null
                 && cat.pageInstance().charTyped(chr, modifiers)) return true;
         if (searching && chr >= 32 && search.length() < 20) {
-            search += chr;
+            setSearch(search + chr);
             view.reset();
             return true;
         }

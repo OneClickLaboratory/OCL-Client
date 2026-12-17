@@ -35,6 +35,7 @@ public class FrameSyncModule extends Module {
     public FrameSyncModule() {
         super("FrameSync", "Синхронизация кадров с монитором: лишние кадры не рисуются — меньше нагрузки на видеокарту и ровнее кадры", Category.RENDER);
         INSTANCE = this;
+        setStatus(Status.NEW);
     }
 
     @Override

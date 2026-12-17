@@ -255,7 +255,14 @@ public final class ModuleManager {
             if (!m.isEnabled()) continue;
             if (m.isMovable()) {
                 Compat.push(ctx);
-                Compat.translate(ctx, (float) m.hudOffX(), (float) m.hudOffY(), 0f);
+                float scale = m.hudScaleFactor();
+                int[] b = m.hudBounds();
+                if (scale != 1f && b != null) {
+                    Compat.translate(ctx, m.hudOffX() + b[0] * (1f - scale), m.hudOffY() + b[1] * (1f - scale), 0f);
+                    Compat.scale(ctx, scale, scale, 1.0);
+                } else {
+                    Compat.translate(ctx, m.hudOffX(), m.hudOffY(), 0f);
+                }
                 m.renderHud(ctx);
                 Compat.pop(ctx);
             } else {

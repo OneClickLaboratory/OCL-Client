@@ -70,6 +70,7 @@ public class EnchantHelperModule extends Module {
     public EnchantHelperModule() {
         super("Enchant helper", "Быстрое зачарование предмета в руке и брони по клавише", Category.PLAYER);
         INSTANCE = this;
+        setStatus(Status.UPDATED);
         setEnabled(true);
         add(new ButtonSetting("Открыть меню зачарований", this::openMenu));
     }

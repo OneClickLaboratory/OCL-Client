@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ClientPlayNetworkHandlerMixin",
+    "ClientWorldMixin",
     "HandledScreenMixin",
     "TextVisitFactoryMixin",
     "ChatHudMixin",
@@ -20,6 +21,7 @@
     "GameRendererNightVisionMixin",
     "ModelMixin",
     "GameRendererFrameMixin",
+    "FrameSyncMixin",
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
     "PlayerEntityRenderStateMixin",
@@ -49,7 +51,8 @@
     "ChatHudInvoker",
     "ChatHudBlurMixin",
     "BobberHideMixin",
-    "CloudRendererMixin"
+    "CloudRendererMixin",
+    "WindowBorderlessMixin"
   ],
   "injectors": {
     "defaultRequire": 0
