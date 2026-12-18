@@ -8,6 +8,7 @@ import dev.ocl.client.gui.menu.pages.AccountPage;
 import dev.ocl.client.gui.menu.pages.BuilderPalettePage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
+import dev.ocl.client.gui.menu.pages.CloudPage;
 import dev.ocl.client.gui.menu.pages.AnimationsPage;
 import dev.ocl.client.gui.menu.pages.InterfacePage;
 import dev.ocl.client.gui.menu.pages.LightPage;
@@ -234,6 +235,9 @@ public final class MenuLayout {
 
         // 4. Конфиги
         main.cat("configs", "Конфиги", "cloud").page(ConfigsPage::new);
+
+        // 4b. Облако: сохранение и загрузка данных через GitHub
+        main.cat("cloud", "Облако", "cloud").page(CloudPage::new);
 
         // 4a. Структура меню: вырезание категорий, групп, вкладок и функций
         main.cat("layout", "Структура меню", "gamepad").page(LayoutEditorPage::new);

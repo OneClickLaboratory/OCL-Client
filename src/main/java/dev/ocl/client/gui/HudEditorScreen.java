@@ -89,6 +89,12 @@ public class HudEditorScreen extends OclScreen {
     private double gridScroll;
     private int gridContentHeight;
 
+    // Сворачивание панели редактора за левый край экрана и кнопка возврата внизу.
+    private boolean toolbarCollapsed;
+    private float toolbarCollapse; // 0 — открыта, 1 — свёрнута
+    private long toolbarAnimNanos;
+    private static final int RESTORE_W = 48, RESTORE_H = 18;
+
     public HudEditorScreen() { super(Text.literal("Редактор HUD")); }
 
     @Override public boolean shouldPause() { return false; }
@@ -213,6 +219,10 @@ public class HudEditorScreen extends OclScreen {
     private int panelW() { return Math.min(PW, width - 16); }
     private int panelX() { return (width - panelW()) / 2; }
     private int panelY() { return (height - PH) / 2; }
+    private int toolbarOffsetX() { return -Math.round((panelX() + panelW() + 16) * toolbarCollapse); }
+    private int toolbarPx() { return panelX() + toolbarOffsetX(); }
+    private int restoreX() { return width / 2 - RESTORE_W / 2; }
+    private int restoreY() { return height - RESTORE_H - 28; }
 
     private int modalW() { return Math.min(MPW, width - 16); }
     private int modalH() { return Math.min(MPH, height - 16); }
@@ -273,6 +283,7 @@ public class HudEditorScreen extends OclScreen {
 
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
+        updateToolbarAnimation();
         if (settingsModule != null) updatePreviewPosition(settingsModule);
         // Затемняем только фон игры; сами HUD-элементы рисуем после заливки, в полную яркость.
         ctx.fill(0, 0, width, height, 0x50000000);
@@ -323,7 +334,8 @@ public class HudEditorScreen extends OclScreen {
         } else if (settingsModule != null) {
             drawHudSettings(ctx, mx, my);
         } else {
-            drawToolbar(ctx, mx, my);
+            if (toolbarCollapse < 0.999f) drawToolbar(ctx, mx, my);
+            if (toolbarCollapsed && toolbarCollapse > 0.35f) drawRestoreButton(ctx, mx, my);
             drawContextMenu(ctx, mx, my);
             if (!notice.isEmpty() && now < noticeUntil) {
                 int nw = textRenderer.getWidth(notice) + 18;
@@ -336,18 +348,48 @@ public class HudEditorScreen extends OclScreen {
         }
     }
 
+    private void updateToolbarAnimation() {
+        long now = System.nanoTime();
+        if (toolbarAnimNanos == 0) {
+            toolbarAnimNanos = now;
+            return;
+        }
+        float dt = Math.min(0.1f, (now - toolbarAnimNanos) / 1_000_000_000f);
+        toolbarAnimNanos = now;
+        float target = toolbarCollapsed ? 1f : 0f;
+        float step = dt * 7f;
+        if (toolbarCollapse < target) toolbarCollapse = Math.min(target, toolbarCollapse + step);
+        else if (toolbarCollapse > target) toolbarCollapse = Math.max(target, toolbarCollapse - step);
+    }
+
     private void drawToolbar(DrawContext ctx, int mx, int my) {
-        int pw = panelW(), px = panelX(), py = panelY();
+        int pw = panelW(), px = toolbarPx(), py = panelY();
+        int cx = px + pw / 2;
         // непрозрачный фон: под панелью не должно просвечивать названия HUD-блоков
         Render2D.round(ctx, px, py, pw, PH, 0xFF141418);
         Render2D.outline(ctx, px, py, pw, PH, 0xFF34343E);
-        ctx.drawCenteredTextWithShadow(textRenderer, "Редактор HUD", width / 2, py + 5, Theme.TEXT);
+        ctx.drawCenteredTextWithShadow(textRenderer, "Редактор HUD", cx, py + 5, Theme.TEXT);
         ctx.drawCenteredTextWithShadow(textRenderer, "ЛКМ — тянуть  |  ПКМ — меню  |  Shift — без магнита  |  Esc — готово",
-                width / 2, py + 17, Theme.TEXT_DIM);
+                cx, py + 17, Theme.TEXT_DIM);
+
+        // Кнопка-стрелочка сворачивания панели за экран.
+        int colX = px + 7, colY = py + 5;
+        boolean colHov = inRect(mx, my, colX, colY, 14, 14);
+        Render2D.round(ctx, colX, colY, 14, 14, colHov ? Theme.ACCENT : Theme.CARD_HI);
+        ctx.drawCenteredTextWithShadow(textRenderer, "<", colX + 7, colY + 3, Theme.TEXT);
+
         button(ctx, px + 10, py + 30, 104, "Сбросить всё", mx, my, false);
         int addW = 124, addX = px + (pw - addW) / 2;
         button(ctx, addX, py + 30, addW, "+ Добавить HUD", mx, my, true);
         button(ctx, px + pw - 114, py + 30, 104, "Готово", mx, my, false);
+    }
+
+    private void drawRestoreButton(DrawContext ctx, int mx, int my) {
+        int x = restoreX(), y = restoreY();
+        boolean hov = inRect(mx, my, x, y, RESTORE_W, RESTORE_H);
+        Render2D.round(ctx, x, y, RESTORE_W, RESTORE_H, hov ? Theme.ACCENT : 0xEE1A1A22);
+        Render2D.outline(ctx, x, y, RESTORE_W, RESTORE_H, Theme.ACCENT);
+        ctx.drawCenteredTextWithShadow(textRenderer, "HUD", x + RESTORE_W / 2, y + 5, Theme.TEXT);
     }
 
     private void button(DrawContext ctx, int x, int y, int w, String t, int mx, int my, boolean accent) {
@@ -489,6 +531,8 @@ public class HudEditorScreen extends OclScreen {
         contextModule = null;
         contextHits.clear();
         addOpen = false;
+        toolbarCollapsed = false;
+        toolbarCollapse = 0f;
         settingsModule = m;
         settingsTab = 0;
         styleSubTab = 0;
@@ -728,6 +772,8 @@ public class HudEditorScreen extends OclScreen {
 
     private void openAdd() {
         addOpen = true;
+        toolbarCollapsed = false;
+        toolbarCollapse = 0f;
         searching = true;
         search = "";
         tab = new Tab("Все", null, true, false);
@@ -873,21 +919,35 @@ public class HudEditorScreen extends OclScreen {
             contextModule = null;
             if (button != 1) return true;
         }
-        int pw = panelW(), px = panelX(), py = panelY();
+        int pw = panelW(), px = toolbarPx(), py = panelY();
         int addW = 124, addX = px + (pw - addW) / 2;
-        if (button == 0 && inRect(mx, my, px + 10, py + 30, 104, 14)) {
-            for (Module m : ModuleManager.all()) if (m.isMovable()) m.setHudOffset(0, 0);
-            return true;
+        if (toolbarCollapsed) {
+            if (button == 0 && inRect(mx, my, restoreX(), restoreY(), RESTORE_W, RESTORE_H)) {
+                toolbarCollapsed = false;
+                return true;
+            }
+        } else {
+            if (button == 0 && inRect(mx, my, px + 7, py + 5, 14, 14)) {
+                toolbarCollapsed = true;
+                dragging = null;
+                contextModule = null;
+                contextHits.clear();
+                return true;
+            }
+            if (button == 0 && inRect(mx, my, px + 10, py + 30, 104, 14)) {
+                for (Module m : ModuleManager.all()) if (m.isMovable()) m.setHudOffset(0, 0);
+                return true;
+            }
+            if (button == 0 && inRect(mx, my, addX, py + 30, addW, 14)) {
+                openAdd();
+                return true;
+            }
+            if (button == 0 && inRect(mx, my, px + pw - 114, py + 30, 104, 14)) {
+                close();
+                return true;
+            }
+            if (inRect(mx, my, px, py, pw, PH)) return true;
         }
-        if (button == 0 && inRect(mx, my, addX, py + 30, addW, 14)) {
-            openAdd();
-            return true;
-        }
-        if (button == 0 && inRect(mx, my, px + pw - 114, py + 30, 104, 14)) {
-            close();
-            return true;
-        }
-        if (inRect(mx, my, px, py, pw, PH)) return true;
 
         List<Module> list = movable();
         for (int i = list.size() - 1; i >= 0; i--) {

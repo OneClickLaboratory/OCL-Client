@@ -142,6 +142,11 @@ public final class AccountManager {
         return true;
     }
 
+    /** Сбрасывает кэш, чтобы подхватить accounts.json, загруженный из облака. */
+    public static void reload() {
+        state = null;
+    }
+
     /** Запоминает сессию лаунчера, чтобы к ней можно было вернуться из меню. */
     public static void captureLauncherSession() {
         MinecraftClient mc = MinecraftClient.getInstance();
