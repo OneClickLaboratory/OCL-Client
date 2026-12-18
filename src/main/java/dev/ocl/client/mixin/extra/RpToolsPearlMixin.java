@@ -1,0 +1,44 @@
+package dev.ocl.client.mixin.extra;
+
+import dev.ocl.client.module.render.RpToolsModule;
+import dev.ocl.client.util.RpToolsScaleState;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.entity.FlyingItemEntityRenderer;
+import net.minecraft.client.render.entity.state.FlyingItemEntityRenderState;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Большая жемчужина Края в полёте (1.21.4). */
+@Mixin(FlyingItemEntityRenderer.class)
+public class RpToolsPearlMixin {
+    @Inject(method = "updateRenderState(Lnet/minecraft/entity/Entity;Lnet/minecraft/client/render/entity/state/FlyingItemEntityRenderState;F)V",
+            at = @At("RETURN"), require = 0)
+    private void ocl$update(Entity entity, FlyingItemEntityRenderState state, float tickDelta, CallbackInfo ci) {
+        float scale = entity instanceof EnderPearlEntity && RpToolsModule.pearlActive()
+                ? RpToolsModule.pearlFactor() : 1f;
+        ((RpToolsScaleState) state).ocl$rpScale(scale);
+    }
+
+    @Inject(method = "render(Lnet/minecraft/client/render/entity/state/FlyingItemEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            at = @At("HEAD"), require = 0)
+    private void ocl$renderBegin(FlyingItemEntityRenderState state, MatrixStack matrices,
+                                 VertexConsumerProvider consumers, int light, CallbackInfo ci) {
+        float scale = ((RpToolsScaleState) state).ocl$rpScale();
+        if (scale != 1f) {
+            matrices.push();
+            matrices.scale(scale, scale, scale);
+        }
+    }
+
+    @Inject(method = "render(Lnet/minecraft/client/render/entity/state/FlyingItemEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            at = @At("RETURN"), require = 0)
+    private void ocl$renderEnd(FlyingItemEntityRenderState state, MatrixStack matrices,
+                               VertexConsumerProvider consumers, int light, CallbackInfo ci) {
+        if (((RpToolsScaleState) state).ocl$rpScale() != 1f) matrices.pop();
+    }
+}

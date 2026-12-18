@@ -24,6 +24,7 @@ import dev.ocl.client.module.hud.CoordinatesHud;
 import dev.ocl.client.module.hud.ConsumablesHud;
 import dev.ocl.client.module.hud.CpsHud;
 import dev.ocl.client.module.hud.FpsPingHud;
+import dev.ocl.client.module.hud.HealthPointHud;
 import dev.ocl.client.module.hud.ItemCounterHud;
 import dev.ocl.client.module.hud.PotionHud;
 import dev.ocl.client.module.hud.WatermarkHud;
@@ -78,6 +79,7 @@ import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.HitBoxModule;
 import dev.ocl.client.module.render.HitColorModule;
 import dev.ocl.client.module.render.HitRadiusModule;
+import dev.ocl.client.module.render.RpToolsModule;
 import dev.ocl.client.module.render.StretchModule;
 import dev.ocl.client.module.player.PickupLogHud;
 import dev.ocl.client.module.player.SpeedHud;
@@ -116,6 +118,7 @@ public final class ModuleManager {
     public static void init() {
         register(new WatermarkHud());
         register(new FpsPingHud());
+        register(new HealthPointHud());
         register(new CoordinatesHud());
         register(new CpsHud());
         register(new ArmorHud());
@@ -148,6 +151,7 @@ public final class ModuleManager {
         register(new HitBoxModule());
         register(new HitRadiusModule());
         register(new HitColorModule());
+        register(new RpToolsModule());
         register(new ColorFilterModule());
         register(new StretchModule());
         // Игрок / движение
@@ -224,6 +228,7 @@ public final class ModuleManager {
         register(new dev.ocl.client.module.misc.MultiHotbarModule());
         register(new dev.ocl.client.module.misc.HotbarDragModule());
         register(new dev.ocl.client.module.misc.FastXpModule());
+        register(new dev.ocl.client.module.player.FastPlaceModule());
         register(new dev.ocl.client.module.misc.DeathSorterModule());
         register(new dev.ocl.client.module.misc.HighlighterModule());
     }

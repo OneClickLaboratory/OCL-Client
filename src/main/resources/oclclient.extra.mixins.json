@@ -56,7 +56,13 @@
     "BobberHideMixin",
     "CloudRendererMixin",
     "KeepSneakScreenMixin",
-    "WindowBorderlessMixin"
+    "WindowBorderlessMixin",
+    "RpToolsFlyingStateMixin",
+    "RpToolsGroundStateMixin",
+    "RpToolsPearlMixin",
+    "RpToolsGroundMixin",
+    "CreativeInventoryScreenMixin",
+    "LanguageManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 0

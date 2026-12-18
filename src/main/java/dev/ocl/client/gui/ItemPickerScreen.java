@@ -1,6 +1,7 @@
 package dev.ocl.client.gui;
 
 import dev.ocl.client.util.ItemLists;
+import dev.ocl.client.util.LangSearchIndex;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -82,8 +83,7 @@ public class ItemPickerScreen extends OclScreen {
         shown = new ArrayList<>();
         for (ItemStack s : all) {
             if (onlySelected && !selected.contains(id(s))) continue;
-            if (!q.isEmpty() && !s.getName().getString().toLowerCase(Locale.ROOT).contains(q)
-                    && !id(s).contains(q)) continue;
+            if (!LangSearchIndex.matches(s, q)) continue;
             shown.add(s);
         }
     }

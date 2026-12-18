@@ -19,3 +19,14 @@ dev/ocl/client/mixin/extra/HudTextWidthMixin.java
 
 dev/ocl/client/mixin/extra/SmoothFontMixin.java
 dev/ocl/client/module/hud/ConsumablesHud.java
+# RP tools (на 1.21.x)
+dev/ocl/client/module/render/RpToolsModule.java
+dev/ocl/client/gui/RpToolsScreen.java
+dev/ocl/client/util/RpToolsScaleState.java
+dev/ocl/client/util/LangSearchIndex.java
+dev/ocl/client/mixin/extra/RpToolsFlyingStateMixin.java
+dev/ocl/client/mixin/extra/RpToolsGroundStateMixin.java
+dev/ocl/client/mixin/extra/RpToolsPearlMixin.java
+dev/ocl/client/mixin/extra/RpToolsGroundMixin.java
+dev/ocl/client/mixin/extra/CreativeInventoryScreenMixin.java
+dev/ocl/client/mixin/extra/LanguageManagerMixin.java
