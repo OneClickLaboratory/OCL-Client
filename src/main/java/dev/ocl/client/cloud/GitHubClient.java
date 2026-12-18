@@ -49,6 +49,7 @@ final class GitHubClient {
     private final String token;
     private final HttpClient http;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
+    private final Gson gsonNulls = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
 
     GitHubClient(String repoSpec, String token) {
         String[] parts = parseRepo(repoSpec);
@@ -415,7 +416,13 @@ final class GitHubClient {
             }
         }
         body.add("tree", tree);
-        JsonObject res = json(sendString(request(repoPath() + "/git/trees").POST(jsonBody(body)).build()));
+        // serializeNulls обязателен: "sha": null в элементе дерева означает удаление файла,
+        // а обычный Gson выбрасывает null-поля JsonObject.
+        HttpRequest req = request(repoPath() + "/git/trees")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(gsonNulls.toJson(body), StandardCharsets.UTF_8))
+                .build();
+        JsonObject res = json(sendString(req));
         if (!res.has("sha") || res.get("sha").isJsonNull()) {
             throw new IOException("GitHub не вернул SHA дерева");
         }
