@@ -113,5 +113,14 @@ public final class MenuModel {
         public void filesDropped(java.util.List<java.nio.file.Path> paths) {}
         /** Страница потеряла фокус (переключили категорию или кликнули в другое место). */
         public void blur() {}
+
+        /** Страница использует левую колонку навигации для собственных вкладок. */
+        public boolean usesNav() { return false; }
+
+        /** Отрисовка вкладок страницы в левой колонке навигации. */
+        public void renderNav(PageContext nav, int mx, int my) {}
+
+        /** Клик по вкладке страницы в левой колонке навигации. */
+        public boolean navClicked(PageContext nav, double mx, double my, int button) { return false; }
     }
 }

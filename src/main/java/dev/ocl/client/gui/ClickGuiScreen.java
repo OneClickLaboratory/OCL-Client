@@ -365,6 +365,7 @@ public class ClickGuiScreen extends OclScreen {
         if (!classicMode) drawTopBar(ctx, mx, my);
         drawStrip(ctx, mx, my);
         drawNav(ctx, mx, my);
+        if (pageNavActive()) cat.pageInstance().renderNav(pageNavContext(ctx), mx, my);
         drawBottomLeft(ctx, mx, my);
 
         // заголовок и содержимое
@@ -761,6 +762,8 @@ public class ClickGuiScreen extends OclScreen {
             }
         }
 
+        if (pageNavActive() && cat.pageInstance().navClicked(pageNavContext(null), mx, my, button)) return true;
+
         if (inContent) {
             if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {
                 if (cat.pageInstance().mouseClicked(new PageContext(null, textRenderer, cx, cy, cw, ch), mx, my, button)) return true;
@@ -804,6 +807,15 @@ public class ClickGuiScreen extends OclScreen {
 
     private boolean pageActive() {
         return search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null;
+    }
+
+    /** У страницы есть собственные вкладки в левой колонке навигации. */
+    private boolean pageNavActive() {
+        return pageActive() && cat.pageInstance().usesNav();
+    }
+
+    private PageContext pageNavContext(DrawContext ctx) {
+        return new PageContext(ctx, textRenderer, x0 + STRIP, navTop, navWidth(), navBottom - navTop);
     }
 
     @Override

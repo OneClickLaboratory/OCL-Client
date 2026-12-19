@@ -1,6 +1,7 @@
 package dev.ocl.client.gui.menu.pages;
 
 import dev.ocl.client.gui.Theme;
+import dev.ocl.client.gui.menu.Icons;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.MenuOptions;
@@ -8,9 +9,11 @@ import dev.ocl.client.gui.menu.PageContext;
 import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.Render2D;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Util;
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.OrderedText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Files;
@@ -19,7 +22,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Настройки меню: вид, иконки, плавная прокрутка, фон и затемнение. */
+/** Настройки меню: вкладки «Меню», «Иконки» и «Фон» в левой колонке. */
 public final class SettingsPage extends MenuModel.Page {
     private record Hit(int x, int y, int w, int h, Runnable action) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -27,8 +30,16 @@ public final class SettingsPage extends MenuModel.Page {
 
     private static final int ROW_GAP = 34;
     private static final int ITEM_H = 16;
+    private static final int NAV_ROW_H = 22;
+    private static final int NAV_ROW_STEP = 24;
+    private static final int NAV_TILE = 22;
+    private static final int NAV_ICON = 16;
+    private static final int NAV_ICON_STEP = 26;
+    private static final String[] TABS = {"Меню", "Иконки", "Фон"};
+    private static final String[] TAB_ICONS = {"tab_menu", "tab_icons", "tab_bg"};
 
     private final List<Hit> hits = new ArrayList<>();
+    private final List<Hit> navHits = new ArrayList<>();
     private final SmoothScroll scroll = new SmoothScroll();
     private final SmoothScroll bgScroll = new SmoothScroll();
     private List<String> files = List.of();
@@ -38,10 +49,81 @@ public final class SettingsPage extends MenuModel.Page {
     private boolean dragging;
     private int sx, sw, sy;
 
+    private int tab;
     private boolean bgOpen;
     private int bgRowX, bgRowY, bgRowW;
     private int bgX, bgY, bgW, bgH, bgVisible;
     private double bgMax;
+
+    // ================================================================ вкладки в навигации
+
+    @Override
+    public boolean usesNav() { return true; }
+
+    @Override
+    public void renderNav(PageContext nav, int mx, int my) {
+        DrawContext ctx = nav.ctx();
+        TextRenderer tr = nav.tr();
+        navHits.clear();
+        ctx.enableScissor(nav.x(), nav.y(), nav.x() + nav.w(), nav.y() + nav.h());
+        if (nav.w() >= 80) {
+            int rx = nav.x() + 6, rw = nav.w() - 12;
+            int ry = nav.y() + 4;
+            for (int i = 0; i < TABS.length; i++) {
+                boolean sel = tab == i;
+                boolean hov = mx >= rx && mx < rx + rw && my >= ry && my < ry + NAV_ROW_H;
+                int base = sel ? Theme.CARD_HI : MenuBackground.panel(Theme.CARD);
+                Render2D.round(ctx, rx, ry, rw, NAV_ROW_H, sel || hov ? Theme.CARD_HI : base);
+                if (sel) ctx.fill(rx + 1, ry + 4, rx + 3, ry + NAV_ROW_H - 4, Theme.ACCENT);
+                Icons.draw(ctx, TAB_ICONS[i], rx + 6, ry + (NAV_ROW_H - NAV_ICON) / 2, NAV_ICON,
+                        sel ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
+                String label = tr.trimToWidth(TABS[i], rw - 36);
+                ctx.drawText(tr, label, rx + 28, ry + (NAV_ROW_H - 8) / 2 + 1,
+                        sel ? Theme.TEXT : hov ? 0xFFDDDDE4 : 0xFFD0D0D8, false);
+                final int idx = i;
+                navHits.add(new Hit(rx, ry, rw, NAV_ROW_H, () -> switchTab(idx)));
+                ry += NAV_ROW_STEP;
+            }
+        } else {
+            int tx = nav.x() + (nav.w() - NAV_TILE) / 2;
+            int ty = nav.y() + 4;
+            for (int i = 0; i < TABS.length; i++) {
+                boolean sel = tab == i;
+                boolean hov = mx >= tx && mx < tx + NAV_TILE && my >= ty && my < ty + NAV_TILE;
+                int tileBg = sel ? 0xFF22222A : hov ? MenuBackground.panel(Theme.CARD_HI) : MenuBackground.panel(Theme.CARD);
+                Render2D.round(ctx, tx, ty, NAV_TILE, NAV_TILE, tileBg);
+                Icons.draw(ctx, TAB_ICONS[i], tx + (NAV_TILE - NAV_ICON) / 2, ty + (NAV_TILE - NAV_ICON) / 2, NAV_ICON,
+                        sel ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
+                if (sel) ctx.fill(nav.x() + 1, ty + 3, nav.x() + 3, ty + NAV_TILE - 3, Theme.ACCENT);
+                final int idx = i;
+                navHits.add(new Hit(tx, ty, NAV_TILE, NAV_TILE, () -> switchTab(idx)));
+                ty += NAV_ICON_STEP;
+            }
+        }
+        ctx.disableScissor();
+    }
+
+    @Override
+    public boolean navClicked(PageContext nav, double mx, double my, int button) {
+        if (button != 0) return false;
+        for (Hit h : navHits) {
+            if (h.in(mx, my)) {
+                h.action().run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void switchTab(int idx) {
+        if (tab == idx) return;
+        tab = idx;
+        bgOpen = false;
+        scroll.reset();
+        contentHeight = 0;
+    }
+
+    // ================================================================ содержимое
 
     @Override
     public void render(PageContext c, int mx, int my) {
@@ -58,41 +140,78 @@ public final class SettingsPage extends MenuModel.Page {
 
         int x = c.x(), viewTop = c.y(), viewH = c.h(), w = c.w();
         int offset = (int) scroll.update(Math.max(0, contentHeight - viewH));
-        int y = viewTop - offset - 2;
+        int y = viewTop - offset;
 
         ctx.enableScissor(x, viewTop, x + w, viewTop + viewH);
+        if (tab == 0) {
+            // переключатель старого меню
+            toggle(ctx, tr, x, y, w, "Использовать старое меню",
+                    "Только категории и вкладки: без групп, подвкладок и выбора меню",
+                    MenuOptions.classic(), () -> MenuOptions.setClassic(!MenuOptions.classic()));
+            y += ROW_GAP;
 
-        // переключатель старого меню
-        toggle(ctx, tr, x, y, w, "Использовать старое меню",
-                "Только категории и вкладки: без групп, подвкладок и выбора меню",
-                MenuOptions.classic(), () -> MenuOptions.setClassic(!MenuOptions.classic()));
-        y += ROW_GAP;
+            // показ количества функций у групп
+            toggle(ctx, tr, x, y, w, "Показывать количество функций",
+                    "Счётчики функций у групп в меню",
+                    MenuOptions.counts(), () -> MenuOptions.setCounts(!MenuOptions.counts()));
+            y += ROW_GAP;
 
-        // показ количества функций у групп
-        toggle(ctx, tr, x, y, w, "Показывать количество функций",
-                "Счётчики функций у групп в меню",
-                MenuOptions.counts(), () -> MenuOptions.setCounts(!MenuOptions.counts()));
-        y += ROW_GAP;
+            // сворачивание вкладок в иконки
+            toggle(ctx, tr, x, y, w, "Сворачивать вкладки в иконки",
+                    "Только иконки групп; все функции группы показываются сразу",
+                    MenuOptions.navCollapsed(), () -> MenuOptions.setNavCollapsed(!MenuOptions.navCollapsed()));
+            y += ROW_GAP;
 
-        // выбор набора иконок
-        selector(ctx, tr, x, y, w, "Иконки меню",
-                "Набор иконок категорий и групп",
-                new String[]{"OCL", "Google"}, MenuOptions.googleIcons() ? 1 : 0,
-                i -> MenuOptions.setGoogleIcons(i == 1));
-        y += ROW_GAP;
+            // плавная прокрутка
+            toggle(ctx, tr, x, y, w, "Плавная прокрутка",
+                    "Плавное листание списков и меню вместо резкого",
+                    MenuOptions.smoothScroll(), () -> MenuOptions.setSmoothScroll(!MenuOptions.smoothScroll()));
+            y += ROW_GAP;
+        } else if (tab == 1) {
+            // выбор набора иконок
+            ctx.drawText(tr, "Набор иконок меню", x + 2, y + 2, Theme.TEXT, false);
+            y += 14;
+            boolean google = MenuOptions.googleIcons();
+            y = iconCard(ctx, tr, x, y, w, "Google Material",
+                    "Своя иконка у каждой категории и групп", google, mx, my,
+                    () -> MenuOptions.setGoogleIcons(true));
+            y += 6;
+            y = iconCard(ctx, tr, x, y, w, "OCL",
+                    "Оригинальные иконки OCL Client", !google, mx, my,
+                    () -> MenuOptions.setGoogleIcons(false));
+            y += 8;
+            y = drawWrapped(ctx, tr, "Иконки меняются сразу. Набор «Google» использует Material Symbols: у каждой категории и группы своя иконка.",
+                    x + 2, y, w - 4, Theme.TEXT_DIM);
+            y += 2;
+        } else {
+            renderBackgroundTab(ctx, tr, x, y, w, mx, my);
+        }
+        ctx.disableScissor();
+        contentHeight = (y + offset) - viewTop + 2;
 
-        // сворачивание вкладок в иконки
-        toggle(ctx, tr, x, y, w, "Сворачивать вкладки в иконки",
-                "Только иконки групп; все функции группы показываются сразу",
-                MenuOptions.navCollapsed(), () -> MenuOptions.setNavCollapsed(!MenuOptions.navCollapsed()));
-        y += ROW_GAP;
+        if (tab == 2 && bgOpen) drawBgDropdown(ctx, tr, c, mx, my);
+    }
 
-        // плавная прокрутка
-        toggle(ctx, tr, x, y, w, "Плавная прокрутка",
-                "Плавное листание списков и меню вместо резкого",
-                MenuOptions.smoothScroll(), () -> MenuOptions.setSmoothScroll(!MenuOptions.smoothScroll()));
-        y += ROW_GAP;
+    /** Карточка выбора набора иконок. */
+    private int iconCard(DrawContext ctx, TextRenderer tr, int x, int y, int w, String title, String sub,
+                         boolean sel, int mx, int my, Runnable action) {
+        final int h = 46;
+        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
+        Render2D.round(ctx, x, y, w, h, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
+        if (sel) {
+            Render2D.outline(ctx, x, y, w, h, Theme.ACCENT);
+            ctx.fill(x + 1, y + 5, x + 3, y + h - 5, Theme.ACCENT);
+        }
+        ctx.drawText(tr, title, x + 12, y + 9, sel ? Theme.TEXT : 0xFFDDDDE4, false);
+        ctx.drawText(tr, tr.trimToWidth(sub, w - 48), x + 12, y + 24, 0xFF6E6E78, false);
+        int bx = x + w - 22, by = y + (h - 10) / 2;
+        Render2D.round(ctx, bx, by, 10, 10, sel ? Theme.ACCENT : Theme.OFF);
+        if (sel) ctx.fill(bx + 3, by + 3, bx + 7, by + 7, Theme.TEXT);
+        hits.add(new Hit(x, y, w, h, action));
+        return y + h;
+    }
 
+    private void renderBackgroundTab(DrawContext ctx, TextRenderer tr, int x, int y, int w, int mx, int my) {
         // выбор фона: селектор со списком
         bgRowX = x;
         bgRowY = y;
@@ -114,10 +233,14 @@ public final class SettingsPage extends MenuModel.Page {
 
         // кнопки
         int bw = (w - 8) / 2;
-        button(ctx, tr, x, y, bw, 16, "Открыть папку с фонами", mx, my, () -> {
+        String openLabel = tr.getWidth("Открыть папку с фонами") <= bw - 8 ? "Открыть папку с фонами" : "Открыть папку";
+        button(ctx, tr, x, y, bw, 16, openLabel, mx, my, () -> {
             try { Util.getOperatingSystem().open(MenuBackground.dir().toFile()); } catch (Throwable ignored) {}
         });
-        button(ctx, tr, x + bw + 8, y, bw, 16, "Убрать фон", mx, my, () -> MenuBackground.select(""));
+        button(ctx, tr, x + bw + 8, y, bw, 16, "Убрать фон", mx, my, () -> {
+            MenuBackground.select("");
+            bgOpen = false;
+        });
         y += 24;
 
         // затемнение
@@ -139,14 +262,9 @@ public final class SettingsPage extends MenuModel.Page {
         int infoColor = Theme.TEXT_DIM;
         if (MenuBackground.isLoading()) info = "Загрузка фона…";
         else if (!MenuBackground.error().isEmpty()) { info = MenuBackground.error(); infoColor = 0xFFFF6B6B; }
-        else info = "Положи PNG / JPG / GIF в папку или перетащи файл в это окно";
+        else info = "PNG / JPG / GIF — в папку или перетащи в окно";
         ctx.drawText(tr, tr.trimToWidth(info, w - 4), x + 2, y, infoColor, false);
         y += 14;
-
-        ctx.disableScissor();
-        contentHeight = (y + offset) - viewTop + 2;
-
-        if (bgOpen) drawBgDropdown(ctx, tr, c, mx, my);
     }
 
     /** Выпадающий список фонов поверх содержимого страницы. */
@@ -204,6 +322,15 @@ public final class SettingsPage extends MenuModel.Page {
         Compat.pop(ctx);
     }
 
+    private int drawWrapped(DrawContext ctx, TextRenderer tr, String text, int x, int y, int w, int color) {
+        if (w <= 0) return y;
+        for (OrderedText line : tr.wrapLines(Text.literal(text), w)) {
+            ctx.drawText(tr, line, x, y, color, false);
+            y += 10;
+        }
+        return y;
+    }
+
     private void toggle(DrawContext ctx, TextRenderer tr, int x, int y, int w, String title, String sub, boolean on, Runnable a) {
         Render2D.round(ctx, x, y, w, 30, MenuBackground.panel(Theme.CARD));
         ctx.drawText(tr, title, x + 8, y + 6, Theme.TEXT, false);
@@ -213,23 +340,6 @@ public final class SettingsPage extends MenuModel.Page {
         int kx = on ? tx + 10 : tx + 1;
         ctx.fill(kx, ty + 1, kx + 7, ty + 8, Theme.TEXT);
         hits.add(new Hit(x, y, w, 30, a));
-    }
-
-    private void selector(DrawContext ctx, TextRenderer tr, int x, int y, int w, String title, String sub,
-                          String[] options, int selected, java.util.function.IntConsumer action) {
-        Render2D.round(ctx, x, y, w, 30, MenuBackground.panel(Theme.CARD));
-        ctx.drawText(tr, title, x + 8, y + 6, Theme.TEXT, false);
-        ctx.drawText(tr, tr.trimToWidth(sub, w - 140), x + 8, y + 18, 0xFF6E6E78, false);
-        int bw = 58, gap = 4, total = options.length * bw + (options.length - 1) * gap;
-        int bx = x + w - 8 - total, by = y + 6;
-        for (int i = 0; i < options.length; i++) {
-            boolean sel = i == selected;
-            int ox = bx + i * (bw + gap);
-            Render2D.round(ctx, ox, by, bw, 18, sel ? Theme.ACCENT : Theme.CARD_HI);
-            ctx.drawText(tr, options[i], ox + (bw - tr.getWidth(options[i])) / 2, by + 5, Theme.TEXT, false);
-            final int idx = i;
-            hits.add(new Hit(ox, by, bw, 18, () -> action.accept(idx)));
-        }
     }
 
     private void button(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String label, int mx, int my, Runnable a) {
@@ -290,12 +400,15 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public boolean scrolled(double amount) {
-        if (bgOpen) {
+        if (tab == 2 && bgOpen) {
             bgScroll.scrollBy(-amount);
             return true;
         }
-        scroll.scrollBy(-amount * 20);
-        return true;
+        if (tab == 2 && contentHeight > 0) {
+            scroll.scrollBy(-amount * 20);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -312,6 +425,9 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public void filesDropped(List<Path> paths) {
+        tab = 2;
+        scroll.reset();
+        contentHeight = 0;
         String first = null;
         for (Path p : paths) {
             try {
