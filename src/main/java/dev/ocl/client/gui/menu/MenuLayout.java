@@ -9,6 +9,7 @@ import dev.ocl.client.gui.menu.pages.BuilderPalettePage;
 import dev.ocl.client.gui.menu.pages.ConfigsPage;
 import dev.ocl.client.gui.menu.pages.CosmeticsPage;
 import dev.ocl.client.gui.menu.pages.CloudPage;
+import dev.ocl.client.gui.menu.pages.MultiInstancePage;
 import dev.ocl.client.gui.menu.pages.AnimationsPage;
 import dev.ocl.client.gui.menu.pages.InterfacePage;
 import dev.ocl.client.gui.menu.pages.LightPage;
@@ -158,7 +159,7 @@ public final class MenuLayout {
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));
         player.tab("Предупреждения").add(m("Алерты", placed));
         Tab input = player.tab("Управление");
-        input.add(m("Биндер", placed), m("Быстрые настройки", placed));
+        input.add(m("Биндер", placed), m("Быстрые настройки", placed), m("Мульти-инстанс", placed));
         player.tab("Механики").add(m("AppleSkin", placed));
         player.tab("Друзья").add(m("Друзья", placed));
 
@@ -238,6 +239,9 @@ public final class MenuLayout {
 
         // 4b. Облако: сохранение и загрузка данных через GitHub
         main.cat("cloud", "Облако", "cloud").page(CloudPage::new);
+
+        // 4c. Мульти-инстанс: запущенные инстансы OCL, предпросмотр, запуск через PrismLauncher
+        main.cat("multi", "Мульти-инстанс", "gamepad").page(MultiInstancePage::new);
 
         // 4a. Структура меню: вырезание категорий, групп, вкладок и функций
         main.cat("layout", "Структура меню", "gamepad").page(LayoutEditorPage::new);

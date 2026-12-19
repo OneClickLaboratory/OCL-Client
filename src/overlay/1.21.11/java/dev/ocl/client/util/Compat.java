@@ -78,6 +78,11 @@ public final class Compat {
         return new NativeImageBackedTexture(() -> "oclclient", img);
     }
 
+    /** Инверсия мыши по вертикали (в 1.21.11 настройка называется иначе). */
+    public static boolean invertY(MinecraftClient mc) {
+        return mc.options.getInvertMouseY().getValue();
+    }
+
     // ---------- Ввод (1.21.9+: Click / KeyInput / CharInput) ----------
     public static boolean shiftDown() { return keyDown(GLFW.GLFW_KEY_LEFT_SHIFT) || keyDown(GLFW.GLFW_KEY_RIGHT_SHIFT); }
     public static boolean ctrlDown() { return keyDown(GLFW.GLFW_KEY_LEFT_CONTROL) || keyDown(GLFW.GLFW_KEY_RIGHT_CONTROL); }

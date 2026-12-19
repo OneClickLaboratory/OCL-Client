@@ -53,6 +53,7 @@ public class OCLClient implements ClientModInitializer {
         CombatTracker.init();
         PackFolderHook.init();
         ModuleManager.init();
+        dev.ocl.client.multi.MultiInstanceManager.init();
         WaypointManager.load();
         dev.ocl.client.script.ScriptManager.init();
         ConfigManager.load();
@@ -73,6 +74,7 @@ public class OCLClient implements ClientModInitializer {
         });
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            dev.ocl.client.multi.MultiInstanceManager.tick(client);
             if (client.player != null) ModuleManager.preTick();
         });
 
@@ -127,6 +129,7 @@ public class OCLClient implements ClientModInitializer {
             Alerts.render(ctx);
             Toasts.render(ctx);
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.renderIndicator(ctx);
+            dev.ocl.client.multi.MultiInstanceManager.get().renderHud(ctx);
         });
 
         WorldCompat.registerWorldEvents();
@@ -155,6 +158,7 @@ public class OCLClient implements ClientModInitializer {
             dev.ocl.client.module.misc.AutoCaptchaModule captcha = dev.ocl.client.module.ModuleManager.get(dev.ocl.client.module.misc.AutoCaptchaModule.class);
             if (captcha != null) captcha.shutdown();
             dev.ocl.client.script.ScriptManager.shutdown();
+            dev.ocl.client.multi.MultiInstanceManager.shutdown();
             ConfigManager.save();
         });
     }

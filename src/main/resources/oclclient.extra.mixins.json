@@ -62,7 +62,10 @@
     "RpToolsPearlMixin",
     "RpToolsGroundMixin",
     "CreativeInventoryScreenMixin",
-    "LanguageManagerMixin"
+    "LanguageManagerMixin",
+    "MouseAccessor",
+    "MouseMultiInstanceMixin",
+    "MinecraftClientInputMixin"
   ],
   "injectors": {
     "defaultRequire": 0

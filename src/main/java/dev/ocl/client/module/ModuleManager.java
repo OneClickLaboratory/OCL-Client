@@ -48,6 +48,7 @@ import dev.ocl.client.module.misc.SwapArrowModule;
 import dev.ocl.client.module.misc.ItemScrollerModule;
 import dev.ocl.client.module.misc.MenuSoundsModule;
 import dev.ocl.client.module.misc.ReplayModModule;
+import dev.ocl.client.module.misc.MultiInstanceModule;
 import dev.ocl.client.module.player.AppleSkinModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
 import dev.ocl.client.module.movement.SnapTapModule;
@@ -193,6 +194,7 @@ public final class ModuleManager {
         register(new ArmorForecastHud());
         register(new ServerGhostModule());
         register(new ReplayModModule());
+        register(new MultiInstanceModule());
         register(new AppleSkinModule());
         register(new MenuSoundsModule());
         register(new SoundMixerModule());

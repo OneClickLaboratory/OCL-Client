@@ -19,6 +19,12 @@ public interface MinecraftClientAccessor {
     @Invoker("doItemUse")
     void ocl$doItemUse();
 
+    @Invoker("handleBlockBreaking")
+    void ocl$handleBlockBreaking(boolean attacking);
+
+    @Accessor("itemUseCooldown")
+    int ocl$getItemUseCooldown();
+
     /** Задержка между использованиями предмета (4 тика) — нужна Fast XP. */
     @Accessor("itemUseCooldown")
     void ocl$setItemUseCooldown(int value);

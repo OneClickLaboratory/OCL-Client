@@ -77,6 +77,11 @@ public final class Compat {
         return t;
     }
 
+    /** Инверсия мыши по вертикали (в 1.21.11 настройка называется иначе). */
+    public static boolean invertY(MinecraftClient mc) {
+        return mc.options.getInvertYMouse().getValue();
+    }
+
     // ---------- Ввод ----------
     public static boolean shiftDown() { return Screen.hasShiftDown(); }
     public static boolean ctrlDown() { return Screen.hasControlDown(); }

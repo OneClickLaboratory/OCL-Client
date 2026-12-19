@@ -15,5 +15,6 @@ public class GameRendererFrameMixin {
     private void ocl$frameEnd(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
         ReplayModModule r = ReplayModModule.INSTANCE;
         if (r != null) r.captureWindow();
+        dev.ocl.client.multi.MultiInstanceManager.onFrameEnd();
     }
 }
