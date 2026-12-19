@@ -9,6 +9,7 @@ import dev.ocl.client.gui.menu.MenuModel.Group;
 import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.MenuVisibility;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.font.TextRenderer;
@@ -30,7 +31,7 @@ public final class LayoutEditorPage extends MenuModel.Page {
 
     private final Set<String> expanded = new HashSet<>();
     private final List<Hit> hits = new ArrayList<>();
-    private double scroll;
+    private final SmoothScroll scroll = new SmoothScroll();
     private int ax, ay, aw, ah;
 
     private List<Row> rows() {
@@ -93,9 +94,9 @@ public final class LayoutEditorPage extends MenuModel.Page {
         List<Row> rows = rows();
         int top = y, view = c.y() + c.h() - y;
         double max = Math.max(0, rows.size() * (ROW + 2) - view);
-        scroll = Math.max(0, Math.min(max, scroll));
+        int offset = (int) scroll.update(max);
         ctx.enableScissor(x, top, x + c.w(), top + view);
-        int ry = top - (int) scroll;
+        int ry = top - offset;
         for (Row r : rows) {
             if (ry + ROW > top && ry < top + view) {
                 boolean hidden = MenuVisibility.isHidden(r.key);
@@ -137,7 +138,7 @@ public final class LayoutEditorPage extends MenuModel.Page {
 
     @Override
     public boolean scrolled(double amount) {
-        scroll -= amount * 20;
+        scroll.scrollBy(-amount * 20);
         return true;
     }
 }

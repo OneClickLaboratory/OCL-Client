@@ -6,6 +6,7 @@ import dev.ocl.client.gui.maker.PixelDraw;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.maker.CrosshairDef;
 import dev.ocl.client.maker.CrosshairEngine;
 import dev.ocl.client.maker.CursorDef;
@@ -46,7 +47,7 @@ public final class MakerPages {
         private final List<Hit> hits = new ArrayList<>();
         private List<String> names = List.of();
         private long refreshAt;
-        private double scroll;
+        private final SmoothScroll scroll = new SmoothScroll();
         private String confirmDelete;
         private int listTop, listBottom, contentH;
         protected final Map<String, Object> cache = new HashMap<>();
@@ -110,16 +111,17 @@ public final class MakerPages {
                 contentH = 0;
                 return;
             }
+            int total = names.size() * (ROW + 4);
+            int offset = (int) scroll.update(Math.max(0, total - (listBottom - listTop)));
+            contentH = total;
             ctx.enableScissor(x, listTop, x + w, listBottom);
-            int ry = listTop - (int) scroll;
+            int ry = listTop - offset;
             String active = activeName();
             for (String n : names) {
                 if (ry + ROW > listTop && ry < listBottom) drawRow(c, n, x, ry, w, mx, my, n.equals(active));
                 ry += ROW + 4;
             }
             ctx.disableScissor();
-            contentH = names.size() * (ROW + 4);
-            scroll = Math.max(0, Math.min(scroll, Math.max(0, contentH - (listBottom - listTop))));
         }
 
         private void drawRow(PageContext c, String n, int x, int y, int w, int mx, int my, boolean active) {
@@ -187,7 +189,7 @@ public final class MakerPages {
 
         @Override
         public boolean scrolled(double amount) {
-            scroll -= amount * 24;
+            scroll.scrollBy(-amount * 24);
             return true;
         }
 

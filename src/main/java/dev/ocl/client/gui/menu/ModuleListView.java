@@ -45,7 +45,7 @@ public final class ModuleListView {
     private ModeSetting openMode;
     private int modeAnchorX, modeAnchorY, modeAnchorW;
     private int modeX, modeY, modeW, modeH, modeVisible;
-    private double modeScroll;
+    private final SmoothScroll modeScroll = new SmoothScroll();
     private final float[] hsv = {0f, 1f, 1f};
     private int pickMode; // 0 нет, 1 квадрат, 2 полоса оттенков
     private int pickX, pickY, pickW, pickH;
@@ -53,7 +53,7 @@ public final class ModuleListView {
     private TextSetting editingText;
     private String bindNote;
     private long bindNoteUntil;
-    private double scroll;
+    private final SmoothScroll scroll = new SmoothScroll();
     private int dragX, dragW;
     private int rx, ry, rw, rh;
     private boolean embedded;
@@ -63,7 +63,7 @@ public final class ModuleListView {
         openColor = null;
         openMode = null;
         pickMode = 0;
-        scroll = 0;
+        scroll.reset();
         embedded = false;
         stopListening();
         stopEditing();
@@ -78,7 +78,7 @@ public final class ModuleListView {
         openMode = null;
         pickMode = 0;
         bindNote = null;
-        scroll = 0;
+        scroll.reset();
         embedded = false;
         stopListening();
         stopEditing();
@@ -93,7 +93,7 @@ public final class ModuleListView {
         openColor = null;
         openMode = null;
         pickMode = 0;
-        scroll = 0;
+        scroll.reset();
         stopListening();
         stopEditing();
     }
@@ -146,8 +146,7 @@ public final class ModuleListView {
             heights[col] += cardHeight(m) + GAP;
         }
         double maxScroll = Math.max(0, Math.max(heights[0], heights[1]) - GAP - ch);
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
-        int offset = (int) scroll;
+        int offset = (int) scroll.update(maxScroll);
         heights[0] = 0;
         heights[1] = 0;
 
@@ -250,10 +249,10 @@ public final class ModuleListView {
         List<List<Setting>> rows = buildRows(list);
         int total = 0;
         for (List<Setting> row : rows) total += rowMaxHeight(row) + 2;
-        scroll = Math.max(0, Math.min(Math.max(0, total - view), scroll));
+        int offset = (int) scroll.update(Math.max(0, total - view));
         ctx.enableScissor(cx, top, cx + cw, cy + ch);
         if (list.isEmpty()) ctx.drawText(tr, "У этой функции нет настроек.", cx + 4, top + 6, Theme.TEXT_DIM, false);
-        int y = top - (int) scroll;
+        int y = top - offset;
         for (List<Setting> row : rows) {
             int rh = rowMaxHeight(row);
             if (y + rh > top && y < cy + ch) {
@@ -283,12 +282,12 @@ public final class ModuleListView {
         List<List<Setting>> rows = buildRows(list);
         int total = 0;
         for (List<Setting> row : rows) total += rowMaxHeight(row) + 2;
-        scroll = Math.max(0, Math.min(Math.max(0, total - ch), scroll));
+        int offset = (int) scroll.update(Math.max(0, total - ch));
         ctx.enableScissor(cx, cy, cx + cw, cy + ch);
         if (list.isEmpty()) {
             ctx.drawText(tr, "У этого элемента нет дополнительных настроек.", cx + 4, cy + 6, Theme.TEXT_DIM, false);
         }
-        int y = cy - (int) scroll;
+        int y = cy - offset;
         for (List<Setting> row : rows) {
             int rh = rowMaxHeight(row);
             if (y + rh > cy && y < cy + ch) drawRow(ctx, tr, m, row, cx, y, cw);
@@ -371,7 +370,7 @@ public final class ModuleListView {
         modeVisible = vis;
         modeH = listH;
         int maxScroll = Math.max(0, n - vis);
-        modeScroll = Math.max(0, Math.min(maxScroll, modeScroll));
+        modeScroll.update(maxScroll);
     }
 
     private boolean inModeDropdown(double mx, double my) {
@@ -384,7 +383,7 @@ public final class ModuleListView {
         if (rel < 0) return -1;
         int r = (int) (rel / MODE_ITEM);
         if (r < 0 || r >= modeVisible) return -1;
-        int idx = (int) Math.floor(modeScroll) + r;
+        int idx = (int) Math.floor(modeScroll.value()) + r;
         if (idx < 0 || idx >= openMode.modes.length) return -1;
         return idx;
     }
@@ -398,7 +397,7 @@ public final class ModuleListView {
         Compat.translate(ctx, 0f, 0f, 300f);
         Render2D.round(ctx, modeX, modeY, modeW, modeH, 0xFF17171C);
         Render2D.outline(ctx, modeX, modeY, modeW, modeH, 0xFF3A3A55);
-        int start = (int) Math.floor(modeScroll);
+        int start = (int) Math.floor(modeScroll.value());
         boolean scrollbar = n > modeVisible;
         int textMax = modeW - 16 - (scrollbar ? 5 : 0);
         String cur = md.get();
@@ -416,7 +415,7 @@ public final class ModuleListView {
         if (scrollbar) {
             int trackY = modeY + 3, trackH = modeH - 6;
             int thumbH = Math.max(8, (int) (trackH * modeVisible / (double) n));
-            int thumbY = trackY + (int) ((trackH - thumbH) * (modeScroll / Math.max(1, n - modeVisible)));
+            int thumbY = trackY + (int) ((trackH - thumbH) * modeScroll.fraction());
             ctx.fill(modeX + modeW - 5, trackY, modeX + modeW - 3, trackY + trackH, 0x33FFFFFF);
             ctx.fill(modeX + modeW - 5, thumbY, modeX + modeW - 3, thumbY + thumbH, 0xAAFFFFFF);
         }
@@ -587,7 +586,7 @@ public final class ModuleListView {
                 else if (button == 1) {
                     MenuSoundsModule.fire(MenuSounds.Action.CLICK);
                     detail = h.module;
-                    scroll = 0;
+                    scroll.reset();
                 }
             } else if (h.setting instanceof BoolSetting b) {
                 MenuSoundsModule.fire(MenuSounds.Action.CLICK);
@@ -607,7 +606,7 @@ public final class ModuleListView {
                 openColor = null;
                 openMode = md;
                 setModeAnchor(h.x, h.y, h.w);
-                modeScroll = 0;
+                modeScroll.reset();
                 computeModeDropdown();
             } else if (h.setting instanceof ColorSetting cs) {
                 if (cs == openColor && my >= h.y + ROW) {
@@ -660,10 +659,10 @@ public final class ModuleListView {
         if (openMode != null) {
             computeModeDropdown();
             int max = Math.max(0, openMode.modes.length - modeVisible);
-            if (max > 0) modeScroll = Math.max(0, Math.min(max, modeScroll - vertical));
+            if (max > 0) modeScroll.scrollBy(-vertical);
             return;
         }
-        scroll -= vertical * 20;
+        scroll.scrollBy(-vertical * 20);
     }
 
     /** Назначение клавиши для KeybindSetting. true — клавиша поглощена. */

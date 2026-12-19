@@ -1,6 +1,7 @@
 package dev.ocl.client.gui;
 
 import dev.ocl.client.multi.InstanceInfo;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.multi.MultiInstanceManager;
 import dev.ocl.client.multi.PrismLauncher;
 import dev.ocl.client.util.Compat;
@@ -41,7 +42,7 @@ public final class MultiInstanceView {
     private boolean offlineMode;
     private String offlineNick = "";
     private boolean focusOffline;
-    private double scroll;
+    private final SmoothScroll scroll = new SmoothScroll();
     private int contentHeight;
     private int viewX, viewY, viewW, viewH;
 
@@ -96,11 +97,10 @@ public final class MultiInstanceView {
         hits.clear();
         if (w <= 0 || h <= 0) return;
         int maxScroll = Math.max(0, contentHeight - h);
-        if (scroll > maxScroll) scroll = maxScroll;
-        if (scroll < 0) scroll = 0;
+        int offset = (int) scroll.update(maxScroll);
 
         ctx.enableScissor(x, y, x + w, y + h);
-        int cy = y - (int) scroll;
+        int cy = y - offset;
 
         // ---- запущенные и запускающиеся инстансы: список слева, детали справа ----
         List<InstanceInfo> list = mgr.cachedInstances();
@@ -372,7 +372,7 @@ public final class MultiInstanceView {
         cy += 2;
 
         ctx.disableScissor();
-        contentHeight = (cy - y) + (int) scroll + 2;
+        contentHeight = (cy - y) + offset + 2;
     }
 
     private static String pendingBadge(MultiInstanceManager.PendingLaunch p) {
@@ -516,7 +516,7 @@ public final class MultiInstanceView {
     public boolean scrolled(double amount) {
         int max = Math.max(0, contentHeight - viewH);
         if (max <= 0) return false;
-        scroll = Math.max(0, Math.min(max, scroll - amount * 28));
+        scroll.scrollBy(-amount * 28);
         return true;
     }
 

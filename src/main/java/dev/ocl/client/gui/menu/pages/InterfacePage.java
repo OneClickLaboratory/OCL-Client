@@ -6,6 +6,7 @@ import dev.ocl.client.gui.UiEditorScreen;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.ui.UiManager;
 import dev.ocl.client.ui.UiScreens;
 import dev.ocl.client.util.Render2D;
@@ -29,7 +30,8 @@ public final class InterfacePage extends MenuModel.Page {
     private static final int ROW = 46;
 
     private final List<Hit> hits = new ArrayList<>();
-    private double scroll, scrollMax;
+    private final SmoothScroll scroll = new SmoothScroll();
+    private double scrollMax;
     private int top, bottom;
     private String confirmReset;
 
@@ -54,10 +56,10 @@ public final class InterfacePage extends MenuModel.Page {
         top = c.y() + 30;
         bottom = c.y() + c.h();
         scrollMax = Math.max(0, UiScreens.ALL.size() * ROW - (bottom - top));
-        scroll = Math.max(0, Math.min(scrollMax, scroll));
+        int offset = (int) scroll.update(scrollMax);
 
         ctx.enableScissor(x, top, x + w, bottom);
-        int y = top - (int) scroll;
+        int y = top - offset;
         for (UiScreens.Def d : UiScreens.ALL) {
             if (y + ROW > top && y < bottom) row(ctx, tr, mx, my, d, x, y, w);
             y += ROW;
@@ -110,7 +112,7 @@ public final class InterfacePage extends MenuModel.Page {
 
     @Override
     public boolean scrolled(double amount) {
-        scroll = Math.max(0, Math.min(scrollMax, scroll - amount * 24));
+        scroll.scrollBy(-amount * 24);
         return true;
     }
 

@@ -16,6 +16,7 @@ import dev.ocl.client.gui.menu.MenuModel.Menu;
 import dev.ocl.client.gui.menu.MenuModel.Tab;
 import dev.ocl.client.gui.menu.ModuleListView;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.ModuleManager;
 import dev.ocl.client.util.ClientInfo;
@@ -34,6 +35,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,7 +48,7 @@ import java.util.function.IntConsumer;
  * Структура меню описана в {@link MenuLayout}.
  */
 public class ClickGuiScreen extends OclScreen {
-    private static final int W = 540, H = 316, STRIP = 26, COL = 140, HEADER_H = 28;
+    private static final int W = 540, H = 316, STRIP = 26, COL = 140, NAV_COLLAPSED = 30, HEADER_H = 28;
     private static final int GROUP_H = 22, TAB_H = 18, SUB_H = 16, TILE = 22, ICON = 16, ICON_STEP = 26, GICON = 16;
     private static final int PAGE_BG = 0xFF0A0A0D;
 
@@ -71,10 +73,11 @@ public class ClickGuiScreen extends OclScreen {
     private Tab tab;
     private boolean dropdown;
     private boolean classicMode = MenuOptions.classic();
+    private boolean navCollapsed = MenuOptions.navCollapsed();
     private String search = lastSearch;
     private boolean searching;
-    private double navScroll;
-    private double stripScroll;
+    private final SmoothScroll navScroll = new SmoothScroll();
+    private final SmoothScroll stripScroll = new SmoothScroll();
 
     private int x0, y0, cx, cy, cw, ch, navTop, navBottom;
     /** Куда вернуться по Esc; null — обычное поведение (закрыть экран). */
@@ -206,7 +209,7 @@ public class ClickGuiScreen extends OclScreen {
         cat = next != null ? next : firstSelectable(m);
         lastCat = cat;
         tab = cat == null || cat.kind != Kind.TREE ? null : tabFor(cat);
-        navScroll = 0;
+        navScroll.reset();
         view.reset();
     }
 
@@ -218,7 +221,7 @@ public class ClickGuiScreen extends OclScreen {
         lastCat = cat;
         tab = cat == null ? null : tabFor(cat);
         setSearch("");
-        navScroll = 0;
+        navScroll.reset();
         view.reset();
     }
 
@@ -233,7 +236,7 @@ public class ClickGuiScreen extends OclScreen {
         lastCat = c;
         tab = tabFor(c);
         setSearch("");
-        navScroll = 0;
+        navScroll.reset();
         view.reset();
     }
 
@@ -300,6 +303,14 @@ public class ClickGuiScreen extends OclScreen {
         }
         if (cat == null) return MenuVisibility.modules(menu.direct);
         if (cat.kind != Kind.TREE) return List.of();
+        if (navCollapsed) {
+            Group g = groupOf(cat, tab);
+            if (g != null) {
+                Set<Module> seen = new LinkedHashSet<>();
+                for (Tab t : g.tabs) if (MenuVisibility.tabVisible(cat, g, t)) collectTab(cat, g, t, seen);
+                return new ArrayList<>(seen);
+            }
+        }
         if (tab != null) return MenuVisibility.modules(tab.modules);
         return MenuVisibility.modules(cat.direct);
     }
@@ -308,6 +319,10 @@ public class ClickGuiScreen extends OclScreen {
         if (!search.isEmpty()) return "Поиск: " + search;
         if (cat == null) return menu.title;
         if (cat.kind != Kind.TREE) return cat.title;
+        if (navCollapsed) {
+            Group g = groupOf(cat, tab);
+            if (g != null && !g.title.isEmpty()) return g.title;
+        }
         if (tab == null) return cat.title;
         for (Group g : cat.groups) {
             for (Tab t : g.tabs) if (t.subs.contains(tab)) return t.title + " › " + tab.title;
@@ -320,14 +335,19 @@ public class ClickGuiScreen extends OclScreen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         if (classicMode != MenuOptions.classic()) switchMode();
+        if (navCollapsed != MenuOptions.navCollapsed()) {
+            navCollapsed = MenuOptions.navCollapsed();
+            navScroll.reset();
+        }
         x0 = (width - W) / 2;
         y0 = Math.max(34, (height - H) / 2);
-        cx = x0 + STRIP + COL + 10;
+        int navW = navWidth();
+        cx = x0 + STRIP + navW + 10;
         cy = y0 + HEADER_H + 22;
-        cw = W - STRIP - COL - 20;
+        cw = W - STRIP - navW - 20;
         ch = H - HEADER_H - 32;
         navTop = y0 + HEADER_H + 6;
-        navBottom = y0 + H - 34;
+        navBottom = y0 + H - (navCollapsed ? 54 : 34);
         navHits.clear();
         stripHits.clear();
         dropHits.clear();
@@ -339,7 +359,7 @@ public class ClickGuiScreen extends OclScreen {
         Render2D.round(ctx, x0, y0, W, H, Theme.bg());
         boolean bg = MenuBackground.draw(ctx, x0, y0, W, H);
         ctx.fill(x0 + 1, y0 + HEADER_H, x0 + STRIP, y0 + H - 1, bg ? 0xB00A0A0D : PAGE_BG);
-        ctx.fill(x0 + STRIP, y0 + HEADER_H, x0 + STRIP + COL, y0 + H - 1, bg ? 0x990E0E11 : Theme.sidebar());
+        ctx.fill(x0 + STRIP, y0 + HEADER_H, x0 + STRIP + navW, y0 + H - 1, bg ? 0x990E0E11 : Theme.sidebar());
 
         drawHeader(ctx, bg, mx, my);
         if (!classicMode) drawTopBar(ctx, mx, my);
@@ -424,13 +444,13 @@ public class ClickGuiScreen extends OclScreen {
         int top = y0 + HEADER_H, bottom = y0 + H - 1;
         // иконок может быть больше, чем помещается по высоте (старое меню собирает категории всех меню) — полоса скроллится
         double max = Math.max(0, count * ICON_STEP + 4 - (bottom - top));
-        stripScroll = Math.max(0, Math.min(max, stripScroll));
+        int offset = (int) stripScroll.update(max);
         ctx.enableScissor(x0 + 1, top, x0 + STRIP, bottom);
         int n = 0;
         for (Cat c : menu.cats) {
             if (!MenuVisibility.catVisible(c)) continue;
             int i = n++;
-            int x = x0 + 2, y = top + 4 + i * ICON_STEP - (int) stripScroll;
+            int x = x0 + 2, y = top + 4 + i * ICON_STEP - offset;
             if (y + TILE < top || y > bottom) continue;
             boolean sel = c == cat && search.isEmpty();
             boolean hov = mx >= x && mx < x + TILE && my >= Math.max(y, top) && my < Math.min(y + TILE, bottom);
@@ -446,8 +466,37 @@ public class ClickGuiScreen extends OclScreen {
         if (max > 0) {
             int trackH = bottom - top - 4;
             int thumbH = Math.max(12, (int) (trackH * (bottom - top) / (double) (bottom - top + max)));
-            int thumbY = top + 2 + (int) ((trackH - thumbH) * (stripScroll / max));
+            int thumbY = top + 2 + (int) ((trackH - thumbH) * stripScroll.fraction());
             ctx.fill(x0 + STRIP - 3, thumbY, x0 + STRIP - 1, thumbY + thumbH, 0x66FFFFFF);
+        }
+    }
+
+    private int navWidth() {
+        return navCollapsed ? NAV_COLLAPSED : COL;
+    }
+
+    private void toggleNav() {
+        navCollapsed = !navCollapsed;
+        MenuOptions.setNavCollapsed(navCollapsed);
+        navScroll.reset();
+    }
+
+    private void selectGroup(Group g) {
+        if (cat == null || groupOf(cat, tab) == g) return;
+        for (Tab t : g.tabs) {
+            if (!MenuVisibility.tabVisible(cat, g, t)) continue;
+            if (MenuVisibility.modules(t.modules).isEmpty() && !t.subs.isEmpty()) {
+                Tab sub = firstVisibleSub(cat, t);
+                if (sub != null) {
+                    OPEN.add(t);
+                    OPEN.add(g);
+                    selectTab(sub);
+                    return;
+                }
+            }
+            OPEN.add(g);
+            selectTab(t);
+            return;
         }
     }
 
@@ -455,6 +504,10 @@ public class ClickGuiScreen extends OclScreen {
         int x = x0 + STRIP;
 
         if (cat == null || cat.kind != Kind.TREE || !search.isEmpty()) return;
+        if (navCollapsed) {
+            drawNavCollapsed(ctx, x, mx, my);
+            return;
+        }
 
         // группы / вкладки / подвкладки
         int total = 0;
@@ -471,10 +524,10 @@ public class ClickGuiScreen extends OclScreen {
             }
         }
         double max = Math.max(0, total - (navBottom - navTop));
-        navScroll = Math.max(0, Math.min(max, navScroll));
+        int offset = (int) navScroll.update(max);
 
         ctx.enableScissor(x0 + STRIP, navTop, x0 + STRIP + COL, navBottom);
-        int y = navTop - (int) navScroll;
+        int y = navTop - offset;
         for (Group g : cat.groups) {
             if (!MenuVisibility.groupVisible(cat, g)) continue;
             boolean flat = g.title.isEmpty();
@@ -498,6 +551,36 @@ public class ClickGuiScreen extends OclScreen {
                     y += SUB_H + 1;
                 }
             }
+        }
+        ctx.disableScissor();
+    }
+
+    /** Свёрнутый список: только иконки групп, без названий, вкладок и подвкладок. */
+    private void drawNavCollapsed(DrawContext ctx, int x, int mx, int my) {
+        List<Group> groups = new ArrayList<>();
+        for (Group g : cat.groups) if (MenuVisibility.groupVisible(cat, g)) groups.add(g);
+        double max = Math.max(0, groups.size() * ICON_STEP + 4 - (navBottom - navTop));
+        int offset = (int) navScroll.update(max);
+
+        ctx.enableScissor(x, navTop, x + NAV_COLLAPSED, navBottom);
+        Group active = groupOf(cat, tab);
+        int tx = x + (NAV_COLLAPSED - TILE) / 2;
+        int y = navTop + 4 - offset;
+        for (Group g : groups) {
+            if (y + TILE < navTop || y > navBottom) {
+                y += ICON_STEP;
+                continue;
+            }
+            boolean sel = g == active;
+            boolean hov = mx >= tx && mx < tx + TILE && my >= Math.max(y, navTop) && my < Math.min(y + TILE, navBottom);
+            int tileBg = sel ? 0xFF22222A : hov ? MenuBackground.panel(Theme.CARD_HI) : MenuBackground.panel(Theme.CARD);
+            Render2D.round(ctx, tx, y, TILE, TILE, tileBg);
+            Icons.draw(ctx, groupIcon(g.title), tx + (TILE - ICON) / 2, y + (TILE - ICON) / 2, ICON,
+                    sel ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
+            if (sel) ctx.fill(x + 1, y + 3, x + 3, y + TILE - 3, Theme.ACCENT);
+            int top = Math.max(y, navTop), bot = Math.min(y + TILE, navBottom);
+            navHits.add(new NavHit(tx, top, TILE, bot - top, b -> selectGroup(g)));
+            y += ICON_STEP;
         }
         ctx.disableScissor();
     }
@@ -592,13 +675,47 @@ public class ClickGuiScreen extends OclScreen {
 
     private void drawBottomLeft(DrawContext ctx, int mx, int my) {
         int x = x0 + STRIP;
+        int hy = y0 + H - 28, bh = 18;
+
+        if (navCollapsed) {
+            int bx = x + (NAV_COLLAPSED - TILE) / 2;
+            // редактор HUD (только иконка)
+            int iconY = hy - 24;
+            boolean hov = mx >= bx && mx < bx + TILE && my >= iconY && my < iconY + bh;
+            Render2D.round(ctx, bx, iconY, TILE, bh, hov ? Theme.ACCENT : Theme.CARD_HI);
+            Icons.draw(ctx, "pencil", bx + (TILE - 16) / 2, iconY + 1, 16, Theme.TEXT);
+            navHits.add(new NavHit(bx, iconY, TILE, bh, b -> { if (b == 0 && client != null) client.setScreen(new HudEditorScreen()); }));
+            // развернуть вкладки
+            drawNavToggle(ctx, bx, hy, TILE, bh, mx, my, false);
+            return;
+        }
+
         // редактор HUD
-        int hy = y0 + H - 28, hx = x + 8, hw = COL - 16, bh = 18;
+        int gap = 4, tw = 20;
+        int hx = x + 8, hw = COL - 16 - tw - gap;
         boolean hov = mx >= hx && mx < hx + hw && my >= hy && my < hy + bh;
         Render2D.round(ctx, hx, hy, hw, bh, hov ? Theme.ACCENT : Theme.CARD_HI);
         Icons.draw(ctx, "pencil", hx + 4, hy + (bh - 16) / 2, 16, Theme.TEXT);
-        ctx.drawText(textRenderer, "Редактор HUD", hx + 26, hy + 5, Theme.TEXT, false);
+        String label = textRenderer.trimToWidth("Редактор HUD", hw - 26);
+        ctx.drawText(textRenderer, label, hx + 24, hy + 5, Theme.TEXT, false);
         navHits.add(new NavHit(hx, hy, hw, bh, b -> { if (b == 0 && client != null) client.setScreen(new HudEditorScreen()); }));
+        // свернуть вкладки в иконки
+        drawNavToggle(ctx, hx + hw + gap, hy, tw, bh, mx, my, true);
+    }
+
+    private void drawNavToggle(DrawContext ctx, int x, int y, int w, int h, int mx, int my, boolean pointLeft) {
+        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
+        Render2D.round(ctx, x, y, w, h, hov ? Theme.ACCENT : Theme.CARD_HI);
+        sideChevron(ctx, x + (w - 5) / 2, y + (h - 7) / 2, !pointLeft, hov ? Theme.TEXT : 0xFFB4B4BE);
+        navHits.add(new NavHit(x, y, w, h, b -> { if (b == 0) toggleNav(); }));
+    }
+
+    /** Треугольная стрелка 5×7: влево для сворачивания, вправо для разворачивания. */
+    private static void sideChevron(DrawContext ctx, int x, int y, boolean right, int color) {
+        for (int i = 0; i < 4; i++) {
+            int xx = right ? x + i : x + 3 - i;
+            ctx.fill(xx, y + 3 - i, xx + 1, y + 4 + i, color);
+        }
     }
 
     private void drawDropdown(DrawContext ctx, int mx, int my) {
@@ -671,11 +788,11 @@ public class ClickGuiScreen extends OclScreen {
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
         if (mx >= x0 && mx < x0 + STRIP) {
-            stripScroll -= vertical * 24;
+            stripScroll.scrollBy(-vertical * 24);
             return true;
         }
-        if (mx >= x0 + STRIP && mx < x0 + STRIP + COL) {
-            navScroll -= vertical * 20;
+        if (mx >= x0 + STRIP && mx < x0 + STRIP + navWidth()) {
+            navScroll.scrollBy(-vertical * 20);
             return true;
         }
         if (search.isEmpty() && cat != null && cat.kind == Kind.PAGE && cat.pageInstance() != null) {

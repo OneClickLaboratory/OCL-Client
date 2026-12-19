@@ -5,6 +5,7 @@ import dev.ocl.client.config.ConfigManager;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -22,7 +23,7 @@ public final class ConfigsPage extends MenuModel.Page {
     private final List<Hit> hits = new ArrayList<>();
     private String name = "", msg = "";
     private boolean naming;
-    private double scroll;
+    private final SmoothScroll scroll = new SmoothScroll();
     private int listTop, bottom;
 
     private void saveNew() {
@@ -88,13 +89,13 @@ public final class ConfigsPage extends MenuModel.Page {
 
         List<String> names = ConfigManager.listProfiles();
         double maxScroll = Math.max(0, names.size() * 26 - (bottom - y));
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
+        int offset = (int) scroll.update(maxScroll);
 
         ctx.enableScissor(x, y, x + cw, bottom);
         if (names.isEmpty()) {
             ctx.drawText(tr, "Конфигов пока нет. Введи название и нажми «Сохранить».", x + 2, y + 4, Theme.TEXT_DIM, false);
         }
-        int ry = y - (int) scroll;
+        int ry = y - offset;
         for (String n : names) {
             final String cfg = n;
             Render2D.round(ctx, x, ry, cw, 22, Theme.CARD);
@@ -150,7 +151,7 @@ public final class ConfigsPage extends MenuModel.Page {
     }
 
     @Override
-    public boolean scrolled(double amount) { scroll -= amount * 20; return true; }
+    public boolean scrolled(double amount) { scroll.scrollBy(-amount * 20); return true; }
 
     @Override
     public void blur() { naming = false; }

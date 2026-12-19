@@ -10,6 +10,8 @@ public final class MenuOptions {
         boolean classic;
         Boolean counts;
         Boolean googleIcons;
+        Boolean navCollapsed;
+        Boolean smoothScroll;
     }
 
     private static State state;
@@ -34,6 +36,22 @@ public final class MenuOptions {
 
     public static void setGoogleIcons(boolean v) {
         st().googleIcons = v;
+        DataStore.save(FILE, st());
+    }
+
+    /** Свёрнут ли список групп и вкладок в полосу из одних иконок. */
+    public static boolean navCollapsed() { return st().navCollapsed != null && st().navCollapsed; }
+
+    public static void setNavCollapsed(boolean v) {
+        st().navCollapsed = v;
+        DataStore.save(FILE, st());
+    }
+
+    /** Плавная прокрутка списков и меню (по умолчанию включена). */
+    public static boolean smoothScroll() { return st().smoothScroll == null || st().smoothScroll; }
+
+    public static void setSmoothScroll(boolean v) {
+        st().smoothScroll = v;
         DataStore.save(FILE, st());
     }
 

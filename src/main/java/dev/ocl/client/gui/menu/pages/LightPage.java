@@ -6,6 +6,7 @@ import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.module.render.GlowItemsModule;
 import dev.ocl.client.util.LightConfig;
 import dev.ocl.client.util.LightConfig.Global;
@@ -41,13 +42,15 @@ public final class LightPage extends MenuModel.Page {
     private final List<Slider> sliders = new ArrayList<>();
 
     private int tab;                 // 0 источники, 1 общие, 2 эффекты
-    private double rscroll, rmax;    // прокрутка правой панели / вкладок «Общие» и «Эффекты»
+    private final SmoothScroll rscroll = new SmoothScroll();
+    private double rmax;             // предел прокрутки правой панели / вкладок «Общие» и «Эффекты»
     private int clipY1 = 0, clipY2 = 100000, panelX1, panelX2;
     private boolean autoPicked, reveal;
     private int filter;
     private String query = "";
     private boolean focus;
-    private double scroll, scrollMax;
+    private final SmoothScroll scroll = new SmoothScroll();
+    private double scrollMax;
     private Item selected;
     private Item copyFrom;           // режим «копировать настройки»: следующий клик по строке применит их
     private String dragSlider;
@@ -110,9 +113,9 @@ public final class LightPage extends MenuModel.Page {
     }
 
     private void finishScroll(int contentEnd, int viewTop, int viewH) {
-        double total = contentEnd + rscroll - viewTop;
+        double total = contentEnd + rscroll.value() - viewTop;
         rmax = Math.max(0, total - viewH + 12);
-        rscroll = Math.max(0, Math.min(rmax, rscroll));
+        rscroll.update(rmax);
     }
 
     private void note(DrawContext ctx, TextRenderer tr, int x, int y, int w, String text) {
@@ -156,7 +159,7 @@ public final class LightPage extends MenuModel.Page {
         for (int i = 0; i < tabs.length; i++) {
             int tw = tr.getWidth(tabs[i]) + 16;
             final int idx = i;
-            btn(ctx, tr, tx, y, tw, 15, tabs[i], tab == i, () -> { tab = idx; focus = false; rscroll = 0; });
+            btn(ctx, tr, tx, y, tw, 15, tabs[i], tab == i, () -> { tab = idx; focus = false; rscroll.reset(); });
             tx += tw + 4;
         }
         toggle(ctx, tr, x + w - 130, y + 3, 130, "Dynamic Lighting", g.master, () -> { g.master = !g.master; LightConfig.save(); });
@@ -200,7 +203,7 @@ public final class LightPage extends MenuModel.Page {
             int fw = tr.getWidth(FILTERS[i]) + 10;
             if (fx + fw > x + lw - 4) break;
             final int idx = i;
-            btn(ctx, tr, fx, fy, fw, 13, FILTERS[i], filter == i, () -> { filter = idx; scroll = 0; });
+            btn(ctx, tr, fx, fy, fw, 13, FILTERS[i], filter == i, () -> { filter = idx; scroll.reset(); });
             fx += fw + 3;
         }
 
@@ -211,14 +214,14 @@ public final class LightPage extends MenuModel.Page {
         scrollMax = Math.max(0, shown.size() * rowH - (listY2 - listY1));
         if (reveal) {
             int idx = shown.indexOf(selected);
-            if (idx >= 0) scroll = Math.max(0, idx * rowH - (listY2 - listY1) / 2.0);
+            if (idx >= 0) scroll.set(Math.max(0, idx * rowH - (listY2 - listY1) / 2.0));
             reveal = false;
         }
-        scroll = Math.max(0, Math.min(scrollMax, scroll));
+        int offset = (int) scroll.update(scrollMax);
         if (selected == null && !shown.isEmpty()) selected = shown.get(0);
 
         ctx.enableScissor(listX1, listY1, listX2, listY2);
-        int ry = listY1 - (int) scroll;
+        int ry = listY1 - offset;
         for (Item it : shown) {
             if (ry + rowH >= listY1 && ry <= listY2) {
                 boolean sel = it == selected;
@@ -246,7 +249,7 @@ public final class LightPage extends MenuModel.Page {
                         Toasts.push("Настройки скопированы: " + fit.getName().getString());
                         copyFrom = null;
                     }
-                    if (selected != fit) rscroll = 0;
+                    if (selected != fit) rscroll.reset();
                     selected = fit;
                 }));
             }
@@ -284,7 +287,7 @@ public final class LightPage extends MenuModel.Page {
         int top = y + 42, bottom = y + h - 26;
         ctx.fill(x + 6, top - 2, x + w - 6, top - 1, 0x22FFFFFF);
         beginScroll(ctx, x, top, x + w, bottom);
-        int cy = top + 4 - (int) rscroll;
+        int cy = top + 4 - (int) rscroll.update(rmax);
 
         section(ctx, tr, ix, cy, "Поведение света");
         cy += 13;
@@ -373,7 +376,7 @@ public final class LightPage extends MenuModel.Page {
         panelX1 = x; panelX2 = x + w;
         int pad = 12, iw = w - pad * 2, ix = x + pad;
         beginScroll(ctx, x, y, x + w, y + h);
-        int cy = y + 10 - (int) rscroll;
+        int cy = y + 10 - (int) rscroll.update(rmax);
 
         section(ctx, tr, ix, cy, "Пресеты");
         cy += 13;
@@ -441,7 +444,7 @@ public final class LightPage extends MenuModel.Page {
         panelX1 = x; panelX2 = x + w;
         int pad = 12, iw = w - pad * 2, ix = x + pad;
         beginScroll(ctx, x, y, x + w, y + h);
-        int cy = y + 10 - (int) rscroll;
+        int cy = y + 10 - (int) rscroll.update(rmax);
 
         section(ctx, tr, ix, cy, "Тонирование экрана");
         cy += 13;
@@ -514,11 +517,11 @@ public final class LightPage extends MenuModel.Page {
     @Override
     public boolean scrolled(double amount) {
         if (tab == 0 && mx >= listX1 && mx < listX2) {
-            scroll = Math.max(0, Math.min(scrollMax, scroll - amount * 30));
+            scroll.scrollBy(-amount * 30);
             return true;
         }
         if (mx >= panelX1 && mx < panelX2) {
-            rscroll = Math.max(0, Math.min(rmax, rscroll - amount * 30));
+            rscroll.scrollBy(-amount * 30);
             return true;
         }
         return false;
@@ -527,7 +530,7 @@ public final class LightPage extends MenuModel.Page {
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (!focus) return false;
-        if (key == 259 && !query.isEmpty()) { query = query.substring(0, query.length() - 1); scroll = 0; return true; }
+        if (key == 259 && !query.isEmpty()) { query = query.substring(0, query.length() - 1); scroll.reset(); return true; }
         if (key == 256 || key == 257) { focus = false; return true; }
         return true;
     }
@@ -536,7 +539,7 @@ public final class LightPage extends MenuModel.Page {
     public boolean charTyped(char chr, int mods) {
         if (!focus || chr < 32 || query.length() >= 30) return false;
         query += chr;
-        scroll = 0;
+        scroll.reset();
         return true;
     }
 

@@ -3,6 +3,7 @@ package dev.ocl.client.gui.menu.pages;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.maker.MakerPack;
 import dev.ocl.client.maker.MakerStore;
 import dev.ocl.client.maker.PackMigrator;
@@ -62,7 +63,7 @@ public final class PackMigratePage extends MenuModel.Page {
     private volatile String error;
     private boolean downloaded;
 
-    private double scroll;
+    private final SmoothScroll scroll = new SmoothScroll();
     private int contentH;
     private int viewTop, viewBottom;
 
@@ -80,7 +81,8 @@ public final class PackMigratePage extends MenuModel.Page {
         if (!scanning && !running && now >= scanAt) rescan();
 
         int x = c.x(), w = c.w();
-        int y = c.y() - (int) scroll;
+        int offset = (int) scroll.update(Math.max(0, contentH - c.h()));
+        int y = c.y() - offset;
         int startY = y;
 
         ctx.enableScissor(x, viewTop, x + w, viewBottom);
@@ -208,7 +210,6 @@ public final class PackMigratePage extends MenuModel.Page {
 
         ctx.disableScissor();
         contentH = y - startY;
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, contentH - c.h())));
     }
 
     private void drawField(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, int mx, int my) {
@@ -413,7 +414,7 @@ public final class PackMigratePage extends MenuModel.Page {
 
     @Override
     public boolean scrolled(double amount) {
-        scroll -= amount * 24;
+        scroll.scrollBy(-amount * 24);
         return true;
     }
 

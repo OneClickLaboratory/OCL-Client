@@ -10,6 +10,7 @@ import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.module.misc.AnimationsModule;
 import dev.ocl.client.util.Render2D;
 import dev.ocl.client.util.Toasts;
@@ -45,7 +46,11 @@ public final class AnimationsPage extends MenuModel.Page {
     private int tab;                       // 0 анимации, 1 события, 2 graphs
     private AnimDef.Anim sel;
     private String selTrack;               // канал выбранной дорожки
-    private double listScroll, editScroll, editMax, eventScroll, eventMax;
+    private final SmoothScroll listScroll = new SmoothScroll();
+    private final SmoothScroll editScroll = new SmoothScroll();
+    private double editMax;
+    private final SmoothScroll eventScroll = new SmoothScroll();
+    private double eventMax;
     private int top, bottom;               // видимая область контента
     private int focus;                     // 0 нет, 1 имя, 2 условие, 3 новое событие
     private String newEvent = "";
@@ -61,7 +66,7 @@ public final class AnimationsPage extends MenuModel.Page {
     private List<String> popupLabels;
     private List<Runnable> popupActs;
     private int popupX, popupY, popupW;
-    private double popupScroll;
+    private final SmoothScroll popupScroll = new SmoothScroll();
 
     // ------------------------------------------------------------------ вспомогательное
 
@@ -149,7 +154,7 @@ public final class AnimationsPage extends MenuModel.Page {
         popupX = x;
         popupY = y;
         popupW = w;
-        popupScroll = 0;
+        popupScroll.reset();
     }
 
     private void closePopup() { popupLabels = null; popupActs = null; }
@@ -162,10 +167,10 @@ public final class AnimationsPage extends MenuModel.Page {
         int h = rows * rowH + 4;
         int x = Math.min(popupX, c.x() + c.w() - popupW - 2), y = popupY;
         if (y + h > c.y() + c.h()) y = Math.max(c.y(), c.y() + c.h() - h);
-        popupScroll = Math.max(0, Math.min(Math.max(0, popupLabels.size() - rows), popupScroll));
+        popupScroll.update(Math.max(0, popupLabels.size() - rows));
         Render2D.round(ctx, x, y, popupW, h, MenuBackground.panel(0xFF101014));
         Render2D.outline(ctx, x, y, popupW, h, Theme.ACCENT);
-        int start = (int) popupScroll;
+        int start = (int) Math.floor(popupScroll.value());
         for (int i = 0; i < rows; i++) {
             int idx = start + i;
             if (idx >= popupLabels.size()) break;
@@ -249,10 +254,10 @@ public final class AnimationsPage extends MenuModel.Page {
             openPopup(x, y0 + 18, 250, labels, acts);
         });
         int ly = y0 + 20, lh = h - 20, rowH = 24;
-        double lmax = Math.max(0, st.anims.size() * rowH - lh);
-        listScroll = Math.max(0, Math.min(lmax, listScroll));
+        int lmax = (int) Math.max(0, st.anims.size() * rowH - lh);
+        int listOff = (int) listScroll.update(lmax);
         ctx.enableScissor(x, ly, x + lw, ly + lh);
-        int ry = ly - (int) listScroll;
+        int ry = ly - listOff;
         for (AnimDef.Anim a : st.anims) {
             if (ry + rowH > ly && ry < ly + lh) {
                 boolean s = a == sel;
@@ -264,7 +269,7 @@ public final class AnimationsPage extends MenuModel.Page {
                 final int yy = ry;
                 hits.add(new Hit(x + lw - 18, yy, 18, rowH - 2, ly, ly + lh, () -> { a.on = !a.on; AnimEngine.markDirty(); }, null));
                 hits.add(new Hit(x, yy, lw - 18, rowH - 2, ly, ly + lh, () -> {
-                    sel = a; selTrack = a.tracks.isEmpty() ? null : a.tracks.get(0).ch; focus = 0; confirmDelete = null; editScroll = 0;
+                    sel = a; selTrack = a.tracks.isEmpty() ? null : a.tracks.get(0).ch; focus = 0; confirmDelete = null; editScroll.reset();
                 }, null));
             }
             ry += rowH;
@@ -329,11 +334,11 @@ public final class AnimationsPage extends MenuModel.Page {
     private void renderEvents(DrawContext ctx, TextRenderer tr, int mx, int my, int x, int y0, int w) {
         AnimDef.Store st = AnimEngine.store();
         int h = bottom - y0;
-        eventScroll = Math.max(0, Math.min(eventMax, eventScroll));
+        int eventOff = (int) eventScroll.update(eventMax);
         ctx.enableScissor(x, y0, x + w, y0 + h);
         int cy1 = top, cy2 = bottom;
         top = y0;
-        int y = y0 - (int) eventScroll;
+        int y = y0 - eventOff;
         int yStart = y;
 
         ctx.drawText(tr, "Свои события", x + 2, y + 2, Theme.TEXT, false);
@@ -424,10 +429,9 @@ public final class AnimationsPage extends MenuModel.Page {
     };
 
     private void renderHelp(DrawContext ctx, TextRenderer tr, int x, int y0, int w) {
-        int y = y0 - (int) eventScroll;
         int h = bottom - y0;
         eventMax = Math.max(0, HELP.length * 11 - h + 6);
-        eventScroll = Math.max(0, Math.min(eventMax, eventScroll));
+        int y = y0 - (int) eventScroll.update(eventMax);
         ctx.enableScissor(x, y0, x + w, y0 + h);
         for (String line : HELP) {
             boolean head = line.endsWith(":") && !line.startsWith(" ");
@@ -553,19 +557,19 @@ public final class AnimationsPage extends MenuModel.Page {
 
     @Override
     public boolean scrolled(double amount) {
-        if (popupLabels != null) { popupScroll -= amount * 2; return true; }
+        if (popupLabels != null) { popupScroll.scrollBy(-amount * 2); return true; }
         if (tab == 0) {
             // колёсико над списком слева — листает список, иначе редактор
             listScrollOrEditor(amount);
             return true;
         }
-        eventScroll = Math.max(0, Math.min(eventMax, eventScroll - amount * 24));
+        eventScroll.scrollBy(-amount * 24);
         return true;
     }
 
     private void listScrollOrEditor(double amount) {
-        if (lastMx >= 0 && lastMxList) listScroll = Math.max(0, listScroll - amount * 24);
-        else editScroll = Math.max(0, Math.min(editMax, editScroll - amount * 24));
+        if (lastMx >= 0 && lastMxList) listScroll.scrollBy(-amount * 24);
+        else editScroll.scrollBy(-amount * 24);
     }
 
     private double lastMx = -1;

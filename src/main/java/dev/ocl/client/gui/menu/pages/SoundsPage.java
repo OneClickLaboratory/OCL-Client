@@ -7,6 +7,7 @@ import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.MenuSounds;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.module.Module;
 import dev.ocl.client.module.misc.ActionSoundsModule;
 import dev.ocl.client.module.misc.KeySoundsModule;
@@ -56,7 +57,9 @@ public final class SoundsPage extends MenuModel.Page {
     private String target = "";    // что настраиваем: группа или конкретный звук
     private String listQuery = "", libQuery = "";
     private int focus;             // 1 поиск списка, 2 поиск библиотеки
-    private double listScroll, libScroll, slotScroll;
+    private final SmoothScroll listScroll = new SmoothScroll();
+    private final SmoothScroll libScroll = new SmoothScroll();
+    private final SmoothScroll slotScroll = new SmoothScroll();
     private double listMax, libMax, slotMax;
     private int mx, my;
 
@@ -146,7 +149,7 @@ public final class SoundsPage extends MenuModel.Page {
             if (sel) ctx.fill(tx + 2, y + 18, tx + tw - 2, y + 20, Theme.ACCENT);
             ctx.drawText(tr, tabs[i], tx + 11, y + 6, sel ? Theme.TEXT : Theme.TEXT_DIM, false);
             int idx = i;
-            hits.add(new Hit(tx, y, tw, 20, 0, 100000, () -> { tab = idx; slotScroll = 0; }));
+            hits.add(new Hit(tx, y, tw, 20, 0, 100000, () -> { tab = idx; slotScroll.reset(); }));
             tx += tw + 4;
         }
         boolean wide = w >= 640;
@@ -271,16 +274,16 @@ public final class SoundsPage extends MenuModel.Page {
                 Render2D.round(ctx, cx, cy, tw, 13, sel ? Theme.ACCENT : hov ? Theme.CARD_HI : MenuBackground.panel(Theme.CARD));
                 ctx.drawText(tr, cats[i], cx + 5, cy + 3, sel ? Theme.TEXT : 0xFFB4B4BE, false);
                 int idx = i;
-                hits.add(new Hit(cx, cy, tw, 13, 0, 100000, () -> { cat = idx; listScroll = 0; }));
+                hits.add(new Hit(cx, cy, tw, 13, 0, 100000, () -> { cat = idx; listScroll.reset(); }));
                 cx += tw + 3;
             }
             int ly = cy + 18, lh = y + h - 6 - ly;
             List<Row> rows = buildRows();
             int rh = 18;
             listMax = Math.max(0, rows.size() * rh - lh);
-            listScroll = Math.max(0, Math.min(listMax, listScroll));
+            int listOff = (int) listScroll.update(listMax);
             clip(ctx, ix, ly, ix + iw, ly + lh);
-            int ry = ly - (int) listScroll;
+            int ry = ly - listOff;
             for (Row r : rows) {
                 if (ry + rh >= ly && ry <= ly + lh) {
                     boolean sel = r.target().equals(target);
@@ -445,9 +448,9 @@ public final class SoundsPage extends MenuModel.Page {
 
         int rh = 30, areaY = yy, areaH = y + h - 6 - areaY;
         slotMax = Math.max(0, rows.size() * rh - areaH);
-        slotScroll = Math.max(0, Math.min(slotMax, slotScroll));
+        int slotOff = (int) slotScroll.update(slotMax);
         clip(ctx, x + 4, areaY, x + w - 4, areaY + areaH);
-        int ry = areaY - (int) slotScroll;
+        int ry = areaY - slotOff;
         for (SlotRow r : rows) {
             if (ry + rh >= areaY && ry <= areaY + areaH) {
                 boolean over = dragging() && mx >= px && mx < px + pw && my >= ry && my < ry + rh - 2 && my >= areaY && my < areaY + areaH;
@@ -511,7 +514,7 @@ public final class SoundsPage extends MenuModel.Page {
             Render2D.round(ctx, tx, y + 20, tw, 14, sel ? Theme.ACCENT : hov ? Theme.CARD_HI : MenuBackground.panel(Theme.CARD_HI));
             ctx.drawText(tr, tabs[i], tx + 6, y + 24, sel ? Theme.TEXT : 0xFFB4B4BE, false);
             int idx = i;
-            hits.add(new Hit(tx, y + 20, tw, 14, 0, 100000, () -> { libTab = idx; libScroll = 0; }));
+            hits.add(new Hit(tx, y + 20, tw, 14, 0, 100000, () -> { libTab = idx; libScroll.reset(); }));
             tx += tw + 3;
         }
         boolean f2 = focus == 2;
@@ -532,9 +535,9 @@ public final class SoundsPage extends MenuModel.Page {
         int lh = y + h - footer - ly;
         int rh = 17;
         libMax = Math.max(0, items.size() * rh - lh);
-        libScroll = Math.max(0, Math.min(libMax, libScroll));
+        int libOff = (int) libScroll.update(libMax);
         clip(ctx, ix, ly, ix + iw, ly + lh);
-        int ry = ly - (int) libScroll;
+        int ry = ly - libOff;
         for (SoundStudio.Lib l : items) {
             if (ry + rh >= ly && ry <= ly + lh) {
                 boolean hov = mx >= ix && mx < ix + iw && my >= ry && my < ry + rh && my >= ly && my < ly + lh;
@@ -670,7 +673,7 @@ public final class SoundsPage extends MenuModel.Page {
         btn(ctx, tr, wx, ty, bw2, 18, "Сохранить как новый", true, () -> {
             String n = e.saveNew();
             if (n == null) Toasts.push("Не удалось сохранить");
-            else { Toasts.push("Сохранено: " + n); libTab = 0; libScroll = 0; }
+            else { Toasts.push("Сохранено: " + n); libTab = 0; libScroll.reset(); }
         });
         if (canOver) {
             btn(ctx, tr, wx + bw2 + gap, ty, bw2, 18, "Перезаписать файл", false, () -> {
@@ -725,9 +728,9 @@ public final class SoundsPage extends MenuModel.Page {
     public boolean scrolled(double amount) {
         if (edit != null) return true;
         double d = amount * 34;
-        if (libX2 > libX1 && mx >= libX1 && mx < libX2) libScroll = Math.max(0, Math.min(libMax, libScroll - d));
-        else if (tab == 0) { if (mx < listX2) listScroll = Math.max(0, Math.min(listMax, listScroll - d)); }
-        else slotScroll = Math.max(0, Math.min(slotMax, slotScroll - d));
+        if (libX2 > libX1 && mx >= libX1 && mx < libX2) libScroll.scrollBy(-d);
+        else if (tab == 0) { if (mx < listX2) listScroll.scrollBy(-d); }
+        else slotScroll.scrollBy(-d);
         return true;
     }
 
@@ -739,8 +742,8 @@ public final class SoundsPage extends MenuModel.Page {
         }
         if (focus == 0) return false;
         if (key == 259) { // backspace
-            if (focus == 1 && !listQuery.isEmpty()) { listQuery = listQuery.substring(0, listQuery.length() - 1); listScroll = 0; }
-            else if (focus == 2 && !libQuery.isEmpty()) { libQuery = libQuery.substring(0, libQuery.length() - 1); libScroll = 0; }
+            if (focus == 1 && !listQuery.isEmpty()) { listQuery = listQuery.substring(0, listQuery.length() - 1); listScroll.reset(); }
+            else if (focus == 2 && !libQuery.isEmpty()) { libQuery = libQuery.substring(0, libQuery.length() - 1); libScroll.reset(); }
             return true;
         }
         if (key == 256 || key == 257) { focus = 0; return true; } // esc / enter
@@ -750,8 +753,8 @@ public final class SoundsPage extends MenuModel.Page {
     @Override
     public boolean charTyped(char chr, int mods) {
         if (focus == 0 || chr < 32) return false;
-        if (focus == 1 && listQuery.length() < 30) { listQuery += chr; listScroll = 0; }
-        else if (focus == 2 && libQuery.length() < 30) { libQuery += chr; libScroll = 0; }
+        if (focus == 1 && listQuery.length() < 30) { listQuery += chr; listScroll.reset(); }
+        else if (focus == 2 && libQuery.length() < 30) { libQuery += chr; libScroll.reset(); }
         return true;
     }
 
@@ -766,7 +769,7 @@ public final class SoundsPage extends MenuModel.Page {
             }
         }
         libTab = 0;
-        libScroll = 0;
+        libScroll.reset();
     }
 
     @Override

@@ -4,6 +4,7 @@ import dev.ocl.client.cloud.CloudSync;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -34,7 +35,7 @@ public final class CloudPage extends MenuModel.Page {
     private String branchText = CloudSync.branch();
     private String tokenText = CloudSync.token();
     private Field focus;
-    private double scroll;
+    private final SmoothScroll scroll = new SmoothScroll();
     private int contentHeight;
     private int viewX, viewY, viewW, viewH;
 
@@ -47,13 +48,12 @@ public final class CloudPage extends MenuModel.Page {
         viewW = c.w();
         viewH = c.h();
         int maxScroll = Math.max(0, contentHeight - viewH);
-        if (scroll > maxScroll) scroll = maxScroll;
-        if (scroll < 0) scroll = 0;
+        int offset = (int) scroll.update(maxScroll);
         hits.clear();
 
         int x = viewX;
         int w = viewW;
-        int y = viewY - (int) scroll;
+        int y = viewY - offset;
         ctx.enableScissor(viewX, viewY, viewX + viewW, viewY + viewH);
 
         y = drawWrapped(ctx, tr, "Синхронизация с GitHub: сохраняются только новые и изменённые файлы (большие — частями) в "
@@ -153,7 +153,7 @@ public final class CloudPage extends MenuModel.Page {
                 + "Загрузка перезаписывает локальные файлы выбранных разделов.", x, y, w, Theme.TEXT_DIM, 10);
 
         ctx.disableScissor();
-        contentHeight = (y - viewY) + (int) scroll + 2;
+        contentHeight = (y - viewY) + offset + 2;
     }
 
     private void drawField(DrawContext ctx, TextRenderer tr, int mx, int my, int x, int y, int w,
@@ -369,7 +369,7 @@ public final class CloudPage extends MenuModel.Page {
     public boolean scrolled(double amount) {
         int max = Math.max(0, contentHeight - viewH);
         if (max <= 0) return false;
-        scroll = Math.max(0, Math.min(max, scroll - amount * 28));
+        scroll.scrollBy(-amount * 28);
         return true;
     }
 
