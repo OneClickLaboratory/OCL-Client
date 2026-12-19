@@ -8,6 +8,7 @@ public final class MenuOptions {
 
     private static final class State {
         boolean classic;
+        Boolean counts;
     }
 
     private static State state;
@@ -17,6 +18,14 @@ public final class MenuOptions {
     private static State st() {
         if (state == null) state = DataStore.load(FILE, State.class, new State());
         return state;
+    }
+
+    /** Показывать количество функций у групп в меню (по умолчанию включено). */
+    public static boolean counts() { return st().counts == null || st().counts; }
+
+    public static void setCounts(boolean v) {
+        st().counts = v;
+        DataStore.save(FILE, st());
     }
 
     /** Старое меню: только категории и вкладки с функциями, без групп, подвкладок и выбора меню. */

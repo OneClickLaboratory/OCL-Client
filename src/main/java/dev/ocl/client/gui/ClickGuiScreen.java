@@ -46,7 +46,7 @@ import java.util.function.IntConsumer;
  * Структура меню описана в {@link MenuLayout}.
  */
 public class ClickGuiScreen extends OclScreen {
-    private static final int W = 540, H = 316, STRIP = 26, COL = 128, HEADER_H = 28;
+    private static final int W = 540, H = 316, STRIP = 26, COL = 140, HEADER_H = 28;
     private static final int GROUP_H = 22, TAB_H = 18, SUB_H = 16, ICON = 20, ICON_STEP = 24, GICON = 16;
     private static final int PAGE_BG = 0xFF0A0A0D;
 
@@ -500,6 +500,30 @@ public class ClickGuiScreen extends OclScreen {
         ctx.disableScissor();
     }
 
+    /** Собрать видимые функции группы с учётом вкладок и подвкладок. */
+    private static void collectTab(Cat c, Group g, Tab t, Set<Module> seen) {
+        for (Module m : MenuVisibility.modules(t.modules)) seen.add(m);
+        for (Tab s : t.subs) {
+            if (!MenuVisibility.subVisible(c, g, t, s)) continue;
+            for (Module m : MenuVisibility.modules(s.modules)) seen.add(m);
+            collectSub(c, g, t, s, seen);
+        }
+    }
+
+    private static void collectSub(Cat c, Group g, Tab t, Tab s, Set<Module> seen) {
+        for (Module m : MenuVisibility.modules(s.modules)) seen.add(m);
+        for (Tab sub : s.subs) {
+            if (!MenuVisibility.subVisible(c, g, t, sub)) continue;
+            collectSub(c, g, t, sub, seen);
+        }
+    }
+
+    private static int countGroup(Cat c, Group g) {
+        Set<Module> seen = new HashSet<>();
+        for (Tab t : g.tabs) if (MenuVisibility.tabVisible(c, g, t)) collectTab(c, g, t, seen);
+        return seen.size();
+    }
+
     private static String groupIcon(String title) {
         return switch (title) {
             case "Бой" -> "g_combat";
@@ -522,7 +546,7 @@ public class ClickGuiScreen extends OclScreen {
         }
     }
 
-    /** Строка группы: иконка, название, шеврон. current — в группе выбрана текущая вкладка. */
+    /** Строка группы: иконка, название, число функций и шеврон. current — в группе выбрана текущая вкладка. */
     private void drawGroupRow(DrawContext ctx, int x, int y, int w, int h, Group g, boolean open, boolean current, int mx, int my) {
         if (!(y + h > navTop && y < navBottom)) return;
         boolean hov = mx >= x && mx < x + w && my >= Math.max(y, navTop) && my < Math.min(y + h, navBottom);
@@ -530,7 +554,12 @@ public class ClickGuiScreen extends OclScreen {
         Render2D.round(ctx, x, y, w, h, hov ? brighten(base) : base);
         if (current) ctx.fill(x, y + 4, x + 2, y + h - 4, Theme.ACCENT);
         Icons.draw(ctx, groupIcon(g.title), x + 6, y + (h - GICON) / 2, GICON, current ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
-        ctx.drawText(textRenderer, g.title, x + 6 + GICON + 5, y + (h - 8) / 2 + 1, current ? Theme.TEXT : 0xFFD0D0D8, false);
+        String num = MenuOptions.counts() ? Integer.toString(cat == null ? 0 : countGroup(cat, g)) : null;
+        int right = num == null ? x + w - 17 : x + w - 17 - textRenderer.getWidth(num);
+        int labelX = x + 6 + GICON + 5;
+        String label = textRenderer.trimToWidth(g.title, Math.max(10, right - 4 - labelX));
+        ctx.drawText(textRenderer, label, labelX, y + (h - 8) / 2 + 1, current ? Theme.TEXT : 0xFFD0D0D8, false);
+        if (num != null) ctx.drawText(textRenderer, num, right, y + (h - 8) / 2 + 1, current ? Theme.ACCENT : Theme.TEXT_DIM, false);
         chevron(ctx, x + w - 12, y + (h - 3) / 2, open, current ? Theme.ACCENT : Theme.TEXT_DIM);
         int top = Math.max(y, navTop), bot = Math.min(y + h, navBottom);
         navHits.add(new NavHit(x, top, w, bot - top, b -> groupClick(g, b)));
@@ -546,7 +575,9 @@ public class ClickGuiScreen extends OclScreen {
         else if (hov) fill = brighten(bg);
         if ((fill >>> 24) != 0) Render2D.round(ctx, x, y, w, h, fill);
         if (selected) ctx.fill(x, y + 3, x + 2, y + h - 3, Theme.ACCENT);
-        ctx.drawText(textRenderer, label, x + 8, y + (h - 8) / 2 + 1, fg, false);
+        int labelX = x + 8;
+        String shown = textRenderer.trimToWidth(label, Math.max(10, w - (arrow != null ? 26 : 16)));
+        ctx.drawText(textRenderer, shown, labelX, y + (h - 8) / 2 + 1, fg, false);
         if (arrow != null) ctx.drawText(textRenderer, arrow, x + w - 12, y + (h - 8) / 2 + 1, Theme.TEXT_DIM, false);
         int top = Math.max(y, navTop), bot = Math.min(y + h, navBottom);
         navHits.add(new NavHit(x, top, w, bot - top, action));
