@@ -129,7 +129,6 @@ public class OCLClient implements ClientModInitializer {
             Alerts.render(ctx);
             Toasts.render(ctx);
             if (ReplayModModule.INSTANCE != null) ReplayModModule.INSTANCE.renderIndicator(ctx);
-            dev.ocl.client.multi.MultiInstanceManager.get().renderHud(ctx);
         });
 
         WorldCompat.registerWorldEvents();

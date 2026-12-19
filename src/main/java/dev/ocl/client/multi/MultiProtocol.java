@@ -13,29 +13,24 @@ public final class MultiProtocol {
     public static final int MSG_PREVIEW_REQ = 2;
     public static final int MSG_PREVIEW_STOP = 3;
     public static final int MSG_PREVIEW_FRAME = 4;
-    public static final int MSG_CONTROL_START = 5;
-    public static final int MSG_CONTROL_ACCEPT = 6;
-    public static final int MSG_CONTROL_DENY = 7;
-    public static final int MSG_CONTROL_STOP = 8;
-    public static final int MSG_INPUT = 9;
     public static final int MSG_DISCONNECT = 10;
+    /** Бинд Биндера для выбранного инстанса. */
+    public static final int MSG_ACTION_BIND = 11;
+    /** Клик ЛКМ/ПКМ (разовое нажатие) для выбранного инстанса. */
+    public static final int MSG_ACTION_CLICK = 12;
 
     public static final int MAX_FRAME = 4 * 1024 * 1024;
 
-    public static final int K_FORWARD = 1;
-    public static final int K_BACK = 2;
-    public static final int K_LEFT = 4;
-    public static final int K_RIGHT = 8;
-    public static final int K_JUMP = 16;
-    public static final int K_SNEAK = 32;
-    public static final int K_SPRINT = 64;
-    public static final int K_ATTACK = 128;
-    public static final int K_USE = 256;
+    public static final int CLICK_LEFT = 1;
+    public static final int CLICK_RIGHT = 2;
 
     public record Frame(int type, byte[] payload) {}
     public record Hello(String id, String account, String instance) {}
-    public record Input(int keys, float dx, float dy, int hotbar) {}
     public record Shot(int width, int height, byte[] jpeg) {}
+    /** Параметры запроса предпросмотра: максимальный размер кадра и частота. */
+    public record PreviewReq(int width, int height, int fps) {}
+    /** Бинд для удалённого выполнения: тип (command/item/function) и значение. */
+    public record BindAction(String type, String value) {}
 
     private MultiProtocol() {}
 
@@ -85,10 +80,39 @@ public final class MultiProtocol {
         }
     }
 
-    public static byte[] namePayload(String value) {
+    /** Запрос предпросмотра с параметрами (12 байт: width, height, fps). */
+    public static byte[] previewReqPayload(int width, int height, int fps) {
+        byte[] out = new byte[12];
+        putInt(out, 0, width);
+        putInt(out, 4, height);
+        putInt(out, 8, fps);
+        return out;
+    }
+
+    public static PreviewReq readPreviewReq(byte[] payload, int defW, int defH, int defFps) {
+        if (payload == null || payload.length < 12) return new PreviewReq(defW, defH, defFps);
+        int w = getInt(payload, 0), h = getInt(payload, 4), fps = getInt(payload, 8);
+        if (w <= 0 || h <= 0) { w = defW; h = defH; }
+        if (fps <= 0) fps = defFps;
+        return new PreviewReq(w, h, fps);
+    }
+
+    private static void putInt(byte[] b, int off, int v) {
+        b[off] = (byte) (v >>> 24);
+        b[off + 1] = (byte) (v >>> 16);
+        b[off + 2] = (byte) (v >>> 8);
+        b[off + 3] = (byte) v;
+    }
+
+    private static int getInt(byte[] b, int off) {
+        return ((b[off] & 0xFF) << 24) | ((b[off + 1] & 0xFF) << 16) | ((b[off + 2] & 0xFF) << 8) | (b[off + 3] & 0xFF);
+    }
+
+    public static byte[] actionBindPayload(String type, String value) {
         try {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             DataOutputStream out = new DataOutputStream(bos);
+            out.writeUTF(type == null ? "" : type);
             out.writeUTF(value == null ? "" : value);
             return bos.toByteArray();
         } catch (IOException e) {
@@ -96,34 +120,24 @@ public final class MultiProtocol {
         }
     }
 
-    public static String readName(byte[] payload) {
+    public static BindAction readActionBind(byte[] payload) {
+        if (payload == null || payload.length == 0) return null;
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
-            return in.readUTF();
+            return new BindAction(in.readUTF(), in.readUTF());
         } catch (IOException e) {
-            return "";
+            return null;
         }
     }
 
-    public static byte[] inputPayload(int keys, float dx, float dy, int hotbar) {
-        try {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream(16);
-            DataOutputStream out = new DataOutputStream(bos);
-            out.writeInt(keys);
-            out.writeFloat(dx);
-            out.writeFloat(dy);
-            out.writeInt(hotbar);
-            return bos.toByteArray();
-        } catch (IOException e) {
-            return new byte[0];
-        }
+    public static byte[] actionClickPayload(int mask) {
+        byte[] out = new byte[4];
+        putInt(out, 0, mask);
+        return out;
     }
 
-    public static Input readInput(byte[] payload) {
-        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
-            return new Input(in.readInt(), in.readFloat(), in.readFloat(), in.readInt());
-        } catch (IOException e) {
-            return new Input(0, 0f, 0f, -1);
-        }
+    public static int readActionClick(byte[] payload) {
+        if (payload == null || payload.length < 4) return 0;
+        return getInt(payload, 0);
     }
 
     public static byte[] shotPayload(int width, int height, byte[] jpeg) {

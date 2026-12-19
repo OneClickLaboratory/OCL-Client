@@ -1,28 +1,15 @@
 package dev.ocl.client.multi;
 
-import dev.ocl.client.gui.MultiInstanceScreen;
 import dev.ocl.client.mixin.extra.MinecraftClientAccessor;
-import dev.ocl.client.mixin.extra.MouseAccessor;
-import dev.ocl.client.module.misc.MultiInstanceModule;
 import dev.ocl.client.util.Compat;
-import dev.ocl.client.util.Hud;
-import dev.ocl.client.util.Render2D;
 import dev.ocl.client.util.Toasts;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.GameOptions;
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.texture.TextureManager;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.EntityHitResult;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.DataOutputStream;
 import java.io.File;
@@ -31,7 +18,9 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +35,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Центральный менеджер мульти-инстанса: общий реестр запущенных OCL-инстансов,
- * локальный сервер (предпросмотр/управление), клиент предпросмотра, удалённое управление.
+ * локальный сервер, клиент предпросмотра и выбранный инстанс для действий радиального меню.
  */
 public final class MultiInstanceManager {
     private static final Logger LOG = LogManager.getLogger("OCL-Multi");
@@ -54,6 +43,8 @@ public final class MultiInstanceManager {
     private static volatile MultiInstanceManager INSTANCE;
     private static volatile int previewFps = 8;
     private static final long PREVIEW_DEMAND_MS = 1200;
+    private static final int THUMB_MAX_W = 480;
+    private static final int THUMB_MAX_H = 270;
 
     private volatile MinecraftClient mc;
     private volatile boolean started;
@@ -71,7 +62,8 @@ public final class MultiInstanceManager {
     private final Map<String, PreviewClient> previewClients = new ConcurrentHashMap<>();
     private final Map<String, Long> previewRetryAt = new ConcurrentHashMap<>();
     private final Set<String> previewConnecting = ConcurrentHashMap.newKeySet();
-    private final Map<String, PreviewTexture> textures = new HashMap<>();
+    private final Map<String, PreviewSlot> textures = new HashMap<>();
+    private volatile String previewFocusId;
     private volatile List<InstanceInfo> cachedInstances = new ArrayList<>();
     private final List<PendingLaunch> pendingLaunches = new CopyOnWriteArrayList<>();
     private volatile long previewDemandUntil;
@@ -80,17 +72,36 @@ public final class MultiInstanceManager {
     private String lastHeartbeatState = "";
     private long startedAt;
 
-    private volatile ControlClient controlConn;
-    private volatile String controllingId;
-    private volatile String controllingLabel;
-    private volatile String pendingControlId;
-    private boolean wasRemoteActive;
-    private boolean prevRemoteAttack;
-    private boolean prevRemoteUse;
+    // выбранный инстанс, который выполняет бинды Биндера и клики из радиального меню
+    private volatile String actionTargetId;
+    private volatile String actionTargetLabel;
+    private volatile ActionClient actionConn;
+    private volatile int actionConnPort;
+    private volatile boolean actionConnecting;
+    private int actionConnSeq;
+    private long lastActionConnectAt;
+    private long actionMissingSince;
+    private final Deque<MultiProtocol.BindAction> pendingBinds = new ArrayDeque<>();
+    private final Deque<Integer> pendingClicks = new ArrayDeque<>();
 
     private MultiInstanceManager() {}
 
     public record PreviewTexture(Identifier id, int width, int height) {}
+
+    /** Переиспользуемая текстурa предпросмотра: NativeImage обновляется на месте и загружается в тот же GL-идентификатор. */
+    private static final class PreviewSlot {
+        final PreviewTexture view;
+        final NativeImageBackedTexture tex;
+        final int width;
+        final int height;
+
+        PreviewSlot(Identifier id, NativeImageBackedTexture tex, int width, int height) {
+            this.view = new PreviewTexture(id, width, height);
+            this.tex = tex;
+            this.width = width;
+            this.height = height;
+        }
+    }
 
     /** Запущенный через PrismLauncher инстанс, который ещё не появился в реестре (Minecraft загружается). */
     public static final class PendingLaunch {
@@ -102,6 +113,7 @@ public final class MultiInstanceManager {
         public final String gameDir;
         public final long startedAt;
         public final long logMtimeAtLaunch;
+        public final boolean hasOcl;
         public volatile boolean processSeen;
         public volatile long processSeenAt;
         public volatile long gameLoadedAt;
@@ -110,7 +122,7 @@ public final class MultiInstanceManager {
         public volatile long lastProcessCheck;
 
         PendingLaunch(String prismInstanceId, String label, String account, String instanceDir, String gameDir,
-                      long startedAt, long logMtimeAtLaunch) {
+                      long startedAt, long logMtimeAtLaunch, boolean hasOcl) {
             this.prismInstanceId = prismInstanceId;
             this.label = label;
             this.account = account;
@@ -119,9 +131,15 @@ public final class MultiInstanceManager {
             this.startedAt = startedAt;
             this.logMtimeAtLaunch = logMtimeAtLaunch;
             this.lastLogMtime = logMtimeAtLaunch;
+            this.hasOcl = hasOcl;
         }
 
         public String stageText() {
+            if (!hasOcl) {
+                if (connectionFailed) return "Minecraft запущен · без OCL Client";
+                if (processSeen) return "Minecraft загружается";
+                return "PrismLauncher запускает";
+            }
             if (connectionFailed) return "Minecraft запущен, но OCL Client не подключился";
             if (processSeen) return "Minecraft загружается";
             return "PrismLauncher запускает";
@@ -187,7 +205,7 @@ public final class MultiInstanceManager {
             boolean offline = offlineNick != null && !offlineNick.isBlank();
             String acc = offline ? offlineNick.trim() : (msaAccount == null ? "" : msaAccount);
             pendingLaunches.add(new PendingLaunch(inst.id(), inst.label(), acc, dir,
-                    inst.gameDir().getAbsolutePath(), launchRequestedAt, logMtime));
+                    inst.gameDir().getAbsolutePath(), launchRequestedAt, logMtime, inst.hasOcl()));
         }
         return res;
     }
@@ -239,14 +257,27 @@ public final class MultiInstanceManager {
                 }
                 if (p.processSeen && p.gameLoadedAt > 0 && !p.connectionFailed && now - p.gameLoadedAt >= 5000) {
                     p.connectionFailed = true;
-                    Toasts.push("Minecraft запущен, но OCL Client не подключился: " + p.label
-                            + " · обнови OCL Client в этом инстансе");
+                    if (p.hasOcl) {
+                        Toasts.push("Minecraft запущен, но OCL Client не подключился: " + p.label
+                                + " · обнови OCL Client в этом инстансе");
+                    } else {
+                        Toasts.push("Инстанс запущен без OCL Client: " + p.label
+                                + " · предпросмотр и действия недоступны");
+                    }
                 }
             }
-            long limit = p.connectionFailed ? 180000L : (p.processSeen ? 600000L : 300000L);
+            if (!p.hasOcl && p.connectionFailed && p.gameLoadedAt > 0 && now - p.gameLoadedAt >= 14000) {
+                pendingLaunches.remove(p);
+                continue;
+            }
+            long limit;
+            if (!p.hasOcl) limit = p.processSeen ? 120000L : 60000L;
+            else limit = p.connectionFailed ? 180000L : (p.processSeen ? 600000L : 300000L);
             if (now - p.startedAt > limit) {
                 pendingLaunches.remove(p);
-                Toasts.push("Инстанс не появился в сети: " + p.label + " · проверь OCL Client в этом инстансе");
+                Toasts.push(!p.hasOcl
+                        ? "Инстанс запущен без OCL Client: " + p.label
+                        : "Инстанс не появился в сети: " + p.label + " · проверь OCL Client в этом инстансе");
             }
         }
     }
@@ -283,18 +314,6 @@ public final class MultiInstanceManager {
         if (client == null) return;
         if (!m.started) m.ensureStarted(client);
         m.onTick(client);
-    }
-
-    /** true — локальный ввод персонажа нужно заблокировать (мы управляем другим или управляют нами). */
-    public static boolean shouldBlockLocalInput() {
-        MultiInstanceManager m = INSTANCE;
-        return m != null && m.blocksLocalInput();
-    }
-
-    private boolean blocksLocalInput() {
-        if (controllingId != null) return true;
-        MultiServer s = server;
-        return s != null && s.hasController();
     }
 
     public static void onFrameEnd() {
@@ -379,20 +398,6 @@ public final class MultiInstanceManager {
         return null;
     }
 
-    public String controllingId() { return controllingId; }
-    public String controllingLabel() { return controllingLabel; }
-    public String pendingControlId() { return pendingControlId; }
-
-    public boolean isRemoteControlled() {
-        MultiServer s = server;
-        return s != null && s.hasController();
-    }
-
-    public String remoteControllerName() {
-        MultiServer s = server;
-        return s != null ? s.controllerName() : "";
-    }
-
     // ------------------------------------------------------------ тик
 
     private void onTick(MinecraftClient client) {
@@ -410,23 +415,18 @@ public final class MultiInstanceManager {
         // предпросмотр: подключаемся к запущенным инстансам, пока открыто меню
         tickPreviewDemand(now);
 
-        // управление другим инстансом
-        tickControlling(client, now);
+        // выбранный инстанс: бинды Биндера и клики из радиального меню
+        tickActionTarget(client, now);
 
-        // удалённое управление нашим персонажем
+        // разовые ЛКМ/ПКМ от других инстансов, выбравших нас
         MultiServer s = server;
-        boolean remote = s != null && s.hasController();
-        if (remote) {
-            applyRemoteInput(client, s);
-            wasRemoteActive = true;
-        } else if (wasRemoteActive) {
-            releaseRemoteInput(client);
-            wasRemoteActive = false;
+        if (s != null) {
+            int click;
+            while ((click = s.pollRemoteClick()) != 0) applyRemoteClick(client, click);
         }
 
         // heartbeat
-        String state = (controllingId == null ? "" : controllingId) + "|" + (s == null ? "" : s.controllerId())
-                + "|" + (client.world != null && client.player != null);
+        String state = String.valueOf(client.world != null && client.player != null);
         if (!state.equals(lastHeartbeatState) || now - lastHeartbeat >= 400) {
             lastHeartbeatState = state;
             lastHeartbeat = now;
@@ -458,9 +458,6 @@ public final class MultiInstanceManager {
         info.started = startedAt;
         info.heartbeat = System.currentTimeMillis();
         info.inWorld = client.world != null && client.player != null;
-        info.controlling = controllingId == null ? "" : controllingId;
-        info.controlledBy = s != null ? s.controllerId() : "";
-        info.controlledByName = s != null ? s.controllerName() : "";
         MultiRegistry.write(info);
     }
 
@@ -474,9 +471,14 @@ public final class MultiInstanceManager {
 
     // ------------------------------------------------------------ предпросмотр (клиент)
 
-    /** Вызывается UI каждый кадр, пока меню/страница видны. */
+    /** Вызывается UI каждый кадр, пока меню/страница видны. focusId — инстанс с крупным предпросмотром. */
     public void requestPreviewView() {
         previewDemandUntil = System.currentTimeMillis() + PREVIEW_DEMAND_MS;
+    }
+
+    public void requestPreviewView(String focusId) {
+        previewDemandUntil = System.currentTimeMillis() + PREVIEW_DEMAND_MS;
+        previewFocusId = focusId;
     }
 
     private void tickPreviewDemand(long now) {
@@ -503,6 +505,19 @@ public final class MultiInstanceManager {
             if (!alive.contains(id)) destroyTexture(id);
         }
         for (InstanceInfo info : cachedInstances) ensurePreview(info, now);
+
+        int baseFps = Math.max(5, Math.min(10, previewFps));
+        int thumbFps = Math.max(5, baseFps - 2);
+        String focus = previewFocusId;
+        for (Map.Entry<String, PreviewClient> e : previewClients.entrySet()) {
+            PreviewClient pc = e.getValue();
+            if (pc == null || pc.isClosed()) continue;
+            if (e.getKey().equals(focus)) {
+                pc.request(MultiImages.MAX_W, MultiImages.MAX_H, baseFps);
+            } else {
+                pc.request(THUMB_MAX_W, THUMB_MAX_H, thumbFps);
+            }
+        }
     }
 
     private void ensurePreview(InstanceInfo info, long now) {
@@ -515,11 +530,13 @@ public final class MultiInstanceManager {
         previewConnecting.add(info.id);
         final String id = info.id;
         final int port = info.port;
+        final int thumbFps = Math.max(5, Math.min(10, previewFps) - 2);
         try {
             io.submit(() -> {
                 try {
                     if (shuttingDown || System.currentTimeMillis() >= previewDemandUntil) return;
-                    PreviewClient pc = new PreviewClient(id, port, selfId, selfAccount, selfInstance);
+                    PreviewClient pc = new PreviewClient(id, port, selfId, selfAccount, selfInstance,
+                            THUMB_MAX_W, THUMB_MAX_H, thumbFps);
                     if (shuttingDown || System.currentTimeMillis() >= previewDemandUntil) {
                         pc.close();
                         return;
@@ -557,29 +574,42 @@ public final class MultiInstanceManager {
         }
     }
 
+    private static Identifier previewTexId(String id) {
+        return Identifier.of("oclclient", "multi/preview_" + sanitize(id));
+    }
+
     private void applyFrame(MinecraftClient client, String id, PreviewClient.Frame frame) {
-        NativeImage img = null;
+        int w = frame.width(), h = frame.height();
+        int[] px = frame.abgr();
+        if (w <= 0 || h <= 0 || px == null || px.length < w * h) return;
         try {
-            int w = frame.width(), h = frame.height();
-            int[] argb = frame.argb();
-            if (w <= 0 || h <= 0 || argb == null || argb.length < w * h) return;
-            img = new NativeImage(NativeImage.Format.RGBA, w, h, false);
-            for (int y = 0; y < h; y++) {
-                int row = y * w;
-                for (int x = 0; x < w; x++) img.setColorArgb(x, y, argb[row + x]);
+            PreviewSlot slot = textures.get(id);
+            if (slot != null && (slot.width != w || slot.height != h)) {
+                destroyTexture(id);
+                slot = null;
             }
-            Identifier texId = Identifier.of("oclclient", "multi/preview_" + sanitize(id));
-            TextureManager tm = client.getTextureManager();
-            try { tm.destroyTexture(texId); } catch (Throwable ignored) {}
-            NativeImageBackedTexture tex = Compat.nativeTex(img, true);
-            tm.registerTexture(texId, tex);
-            textures.put(id, new PreviewTexture(texId, w, h));
-            img = null; // теперь владеет текстура
-        } catch (Throwable t) {
-            if (img != null) {
-                try { img.close(); } catch (Throwable ignored) {}
+            if (slot == null) {
+                Identifier texId = previewTexId(id);
+                NativeImage img = new NativeImage(NativeImage.Format.RGBA, w, h, false);
+                NativeImageBackedTexture tex;
+                try {
+                    MultiImages.writePixels(img, px, w, h);
+                    tex = Compat.nativeTex(img, true);
+                } catch (Throwable t) {
+                    try { img.close(); } catch (Throwable ignored) {}
+                    throw t;
+                }
+                TextureManager tm = client.getTextureManager();
+                try { tm.destroyTexture(texId); } catch (Throwable ignored) {}
+                tm.registerTexture(texId, tex);
+                textures.put(id, new PreviewSlot(texId, tex, w, h));
+            } else {
+                NativeImage img = slot.tex.getImage();
+                if (img == null) return;
+                MultiImages.writePixels(img, px, w, h);
+                slot.tex.upload();
             }
-        }
+        } catch (Throwable ignored) {}
     }
 
     private static String sanitize(String id) {
@@ -588,313 +618,20 @@ public final class MultiInstanceManager {
     }
 
     public PreviewTexture previewTexture(String instanceId) {
-        return textures.get(instanceId);
+        PreviewSlot slot = textures.get(instanceId);
+        return slot == null ? null : slot.view;
     }
 
     private void destroyTexture(String id) {
-        PreviewTexture t = textures.remove(id);
+        PreviewSlot slot = textures.remove(id);
         MinecraftClient client = mc;
-        if (t != null && client != null) {
-            try { client.getTextureManager().destroyTexture(t.id()); } catch (Throwable ignored) {}
+        if (slot != null && client != null) {
+            try { client.getTextureManager().destroyTexture(slot.view.id()); } catch (Throwable ignored) {}
         }
     }
 
     private void destroyAllTextures() {
         for (String id : new ArrayList<>(textures.keySet())) destroyTexture(id);
-    }
-
-    // ------------------------------------------------------------ управление другим инстансом (контроллер)
-
-    public void requestControl(String targetId) {
-        MinecraftClient client = mc;
-        if (client == null || targetId == null || shuttingDown) return;
-        if (targetId.equals(controllingId)) {
-            stopControl("Управление остановлено");
-            return;
-        }
-        if (controllingId != null) stopControl(null);
-        if (controlConn != null) {
-            ControlClient old = controlConn;
-            controlConn = null;
-            old.close();
-        }
-        if (pendingControlId != null) return;
-        InstanceInfo info = findInstance(targetId);
-        if (info == null) {
-            refreshNow();
-            info = findInstance(targetId);
-        }
-        if (info == null || info.port <= 0) {
-            Toasts.push("Инстанс уже недоступен");
-            return;
-        }
-        pendingControlId = targetId;
-        final InstanceInfo target = info;
-        final String label = info.label();
-        try {
-            io.submit(() -> {
-                if (shuttingDown) return;
-                ControlClient cc;
-                try {
-                    cc = new ControlClient(target.id, label, target.port, selfId, selfAccount, selfInstance);
-                } catch (Throwable t) {
-                    client.execute(() -> {
-                        if (target.id.equals(pendingControlId)) pendingControlId = null;
-                        Toasts.push("Не удалось подключиться: " + label);
-                    });
-                    return;
-                }
-                client.execute(() -> {
-                    if (shuttingDown || controllingId != null || !target.id.equals(pendingControlId)) {
-                        cc.close();
-                        return;
-                    }
-                    controlConn = cc;
-                    cc.start(new ControlClient.Listener() {
-                        @Override public void onAccepted() {
-                            client.execute(() -> onControlAccepted(cc, target.id, label));
-                        }
-                        @Override public void onDenied(String by) {
-                            client.execute(() -> onControlDenied(cc, by));
-                        }
-                        @Override public void onClosed(String reason) {
-                            client.execute(() -> onControlClosed(cc, reason));
-                        }
-                    });
-                });
-            });
-        } catch (Throwable t) {
-            pendingControlId = null;
-            Toasts.push("Не удалось подключиться: " + label);
-        }
-    }
-
-    private void onControlAccepted(ControlClient cc, String targetId, String label) {
-        if (shuttingDown || controlConn != cc || !targetId.equals(pendingControlId)) {
-            cc.close();
-            return;
-        }
-        pendingControlId = null;
-        controllingId = targetId;
-        controllingLabel = label;
-        forceHeartbeatNow();
-        MinecraftClient client = mc;
-        if (client != null && client.currentScreen != null) client.setScreen(null);
-        Toasts.push("Управление: " + label + " · Esc — выйти");
-    }
-
-    private void onControlDenied(ControlClient cc, String by) {
-        if (controlConn == cc) controlConn = null;
-        if (pendingControlId != null) pendingControlId = null;
-        cc.close();
-        String who = by == null || by.isBlank() ? "" : ": " + by;
-        Toasts.push("Управление уже занято" + who);
-    }
-
-    private void onControlClosed(ControlClient cc, String reason) {
-        if (controlConn != cc) return;
-        controlConn = null;
-        boolean was = controllingId != null;
-        controllingId = null;
-        controllingLabel = null;
-        boolean wasPending = !was && pendingControlId != null;
-        pendingControlId = null;
-        resetMouseDeltas(mc);
-        restoreBoundStates(mc);
-        forceHeartbeatNow();
-        if (was) Toasts.push("Управление остановлено: " + reason);
-        else if (wasPending) Toasts.push("Не удалось подключиться: " + reason);
-    }
-
-    /** Остановить управление (reason == null — без уведомления). */
-    public void stopControl(String reason) {
-        MinecraftClient client = mc;
-        ControlClient cc = controlConn;
-        controlConn = null;
-        boolean was = controllingId != null;
-        controllingId = null;
-        controllingLabel = null;
-        pendingControlId = null;
-        if (cc != null) cc.close();
-        if (was) {
-            resetMouseDeltas(client);
-            restoreBoundStates(client);
-            forceHeartbeatNow();
-        }
-        if (reason != null && was) Toasts.push(reason);
-    }
-
-    private static void resetMouseDeltas(MinecraftClient client) {
-        if (client == null) return;
-        try {
-            MouseAccessor ma = (MouseAccessor) client.mouse;
-            ma.ocl$setCursorDeltaX(0);
-            ma.ocl$setCursorDeltaY(0);
-        } catch (Throwable ignored) {}
-    }
-
-    private void tickControlling(MinecraftClient client, long now) {
-        String cid = controllingId;
-        if (cid == null) return;
-        ControlClient cc = controlConn;
-        if (cc == null || cc.isClosed()) {
-            controlConn = null;
-            controllingId = null;
-            controllingLabel = null;
-            restoreBoundStates(client);
-            forceHeartbeatNow();
-            return;
-        }
-        if (Compat.keyDown(GLFW.GLFW_KEY_ESCAPE)) {
-            stopControl("Управление остановлено");
-            if (client.currentScreen != null && !(client.currentScreen instanceof MultiInstanceScreen)) {
-                client.setScreen(null);
-            }
-            return;
-        }
-        // собственный персонаж стоит на месте
-        clearOwnKeys(client);
-
-        GameOptions o = client.options;
-        if (o == null) return;
-        long win = client.getWindow().getHandle();
-        int keys = 0;
-        if (isBoundDown(o.forwardKey, win)) keys |= MultiProtocol.K_FORWARD;
-        if (isBoundDown(o.backKey, win)) keys |= MultiProtocol.K_BACK;
-        if (isBoundDown(o.leftKey, win)) keys |= MultiProtocol.K_LEFT;
-        if (isBoundDown(o.rightKey, win)) keys |= MultiProtocol.K_RIGHT;
-        if (isBoundDown(o.jumpKey, win)) keys |= MultiProtocol.K_JUMP;
-        if (isBoundDown(o.sneakKey, win)) keys |= MultiProtocol.K_SNEAK;
-        if (isBoundDown(o.sprintKey, win)) keys |= MultiProtocol.K_SPRINT;
-        if (isBoundDown(o.attackKey, win)) keys |= MultiProtocol.K_ATTACK;
-        if (isBoundDown(o.useKey, win)) keys |= MultiProtocol.K_USE;
-        int hotbar = -1;
-        for (int i = 0; i < o.hotbarKeys.length && i < 9; i++) {
-            if (isBoundDown(o.hotbarKeys[i], win)) {
-                hotbar = i;
-                break;
-            }
-        }
-        float dx = 0f, dy = 0f;
-        try {
-            MouseAccessor ma = (MouseAccessor) client.mouse;
-            double rawX = ma.ocl$getCursorDeltaX();
-            double rawY = ma.ocl$getCursorDeltaY();
-            if (rawX != 0 || rawY != 0) {
-                ma.ocl$setCursorDeltaX(0);
-                ma.ocl$setCursorDeltaY(0);
-                double sens = o.getMouseSensitivity().getValue();
-                double f = sens * 0.6 + 0.2;
-                f = f * f * f * 8.0;
-                dx = (float) (rawX * f);
-                dy = (float) (rawY * f);
-                if (Compat.invertY(client)) dy = -dy;
-            }
-        } catch (Throwable ignored) {}
-        cc.sendInput(keys, dx, dy, hotbar);
-    }
-
-    private static boolean isBoundDown(KeyBinding kb, long win) {
-        if (kb == null) return false;
-        try {
-            InputUtil.Key bound = KeyBindingHelper.getBoundKeyOf(kb);
-            if (bound == null) return false;
-            int code = bound.getCode();
-            if (code < 0) return false;
-            if (bound.getCategory() == InputUtil.Type.MOUSE) {
-                return GLFW.glfwGetMouseButton(win, code) == GLFW.GLFW_PRESS;
-            }
-            if (bound.getCategory() == InputUtil.Type.KEYSYM) {
-                return GLFW.glfwGetKey(win, code) == GLFW.GLFW_PRESS;
-            }
-            return false;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private void clearOwnKeys(MinecraftClient client) {
-        if (client == null || client.options == null) return;
-        GameOptions o = client.options;
-        KeyBinding[] keys = {o.forwardKey, o.backKey, o.leftKey, o.rightKey, o.jumpKey, o.sneakKey, o.sprintKey,
-                o.attackKey, o.useKey};
-        for (KeyBinding kb : keys) if (kb != null) kb.setPressed(false);
-    }
-
-    private void restoreBoundStates(MinecraftClient client) {
-        if (client == null || client.options == null) return;
-        long win = client.getWindow().getHandle();
-        GameOptions o = client.options;
-        KeyBinding[] keys = {o.forwardKey, o.backKey, o.leftKey, o.rightKey, o.jumpKey, o.sneakKey, o.sprintKey,
-                o.attackKey, o.useKey};
-        for (KeyBinding kb : keys) if (kb != null) kb.setPressed(isBoundDown(kb, win));
-    }
-
-    // ------------------------------------------------------------ удалённое управление (цель)
-
-    private void applyRemoteInput(MinecraftClient client, MultiServer s) {
-        if (client.player == null || client.options == null) return;
-        int hotbar = s.takeHotbar();
-        if (hotbar >= 0 && hotbar < 9) {
-            client.player.getInventory().selectedSlot = hotbar;
-        }
-        double dx = s.takeLookX();
-        double dy = s.takeLookY();
-        if (dx != 0 || dy != 0) {
-            client.player.changeLookDirection(dx, dy);
-        }
-        int keys = s.remoteKeys();
-        GameOptions o = client.options;
-        o.forwardKey.setPressed((keys & MultiProtocol.K_FORWARD) != 0);
-        o.backKey.setPressed((keys & MultiProtocol.K_BACK) != 0);
-        o.leftKey.setPressed((keys & MultiProtocol.K_LEFT) != 0);
-        o.rightKey.setPressed((keys & MultiProtocol.K_RIGHT) != 0);
-        o.jumpKey.setPressed((keys & MultiProtocol.K_JUMP) != 0);
-        o.sneakKey.setPressed((keys & MultiProtocol.K_SNEAK) != 0);
-        o.sprintKey.setPressed((keys & MultiProtocol.K_SPRINT) != 0);
-
-        boolean attack = (keys & MultiProtocol.K_ATTACK) != 0;
-        boolean use = (keys & MultiProtocol.K_USE) != 0;
-        MinecraftClientAccessor acc = (MinecraftClientAccessor) client;
-        try {
-            if (attack && client.attackCooldown <= 0) {
-                if (!prevRemoteAttack || client.crosshairTarget instanceof EntityHitResult) {
-                    acc.ocl$doAttack();
-                }
-            }
-            acc.ocl$handleBlockBreaking(attack);
-        } catch (Throwable ignored) {}
-        prevRemoteAttack = attack;
-
-        if (use) {
-            if (!prevRemoteUse || (acc.ocl$getItemUseCooldown() == 0 && !client.player.isUsingItem())) {
-                acc.ocl$doItemUse();
-            }
-        } else if (prevRemoteUse) {
-            try {
-                if (client.player.isUsingItem() && client.interactionManager != null) {
-                    client.interactionManager.stopUsingItem(client.player);
-                }
-            } catch (Throwable ignored) {}
-        }
-        prevRemoteUse = use;
-    }
-
-    private void releaseRemoteInput(MinecraftClient client) {
-        prevRemoteAttack = false;
-        prevRemoteUse = false;
-        if (client == null) return;
-        if (client.options != null) {
-            GameOptions o = client.options;
-            KeyBinding[] keys = {o.forwardKey, o.backKey, o.leftKey, o.rightKey, o.jumpKey, o.sneakKey, o.sprintKey,
-                    o.attackKey, o.useKey};
-            for (KeyBinding kb : keys) if (kb != null) kb.setPressed(false);
-        }
-        resetMouseDeltas(client);
-        try {
-            ((MinecraftClientAccessor) client).ocl$handleBlockBreaking(false);
-        } catch (Throwable ignored) {}
-        restoreBoundStates(client);
     }
 
     // ------------------------------------------------------------ удалённые действия
@@ -911,7 +648,6 @@ public final class MultiInstanceManager {
             Toasts.push("Инстанс уже недоступен");
             return;
         }
-        if (targetId.equals(controllingId)) stopControl(null);
         final InstanceInfo target = info;
         final String label = info.label();
         io.submit(() -> {
@@ -939,33 +675,192 @@ public final class MultiInstanceManager {
         client.execute(() -> Compat.disconnect(client, client.isInSingleplayer()));
     }
 
-    // ------------------------------------------------------------ HUD
+    // ------------------------------------------------------------ выбранный инстанс: действия радиального меню
 
-    public void renderHud(DrawContext ctx) {
-        MinecraftClient client = mc;
-        if (client == null || client.options == null) return;
-        if (MultiInstanceModule.INSTANCE != null && !MultiInstanceModule.INSTANCE.hudEnabled()) return;
-        String text = null;
-        int color = 0xFF4C8DFF;
-        if (controllingId != null) {
-            text = "Управление: " + (controllingLabel == null ? "инстанс" : controllingLabel) + " · Esc — выйти";
+    public String actionTargetId() { return actionTargetId; }
+
+    public boolean isActionTarget(String id) {
+        return id != null && id.equals(actionTargetId);
+    }
+
+    /** Выбрать/снять инстанс, который выполняет бинды Биндера и клики ЛКМ/ПКМ из радиального меню. */
+    public void toggleActionTarget(String id, String label) {
+        if (id == null) return;
+        if (id.equals(actionTargetId)) {
+            clearActionTarget(true);
+            return;
+        }
+        closeActionConnection();
+        actionTargetId = id;
+        actionTargetLabel = label == null ? "" : label;
+        actionMissingSince = 0;
+        lastActionConnectAt = 0;
+        Toasts.push("Действия радиального меню: " + actionTargetLabel);
+    }
+
+    private void clearActionTarget(boolean notify) {
+        boolean had = actionTargetId != null;
+        actionTargetId = null;
+        actionTargetLabel = null;
+        actionMissingSince = 0;
+        closeActionConnection();
+        if (notify && had) Toasts.push("Выбор инстанса снят");
+    }
+
+    private void closeActionConnection() {
+        actionConnSeq++;
+        actionConnecting = false;
+        ActionClient ac = actionConn;
+        actionConn = null;
+        actionConnPort = 0;
+        pendingBinds.clear();
+        pendingClicks.clear();
+        if (ac != null) ac.close();
+    }
+
+    /**
+     * Вызывается из BindManager.run на потоке клиента при срабатывании бинда.
+     * true — бинд передан выбранному инстансу и локально выполняться не должен.
+     */
+    public static boolean forwardLocalBind(String type, String value) {
+        MultiInstanceManager m = INSTANCE;
+        return m != null && m.forwardBind(type, value);
+    }
+
+    private boolean forwardBind(String type, String value) {
+        if (shuttingDown || actionTargetId == null || value == null || value.isBlank()) return false;
+        ActionClient ac = actionConn;
+        if (ac != null && !ac.isClosed()) {
+            ac.sendBind(type, value);
         } else {
-            MultiServer s = server;
-            if (s != null && s.hasController()) {
-                text = "Тобой управляет: " + s.controllerName();
-                color = 0xFFFFB04C;
+            if (pendingBinds.size() >= 32) pendingBinds.removeFirst();
+            pendingBinds.addLast(new MultiProtocol.BindAction(type == null ? "" : type, value));
+        }
+        return true;
+    }
+
+    /** Кнопка радиального меню: разовый клик ЛКМ/ПКМ в выбранном инстансе. */
+    public boolean clickActionTarget(int mask, String buttonName) {
+        if (shuttingDown || (mask & (MultiProtocol.CLICK_LEFT | MultiProtocol.CLICK_RIGHT)) == 0) return false;
+        String id = actionTargetId;
+        if (id == null) {
+            Toasts.push("Сначала выбери инстанс в колесе мульти-инстанса");
+            return false;
+        }
+        ActionClient ac = actionConn;
+        if (ac != null && !ac.isClosed()) {
+            ac.sendClick(mask);
+        } else {
+            if (pendingClicks.size() >= 32) pendingClicks.removeFirst();
+            pendingClicks.addLast(mask);
+        }
+        String label = actionTargetLabel;
+        Toasts.push((buttonName == null ? "Клик" : buttonName)
+                + (label == null || label.isBlank() ? "" : " → " + label));
+        return true;
+    }
+
+    private void tickActionTarget(MinecraftClient client, long now) {
+        String id = actionTargetId;
+        if (id == null) {
+            if (actionConn != null || actionConnecting) closeActionConnection();
+            actionMissingSince = 0;
+            return;
+        }
+        InstanceInfo target = findInstance(id);
+        if (target == null || target.port <= 0) {
+            if (actionMissingSince == 0) actionMissingSince = now;
+            if (now - actionMissingSince >= 1500) {
+                String label = actionTargetLabel;
+                clearActionTarget(false);
+                Toasts.push("Цель биндов и кликов отключилась"
+                        + (label == null || label.isBlank() ? "" : ": " + label));
+            }
+            return;
+        }
+        actionMissingSince = 0;
+
+        ActionClient ac = actionConn;
+        if (ac != null && (ac.isClosed() || actionConnPort != target.port)) {
+            closeActionConnection();
+            ac = null;
+        }
+        if (ac == null && !actionConnecting && now - lastActionConnectAt >= 1000) {
+            actionConnecting = true;
+            lastActionConnectAt = now;
+            final int port = target.port;
+            final int seq = ++actionConnSeq;
+            try {
+                io.submit(() -> {
+                    ActionClient created = null;
+                    try {
+                        if (!shuttingDown) {
+                            created = new ActionClient(id, port, selfId, selfAccount, selfInstance);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    final ActionClient cc = created;
+                    try {
+                        client.execute(() -> {
+                            if (seq != actionConnSeq) {
+                                if (cc != null) cc.close();
+                                return;
+                            }
+                            actionConnecting = false;
+                            if (cc == null) return;
+                            if (shuttingDown || !id.equals(actionTargetId)) {
+                                cc.close();
+                                return;
+                            }
+                            InstanceInfo cur = findInstance(id);
+                            if (cur == null || cur.port != port) {
+                                cc.close();
+                                return;
+                            }
+                            ActionClient old = actionConn;
+                            actionConn = cc;
+                            actionConnPort = port;
+                            if (old != null) old.close();
+                            while (!pendingBinds.isEmpty() && !cc.isClosed()) {
+                                MultiProtocol.BindAction ba = pendingBinds.pollFirst();
+                                if (ba != null) cc.sendBind(ba.type(), ba.value());
+                            }
+                            while (!pendingClicks.isEmpty() && !cc.isClosed()) {
+                                Integer mask = pendingClicks.pollFirst();
+                                if (mask != null) cc.sendClick(mask);
+                            }
+                        });
+                    } catch (Throwable t) {
+                        if (cc != null) cc.close();
+                        if (seq == actionConnSeq) actionConnecting = false;
+                    }
+                });
+            } catch (Throwable t) {
+                actionConnecting = false;
             }
         }
-        if (text == null) return;
-        try {
-            TextRenderer tr = client.textRenderer;
-            int w = tr.getWidth(text) + 16;
-            int x = (Hud.sw() - w) / 2;
-            int y = 6;
-            Render2D.round(ctx, x, y, w, 16, 0xD0101018);
-            ctx.fill(x, y, x + 2, y + 16, color);
-            ctx.drawText(tr, text, x + 8, y + 4, 0xFFF0F0F5, false);
-        } catch (Throwable ignored) {}
+    }
+
+    // ------------------------------------------------------------ удалённые клики (цель)
+
+    /** Выполнить разовый клик ЛКМ/ПКМ, присланный инстансом, который выбрал нас. */
+    private void applyRemoteClick(MinecraftClient client, int mask) {
+        if (client == null || client.player == null || client.world == null
+                || client.options == null || client.interactionManager == null
+                || client.currentScreen != null) {
+            return;
+        }
+        boolean left = (mask & MultiProtocol.CLICK_LEFT) != 0;
+        boolean right = (mask & MultiProtocol.CLICK_RIGHT) != 0;
+        if (!left && !right) return;
+        MinecraftClientAccessor acc;
+        try { acc = (MinecraftClientAccessor) (Object) client; } catch (Throwable t) { return; }
+        if (left) {
+            try { acc.ocl$doAttack(); } catch (Throwable ignored) {}
+        }
+        if (right) {
+            try { acc.ocl$doItemUse(); } catch (Throwable ignored) {}
+        }
     }
 
     // ------------------------------------------------------------ остановка
@@ -973,14 +868,10 @@ public final class MultiInstanceManager {
     private void stopAll() {
         if (shuttingDown) return;
         shuttingDown = true;
-        ControlClient cc = controlConn;
-        controlConn = null;
-        controllingId = null;
-        controllingLabel = null;
-        pendingControlId = null;
-        if (cc != null) {
-            try { cc.close(); } catch (Throwable ignored) {}
-        }
+        actionTargetId = null;
+        actionTargetLabel = null;
+        actionMissingSince = 0;
+        closeActionConnection();
         pendingLaunches.clear();
         for (String id : new ArrayList<>(previewClients.keySet())) closePreview(id, false);
         destroyAllTextures();

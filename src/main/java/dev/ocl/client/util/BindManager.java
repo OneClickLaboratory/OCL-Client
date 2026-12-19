@@ -104,6 +104,20 @@ public final class BindManager {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || b == null) return;
         if (b.action != null) { b.action.run(); return; }
+        // Если в мульти-инстансе выбран другой экземпляр — действие выполняет он, а не мы.
+        if (dev.ocl.client.multi.MultiInstanceManager.forwardLocalBind(b.type, b.value)) return;
+        if (b.isItem()) runItem(mc, b);
+        else if (b.isFunction()) runFunction(b);
+        else runCommand(mc, b);
+    }
+
+    /** Выполнить бинд, присланный другим инстансом, без повторной пересылки. */
+    public static void runRemote(String type, String value) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null || value == null || value.isBlank()) return;
+        Bind b = new Bind();
+        b.type = type == null || type.isBlank() ? COMMAND : type;
+        b.value = value;
         if (b.isItem()) runItem(mc, b);
         else if (b.isFunction()) runFunction(b);
         else runCommand(mc, b);

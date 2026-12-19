@@ -59,6 +59,11 @@ public final class Compat {
     public static void tex(DrawContext ctx, Identifier id, int x, int y, float u, float v, int w, int h, int tw, int th, int color) {
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, u, v, w, h, tw, th, color);
     }
+    /** Вся текстура (tw×th) масштабируется в прямоугольник w×h. */
+    public static void texScaled(DrawContext ctx, Identifier id, int x, int y, int w, int h, int tw, int th) {
+        if (w <= 0 || h <= 0 || tw <= 0 || th <= 0) return;
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, w, h, tw, th, tw, th);
+    }
     public static void sprite(DrawContext ctx, Identifier id, int x, int y, int w, int h, int color) {
         ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, id, x, y, w, h, color);
     }

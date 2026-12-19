@@ -132,8 +132,8 @@ public final class MultiInstanceView {
                 Render2D.round(ctx, x, ly, leftW, cardH, sel ? Theme.CARD_HI : hov ? Theme.CARD_HI : Theme.CARD);
                 if (sel) Render2D.outline(ctx, x, ly, leftW, cardH, ORANGE);
                 drawPendingPreview(ctx, tr, x + 4, ly + 4, listPreviewW, listPreviewH, p, false, now);
-                String badge = p.connectionFailed ? "нет связи" : p.processSeen ? "загрузка" : "запуск";
-                int badgeCol = p.connectionFailed ? RED : ORANGE;
+                String badge = pendingBadge(p);
+                int badgeCol = pendingBadgeColor(p);
                 int bw = tr.getWidth(badge) + 6;
                 int bx = x + leftW - 6 - bw, by = ly + 7;
                 Render2D.round(ctx, bx, by, bw, 11, 0xD0101018);
@@ -155,12 +155,13 @@ public final class MultiInstanceView {
                 Render2D.round(ctx, x, ly, leftW, cardH, sel ? Theme.CARD_HI : hov ? Theme.CARD_HI : Theme.CARD);
                 if (sel) Render2D.outline(ctx, x, ly, leftW, cardH, Theme.ACCENT);
                 drawPreviewBox(ctx, tr, x + 4, ly + 4, listPreviewW, listPreviewH, id, false);
-                String badge = badgeFor(mgr, info);
-                if (badge != null) {
-                    int bw = tr.getWidth(badge) + 6;
-                    int bx = x + leftW - 6 - bw, by = ly + 7;
-                    Render2D.round(ctx, bx, by, bw, 11, 0xD0101018);
-                    ctx.drawText(tr, badge, bx + 3, by + 2, badgeColor(mgr, info), false);
+                if (id.equals(mgr.actionTargetId())) {
+                    String tag = "бинды и клики";
+                    int tw = tr.getWidth(tag) + 6;
+                    int tx = x + leftW - 6 - tw;
+                    int ty = ly + 7;
+                    Render2D.round(ctx, tx, ty, tw, 11, 0xD0101018);
+                    ctx.drawText(tr, tag, tx + 3, ty + 2, Theme.ACCENT, false);
                 }
                 ctx.drawText(tr, tr.trimToWidth(info.label(), leftW - 8), x + 4, ly + listPreviewH + 6, Theme.TEXT, true);
                 String acc = info.account == null ? "" : info.account;
@@ -189,7 +190,9 @@ public final class MultiInstanceView {
             drawPendingPreview(ctx, tr, rx, ry + 24, rightW, boxH, selPending, true, now);
             int by = ry + 24 + boxH + 5;
             drawButton(ctx, tr, mx, my, rx, by, rightW, 20,
-                    selPending.connectionFailed ? "Нет подключения" : "Ожидание подключения…",
+                    selPending.connectionFailed
+                            ? (selPending.hasOcl ? "Нет подключения" : "Запущен без OCL")
+                            : "Ожидание подключения…",
                     false, true, null);
             by += 24;
             drawButton(ctx, tr, mx, my, rx, by, rightW, 20, "Убрать из списка", false, false, () -> {
@@ -198,8 +201,12 @@ public final class MultiInstanceView {
             });
             by += 24;
             String hint;
-            if (selPending.connectionFailed) {
+            if (!selPending.hasOcl && selPending.connectionFailed) {
+                hint = "Инстанс запущен без OCL Client: предпросмотр и действия для него недоступны. Запись исчезнет из списка автоматически.";
+            } else if (selPending.connectionFailed) {
                 hint = "Minecraft запущен, но OCL Client в этом инстансе не зарегистрировался. Скорее всего, установлена старая версия OCL Client — обнови jar в папке mods этого инстанса. После закрытия игры запись исчезнет автоматически.";
+            } else if (!selPending.hasOcl) {
+                hint = "Minecraft запускается без OCL Client. Инстанс можно использовать как обычную игру, но предпросмотр и действия для него недоступны.";
             } else if (selPending.processSeen) {
                 hint = "Minecraft запущен и загружается. Инстанс появится в списке, когда OCL Client зарегистрируется.";
             } else {
@@ -213,26 +220,21 @@ public final class MultiInstanceView {
             ctx.drawText(tr, tr.trimToWidth(accLine, rightW), rx, ry + 11, Theme.TEXT_DIM, false);
             drawPreviewBox(ctx, tr, rx, ry + 24, rightW, boxH, selInfo.id, true);
             int by = ry + 24 + boxH + 5;
-            boolean isCtrl = selInfo.id.equals(mgr.controllingId());
-            boolean pendingCtrl = selInfo.id.equals(mgr.pendingControlId());
-            boolean busyByOther = !isCtrl && selInfo.controlledBy != null && !selInfo.controlledBy.isEmpty()
-                    && !selInfo.controlledBy.equals(mgr.selfId());
-            String ctrlLabel;
-            if (isCtrl) ctrlLabel = "Остановить управление";
-            else if (pendingCtrl) ctrlLabel = "Подключение...";
-            else if (busyByOther) ctrlLabel = "Управление занято";
-            else ctrlLabel = "Перехватить управление";
-            boolean accent = !isCtrl && !pendingCtrl && !busyByOther;
-            drawButton(ctx, tr, mx, my, rx, by, rightW, 20, ctrlLabel, accent, pendingCtrl || busyByOther, () -> {
-                if (isCtrl) mgr.stopControl("Управление остановлено");
-                else mgr.requestControl(target.id);
-            });
-            by += 24;
             boolean canDisc = selInfo.inWorld;
             drawButton(ctx, tr, mx, my, rx, by, rightW, 20, "Выйти из сервера", false, !canDisc,
                     () -> mgr.disconnectTarget(target.id));
-            by += 20;
-            rightEnd = by;
+            by += 24;
+            boolean isActionTarget = mgr.isActionTarget(selInfo.id);
+            drawButton(ctx, tr, mx, my, rx, by, rightW, 20,
+                    isActionTarget ? "Выбран: бинды и клики" : "Выбрать",
+                    isActionTarget, false,
+                    () -> mgr.toggleActionTarget(target.id, target.label()));
+            by += 22;
+            String actionHint = isActionTarget
+                    ? "Выбран целью радиального меню: бинды Биндера и кнопки ЛКМ/ПКМ выполняет этот инстанс, а не ты. Обычные клики мыши остаются у тебя. Нажми ещё раз, чтобы снять выбор."
+                    : "«Выбрать» — бинды Биндера и кнопки ЛКМ/ПКМ в радиальном меню мульти-инстанса будет выполнять этот инстанс, а не ты. Обычные клики мыши не перехватываются.";
+            rightEnd = drawWrapped(ctx, tr, actionHint, rx, by, rightW,
+                    isActionTarget ? Theme.ACCENT : MUTED, 10);
         } else {
             ctx.drawText(tr, "Инстанс не выбран", rx, ry, Theme.TEXT, true);
             drawPreviewBox(ctx, tr, rx, ry + 24, rightW, boxH, null, true);
@@ -248,11 +250,11 @@ public final class MultiInstanceView {
         int refreshW = 82;
         drawButton(ctx, tr, mx, my, x + w - refreshW, cy - 3, refreshW, 15, "Обновить", false, false, this::reloadLaunchLists);
         cy += 13;
-        cy = drawWrapped(ctx, tr, "Инстансы PrismLauncher, в которых установлен OCL Client:", x, cy, w, Theme.TEXT_DIM, 10);
+        cy = drawWrapped(ctx, tr, "Инстансы PrismLauncher. Запускать можно и без OCL Client, но предпросмотр и действия будут недоступны:", x, cy, w, Theme.TEXT_DIM, 10);
         cy += 3;
 
         if (prismInstances.isEmpty()) {
-            cy = drawWrapped(ctx, tr, "Не найдено инстансов Prism с установленным OCL Client (нужен ocl-client-*.jar в папке mods).",
+            cy = drawWrapped(ctx, tr, "Не найдено инстансов PrismLauncher.",
                     x, cy, w, RED, 10);
             cy += 4;
         } else {
@@ -262,11 +264,25 @@ public final class MultiInstanceView {
                 Render2D.round(ctx, x, cy, w, 18, sel || hov ? Theme.CARD_HI : Theme.CARD);
                 ctx.fill(x + 6, cy + 5, x + 14, cy + 13, sel ? Theme.ACCENT : Theme.OFF);
                 if (sel) ctx.fill(x + 8, cy + 7, x + 12, cy + 11, Theme.TEXT);
-                ctx.drawText(tr, tr.trimToWidth(inst.label(), w - 28), x + 20, cy + 5, Theme.TEXT, false);
                 MultiInstanceManager.PendingLaunch lp = mgr.findPendingByDir(inst.dir());
+                String status = null;
+                int statusCol = MUTED;
                 if (lp != null) {
-                    String st = lp.connectionFailed ? "нет связи" : lp.processSeen ? "загрузка…" : "запуск…";
-                    ctx.drawText(tr, st, x + w - 6 - tr.getWidth(st), cy + 5, lp.connectionFailed ? RED : ORANGE, false);
+                    status = pendingBadge(lp);
+                    statusCol = pendingBadgeColor(lp);
+                }
+                String oclTag = inst.hasOcl() ? null : "без OCL";
+                int reserve = (oclTag == null ? 0 : tr.getWidth(oclTag) + 6)
+                        + (status == null ? 0 : tr.getWidth(status) + 6);
+                ctx.drawText(tr, tr.trimToWidth(inst.label(), Math.max(20, w - 28 - reserve)),
+                        x + 20, cy + 5, Theme.TEXT, false);
+                int sx = x + w - 6;
+                if (status != null) {
+                    ctx.drawText(tr, status, sx - tr.getWidth(status), cy + 5, statusCol, false);
+                    sx -= tr.getWidth(status) + 6;
+                }
+                if (oclTag != null) {
+                    ctx.drawText(tr, oclTag, sx - tr.getWidth(oclTag), cy + 5, MUTED, false);
                 }
                 addHit(x, cy, w, 18, () -> selectedLaunchId = inst.id());
                 cy += 21;
@@ -323,7 +339,7 @@ public final class MultiInstanceView {
                 : (selectedAccount != null && !selectedAccount.isBlank()));
         String launchLabel;
         if (!launching) launchLabel = "Запустить";
-        else if (launchPending.connectionFailed) launchLabel = "Запущен, нет связи";
+        else if (launchPending.connectionFailed) launchLabel = launchPending.hasOcl ? "Запущен, нет связи" : "Запущен без OCL";
         else if (launchPending.processSeen) launchLabel = "Minecraft загружается…";
         else launchLabel = "Запускается…";
         drawButton(ctx, tr, mx, my, x, cy, w, 24, launchLabel, true, !ready, () -> {
@@ -350,8 +366,8 @@ public final class MultiInstanceView {
         cy += 2;
         for (MultiInstanceManager.PendingLaunch p : pending) {
             String line = "Запускается: " + p.label + (p.account == null || p.account.isEmpty() ? "" : " · " + p.account)
-                    + " · " + p.stageText() + " · " + p.elapsedSec(now) + " с";
-            cy = drawWrapped(ctx, tr, line, x, cy, w, ORANGE, 10);
+                    + (p.hasOcl ? "" : " · без OCL") + " · " + p.stageText() + " · " + p.elapsedSec(now) + " с";
+            cy = drawWrapped(ctx, tr, line, x, cy, w, p.connectionFailed ? (p.hasOcl ? RED : MUTED) : ORANGE, 10);
         }
         cy += 2;
 
@@ -359,17 +375,14 @@ public final class MultiInstanceView {
         contentHeight = (cy - y) + (int) scroll + 2;
     }
 
-    private String badgeFor(MultiInstanceManager mgr, InstanceInfo info) {
-        if (info.id.equals(mgr.controllingId())) return "управляешь";
-        if (info.controlledBy != null && !info.controlledBy.isEmpty() && !info.controlledBy.equals(mgr.selfId())) {
-            String n = info.controlledByName;
-            return n == null || n.isBlank() ? "занят" : n;
-        }
-        return null;
+    private static String pendingBadge(MultiInstanceManager.PendingLaunch p) {
+        if (p.connectionFailed) return p.hasOcl ? "нет связи" : "без OCL";
+        if (p.processSeen) return "загрузка";
+        return "запуск";
     }
 
-    private int badgeColor(MultiInstanceManager mgr, InstanceInfo info) {
-        if (info.id.equals(mgr.controllingId())) return Theme.ACCENT;
+    private static int pendingBadgeColor(MultiInstanceManager.PendingLaunch p) {
+        if (p.connectionFailed) return p.hasOcl ? RED : MUTED;
         return ORANGE;
     }
 
@@ -381,7 +394,7 @@ public final class MultiInstanceView {
             int dw = Math.max(1, Math.round(tex.width() * scale));
             int dh = Math.max(1, Math.round(tex.height() * scale));
             int dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
-            Compat.tex(ctx, tex.id(), dx, dy, 0f, 0f, dw, dh, tex.width(), tex.height());
+            Compat.texScaled(ctx, tex.id(), dx, dy, dw, dh, tex.width(), tex.height());
         } else {
             String t = id == null ? "Нет выбранного инстанса" : "Нет сигнала предпросмотра";
             if (!large) t = "Нет кадра";
@@ -396,8 +409,13 @@ public final class MultiInstanceView {
         int color;
         boolean animate;
         if (p != null && p.connectionFailed) {
-            t = large ? "Minecraft запущен, но OCL Client не подключился" : "Нет связи";
-            color = RED;
+            if (!p.hasOcl) {
+                t = large ? "Minecraft запущен · без OCL Client" : "Без OCL";
+                color = MUTED;
+            } else {
+                t = large ? "Minecraft запущен, но OCL Client не подключился" : "Нет связи";
+                color = RED;
+            }
             animate = false;
         } else if (p != null && p.processSeen) {
             t = (large ? "Minecraft загружается" : "Загрузка") + ".".repeat(dots);

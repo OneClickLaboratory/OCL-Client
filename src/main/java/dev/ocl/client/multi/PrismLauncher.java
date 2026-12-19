@@ -25,7 +25,7 @@ public final class PrismLauncher {
 
     private PrismLauncher() {}
 
-    public record PrismInstance(String id, String label, File dir) {
+    public record PrismInstance(String id, String label, File dir, boolean hasOcl) {
         /** Рабочая папка игры (minecraft / .minecraft / корень инстанса). */
         public File gameDir() {
             File a = new File(dir, "minecraft");
@@ -80,18 +80,18 @@ public final class PrismLauncher {
         return false;
     }
 
-    /** Инстансы Prism, в которых установлен OCL Client. */
+    /** Все инстансы Prism; hasOcl — установлен ли в них OCL Client. */
     public static List<PrismInstance> instances() {
         List<PrismInstance> out = new ArrayList<>();
         File dir = new File(dataDir(), "instances");
         File[] children = dir.listFiles(File::isDirectory);
         if (children == null) return out;
         for (File inst : children) {
-            if (!hasOclJar(inst)) continue;
+            boolean ocl = hasOclJar(inst);
             String id = inst.getName();
             String name = cfgName(inst);
             String label = (name != null && !name.isBlank() && !name.equals(id)) ? name + " (" + id + ")" : id;
-            out.add(new PrismInstance(id, label, inst));
+            out.add(new PrismInstance(id, label, inst, ocl));
         }
         out.sort(Comparator.comparing(i -> i.label().toLowerCase(Locale.ROOT)));
         return out;
@@ -142,8 +142,8 @@ public final class PrismLauncher {
     /** Запуск инстанса через PrismLauncher CLI. offlineNick не пустой — офлайн-режим, иначе MSA-профиль. */
     public static LaunchResult launch(PrismInstance inst, String msaAccount, String offlineNick) {
         if (inst == null) return new LaunchResult(false, "Выбери инстанс");
-        if (!inst.dir().isDirectory() || !hasOclJar(inst.dir())) {
-            return new LaunchResult(false, "В инстансе нет OCL Client");
+        if (!inst.dir().isDirectory()) {
+            return new LaunchResult(false, "Инстанс не найден");
         }
         boolean offline = offlineNick != null && !offlineNick.isBlank();
         String nick = offline ? offlineNick.trim() : "";

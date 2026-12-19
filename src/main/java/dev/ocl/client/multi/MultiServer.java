@@ -1,5 +1,6 @@
 package dev.ocl.client.multi;
 
+import dev.ocl.client.util.BindManager;
 import dev.ocl.client.util.Compat;
 import net.minecraft.client.MinecraftClient;
 import org.apache.logging.log4j.LogManager;
@@ -13,6 +14,8 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -21,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Сервер инстанса: принимает подключения других OCL-инстансов по localhost.
- * Обслуживает запросы предпросмотра (кадры JPEG), удалённое управление и выход из сервера.
+ * Обслуживает запросы предпросмотра (кадры JPEG), бинды Биндера, ЛКМ/ПКМ и выход из сервера.
  */
 public final class MultiServer {
     private static final Logger LOG = LogManager.getLogger("OCL-Multi");
@@ -34,13 +37,13 @@ public final class MultiServer {
         t.setDaemon(true);
         return t;
     });
-    private final Object controlLock = new Object();
-    private final Object inputLock = new Object();
-    private volatile Session controller;
-    private int inputKeys;
-    private double lookX, lookY;
-    private int pendingHotbar = -1;
+    private final Object clickLock = new Object();
+    /** Очередь разовых кликов ЛКМ/ПКМ для нашего персонажа от выбранного инстанса. */
+    private final Deque<Integer> remoteClicks = new ArrayDeque<>();
     private volatile boolean previewWanted;
+    private volatile int captureW = MultiImages.MAX_W;
+    private volatile int captureH = MultiImages.MAX_H;
+    private volatile int captureFps = 8;
     private volatile long lastCaptureMs;
     private final AtomicBoolean frameBusy = new AtomicBoolean();
     private volatile boolean running = true;
@@ -89,52 +92,44 @@ public final class MultiServer {
                 }
                 switch (f.type()) {
                     case MultiProtocol.MSG_PREVIEW_REQ -> {
+                        MultiProtocol.PreviewReq req = MultiProtocol.readPreviewReq(f.payload(),
+                                MultiImages.MAX_W, MultiImages.MAX_H, MultiInstanceManager.previewFps());
+                        sess.reqW = clamp(req.width(), 160, 1280);
+                        sess.reqH = clamp(req.height(), 90, 720);
+                        sess.reqFps = clamp(req.fps(), 1, 30);
                         sess.preview = true;
-                        previewWanted = true;
+                        updatePreviewWanted();
                         lastCaptureMs = 0;
                     }
                     case MultiProtocol.MSG_PREVIEW_STOP -> {
                         sess.preview = false;
                         updatePreviewWanted();
                     }
-                    case MultiProtocol.MSG_CONTROL_START -> {
-                        boolean accepted;
-                        String deniedBy = "";
-                        synchronized (controlLock) {
-                            if (controller == null || controller == sess || controller.closed.get()) {
-                                controller = sess;
-                                accepted = true;
-                            } else {
-                                accepted = false;
-                                deniedBy = controller.displayName();
-                            }
-                        }
-                        if (accepted) {
-                            synchronized (inputLock) {
-                                inputKeys = 0; lookX = 0; lookY = 0; pendingHotbar = -1;
-                            }
+                    case MultiProtocol.MSG_ACTION_BIND -> {
+                        MultiProtocol.BindAction ba = MultiProtocol.readActionBind(f.payload());
+                        if (ba != null && ba.value() != null && !ba.value().isBlank()) {
                             try {
-                                sess.send(MultiProtocol.MSG_CONTROL_ACCEPT, MultiProtocol.namePayload(""));
-                            } catch (IOException e) {
-                                sess.close();
-                            }
-                        } else {
-                            try {
-                                sess.send(MultiProtocol.MSG_CONTROL_DENY, MultiProtocol.namePayload(deniedBy));
-                            } catch (IOException e) {
-                                sess.close();
-                            }
+                                mc.execute(() -> {
+                                    if (mc.player == null || mc.world == null) return;
+                                    try {
+                                        BindManager.runRemote(ba.type(), ba.value());
+                                    } catch (Throwable t) {
+                                        LOG.warn("remote bind failed", t);
+                                    }
+                                });
+                            } catch (Throwable ignored) {}
                         }
                     }
-                    case MultiProtocol.MSG_CONTROL_STOP -> releaseController(sess);
-                    case MultiProtocol.MSG_INPUT -> {
-                        if (controller == sess) {
-                            MultiProtocol.Input in = MultiProtocol.readInput(f.payload());
-                            synchronized (inputLock) {
-                                inputKeys = in.keys();
-                                lookX += in.dx();
-                                lookY += in.dy();
-                                if (in.hotbar() >= 0) pendingHotbar = in.hotbar();
+                    case MultiProtocol.MSG_ACTION_CLICK -> {
+                        int mask = MultiProtocol.readActionClick(f.payload())
+                                & (MultiProtocol.CLICK_LEFT | MultiProtocol.CLICK_RIGHT);
+                        if (mask != 0) {
+                            synchronized (clickLock) {
+                                if (remoteClicks.size() < 32) remoteClicks.addLast(mask);
+                                else {
+                                    remoteClicks.removeFirst();
+                                    remoteClicks.addLast(mask);
+                                }
                             }
                         }
                     }
@@ -156,35 +151,37 @@ public final class MultiServer {
         }
     }
 
-    private void releaseController(Session sess) {
-        synchronized (controlLock) {
-            if (controller == sess) {
-                controller = null;
-                synchronized (inputLock) {
-                    inputKeys = 0; lookX = 0; lookY = 0; pendingHotbar = -1;
-                }
-            }
-        }
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     private void cleanup(Session sess) {
         if (!sess.closed.compareAndSet(false, true)) return;
         sessions.remove(sess);
         sess.preview = false;
-        releaseController(sess);
         updatePreviewWanted();
         try { sess.socket.close(); } catch (IOException ignored) {}
     }
 
-    private void updatePreviewWanted() {
+    /** Пересчитать общие параметры захвата по всем активным зрителям. */
+    private synchronized void updatePreviewWanted() {
+        int w = 0, h = 0, fps = 0;
         for (Session s : sessions) {
             if (s.preview && !s.closed.get()) {
-                previewWanted = true;
-                return;
+                w = Math.max(w, s.reqW);
+                h = Math.max(h, s.reqH);
+                fps = Math.max(fps, s.reqFps);
             }
         }
-        previewWanted = false;
-        frameBusy.set(false);
+        if (fps <= 0) {
+            previewWanted = false;
+            frameBusy.set(false);
+            return;
+        }
+        captureW = clamp(w <= 0 ? MultiImages.MAX_W : w, 160, 1280);
+        captureH = clamp(h <= 0 ? MultiImages.MAX_H : h, 90, 720);
+        captureFps = clamp(fps, 1, 30);
+        previewWanted = true;
     }
 
     // ------------------------------------------------------------ предпросмотр
@@ -192,20 +189,26 @@ public final class MultiServer {
     /** Вызывается в конце кадра на потоке отрисовки. */
     public void onFrameEnd() {
         if (!previewWanted || !running) return;
-        int fps = MultiInstanceManager.previewFps();
+        int fps = captureFps;
         if (fps < 1) fps = 1;
-        long interval = Math.max(40L, 1000L / fps);
+        long interval = Math.max(33L, 1000L / fps);
         long now = System.currentTimeMillis();
         if (now - lastCaptureMs < interval) return;
         if (!frameBusy.compareAndSet(false, true)) return;
         lastCaptureMs = now;
+        final int maxW = captureW;
+        final int maxH = captureH;
         try {
             Compat.screenshot(mc, img -> {
                 MultiImages.Snapshot snap = null;
                 try {
-                    snap = MultiImages.snapshotScaled(img, MultiImages.MAX_W, MultiImages.MAX_H);
+                    snap = MultiImages.snapshotScaled(img, maxW, maxH);
                 } catch (Throwable t) {
                     LOG.warn("preview snapshot failed", t);
+                } finally {
+                    if (img != null) {
+                        try { img.close(); } catch (Throwable ignored) {}
+                    }
                 }
                 if (snap == null || !previewWanted) {
                     frameBusy.set(false);
@@ -240,48 +243,19 @@ public final class MultiServer {
         }
     }
 
-    // ------------------------------------------------------------ управление
+    // ------------------------------------------------------------ действия
 
-    public boolean hasController() {
-        Session c = controller;
-        return c != null && !c.closed.get();
-    }
-
-    public String controllerName() {
-        Session c = controller;
-        return c == null ? "" : c.displayName();
-    }
-
-    public String controllerId() {
-        Session c = controller;
-        return c == null ? "" : c.peerId;
-    }
-
-    public int remoteKeys() {
-        synchronized (inputLock) { return inputKeys; }
-    }
-
-    public double takeLookX() {
-        synchronized (inputLock) { double v = lookX; lookX = 0; return v; }
-    }
-
-    public double takeLookY() {
-        synchronized (inputLock) { double v = lookY; lookY = 0; return v; }
-    }
-
-    public int takeHotbar() {
-        synchronized (inputLock) { int v = pendingHotbar; pendingHotbar = -1; return v; }
-    }
-
-    public void clearInput() {
-        synchronized (inputLock) {
-            inputKeys = 0; lookX = 0; lookY = 0; pendingHotbar = -1;
-        }
+    /** Забрать следующий разовый клик (CLICK_LEFT / CLICK_RIGHT) или 0. */
+    public int pollRemoteClick() {
+        synchronized (clickLock) { return remoteClicks.isEmpty() ? 0 : remoteClicks.pollFirst(); }
     }
 
     public void stop() {
         running = false;
         previewWanted = false;
+        synchronized (clickLock) {
+            remoteClicks.clear();
+        }
         try { serverSocket.close(); } catch (IOException ignored) {}
         for (Session s : sessions) s.close();
         sessions.clear();
@@ -300,6 +274,9 @@ public final class MultiServer {
         String peerInstance = "";
         boolean helloDone;
         volatile boolean preview;
+        volatile int reqW = MultiImages.MAX_W;
+        volatile int reqH = MultiImages.MAX_H;
+        volatile int reqFps = 8;
 
         Session(Socket socket) {
             this.socket = socket;
@@ -313,13 +290,6 @@ public final class MultiServer {
 
         void close() {
             cleanup(this);
-        }
-
-        String displayName() {
-            String name = peerAccount.isEmpty() ? peerInstance : peerAccount;
-            if (!peerAccount.isEmpty() && !peerInstance.isEmpty()) name = peerAccount + " (" + peerInstance + ")";
-            if (name.isEmpty()) name = "инстанс";
-            return name;
         }
     }
 }

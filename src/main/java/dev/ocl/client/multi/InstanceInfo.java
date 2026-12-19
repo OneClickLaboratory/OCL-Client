@@ -11,9 +11,6 @@ public final class InstanceInfo {
     public long started;
     public long heartbeat;
     public boolean inWorld;
-    public String controlling = "";
-    public String controlledBy = "";
-    public String controlledByName = "";
 
     /** Отображаемое имя инстанса. */
     public String label() {

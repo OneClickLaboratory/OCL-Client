@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Клиент предпросмотра: получает JPEG-кадры от целевого инстанса и декодирует их в фоне. */
 public final class PreviewClient {
-    public record Frame(int width, int height, int[] argb) {}
+    public record Frame(int width, int height, int[] abgr) {}
 
     private final String targetId;
     private final Socket socket;
@@ -23,23 +23,39 @@ public final class PreviewClient {
     private final AtomicBoolean decoding = new AtomicBoolean();
     private final ExecutorService decoder;
     private volatile boolean closed;
+    private volatile int reqW, reqH, reqFps;
 
-    public PreviewClient(String targetId, int port, String selfId, String selfAccount, String selfInstance) throws IOException {
+    public PreviewClient(String targetId, int port, String selfId, String selfAccount, String selfInstance,
+                         int maxW, int maxH, int fps) throws IOException {
         this.targetId = targetId;
         this.socket = new Socket();
         this.socket.connect(new InetSocketAddress("127.0.0.1", port), 1200);
         this.socket.setTcpNoDelay(true);
         this.out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
         MultiProtocol.write(out, MultiProtocol.MSG_HELLO, MultiProtocol.helloPayload(selfId, selfAccount, selfInstance));
-        MultiProtocol.write(out, MultiProtocol.MSG_PREVIEW_REQ, null);
         this.decoder = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "ocl-preview-decode-" + targetId);
             t.setDaemon(true);
             return t;
         });
+        request(maxW, maxH, fps);
         Thread reader = new Thread(this::readLoop, "ocl-preview-reader-" + targetId);
         reader.setDaemon(true);
         reader.start();
+    }
+
+    /** Изменить параметры запроса (разрешение/частоту). Потокобезопасно. */
+    public synchronized void request(int maxW, int maxH, int fps) {
+        if (closed) return;
+        if (reqW == maxW && reqH == maxH && reqFps == fps) return;
+        reqW = maxW;
+        reqH = maxH;
+        reqFps = fps;
+        try {
+            MultiProtocol.write(out, MultiProtocol.MSG_PREVIEW_REQ, MultiProtocol.previewReqPayload(maxW, maxH, fps));
+        } catch (IOException e) {
+            close();
+        }
     }
 
     private void readLoop() {
@@ -55,7 +71,7 @@ public final class PreviewClient {
                     decoder.submit(() -> {
                         try {
                             MultiImages.Decoded d = MultiImages.decodeJpeg(shot.jpeg(), shot.width(), shot.height());
-                            if (d != null && !closed) latest.set(new Frame(d.width(), d.height(), d.argb()));
+                            if (d != null && !closed) latest.set(new Frame(d.width(), d.height(), d.abgr()));
                         } finally {
                             decoding.set(false);
                         }
@@ -77,7 +93,7 @@ public final class PreviewClient {
 
     public boolean isClosed() { return closed; }
 
-    public void close() {
+    public synchronized void close() {
         if (closed) return;
         closed = true;
         try { socket.close(); } catch (IOException ignored) {}

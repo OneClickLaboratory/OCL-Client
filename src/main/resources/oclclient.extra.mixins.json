@@ -63,9 +63,7 @@
     "RpToolsGroundMixin",
     "CreativeInventoryScreenMixin",
     "LanguageManagerMixin",
-    "MouseAccessor",
-    "MouseMultiInstanceMixin",
-    "MinecraftClientInputMixin"
+    "NativeImageAccessor"
   ],
   "injectors": {
     "defaultRequire": 0
