@@ -35,10 +35,33 @@ public final class Icons {
         });
     }
 
+    /** Имя текстуры с учётом выбранного набора иконок. */
+    private static String resolve(String name) {
+        if (MenuOptions.googleIcons()) {
+            String google = "gm_" + name;
+            if (has(google)) return google;
+        }
+        return name;
+    }
+
+    /** Иконка категории: для набора Google у каждой категории своя иконка по её id, без повторов. */
+    public static void drawCategory(DrawContext ctx, String catId, String oclIcon, int x, int y, int size, int color) {
+        String used = oclIcon;
+        if (MenuOptions.googleIcons()) {
+            String google = "gm_cat_" + catId;
+            if (has(google)) used = google;
+        }
+        drawResolved(ctx, used, x, y, size, color);
+    }
+
     /** Рисует иконку в квадрат size×size; color — множитель цвета (ARGB), 0xFFFFFFFF = как есть. */
     public static void draw(DrawContext ctx, String name, int x, int y, int size, int color) {
-        if (has(name)) {
-            Compat.tex(ctx, id(name), x, y, 0f, 0f, size, size, size, size, color);
+        drawResolved(ctx, resolve(name), x, y, size, color);
+    }
+
+    private static void drawResolved(DrawContext ctx, String used, int x, int y, int size, int color) {
+        if (has(used)) {
+            Compat.tex(ctx, id(used), x, y, 0f, 0f, size, size, size, size, color);
         } else {
             Render2D.round(ctx, x, y, size, size, Theme.CARD_HI);
         }

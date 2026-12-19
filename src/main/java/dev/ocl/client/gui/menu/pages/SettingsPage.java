@@ -56,6 +56,13 @@ public final class SettingsPage extends MenuModel.Page {
                 MenuOptions.counts(), () -> MenuOptions.setCounts(!MenuOptions.counts()));
         y += 40;
 
+        // выбор набора иконок
+        selector(ctx, tr, x, y, c.w(), "Иконки меню",
+                "Набор иконок категорий и групп",
+                new String[]{"OCL", "Google"}, MenuOptions.googleIcons() ? 1 : 0,
+                i -> MenuOptions.setGoogleIcons(i == 1));
+        y += 40;
+
         ctx.drawText(tr, "Фон меню", x + 2, y, Theme.TEXT, false);
         y += 14;
 
@@ -125,6 +132,23 @@ public final class SettingsPage extends MenuModel.Page {
         int kx = on ? tx + 10 : tx + 1;
         ctx.fill(kx, ty + 1, kx + 7, ty + 8, Theme.TEXT);
         hits.add(new Hit(x, y, w, 30, a));
+    }
+
+    private void selector(DrawContext ctx, TextRenderer tr, int x, int y, int w, String title, String sub,
+                          String[] options, int selected, java.util.function.IntConsumer action) {
+        Render2D.round(ctx, x, y, w, 30, MenuBackground.panel(Theme.CARD));
+        ctx.drawText(tr, title, x + 8, y + 6, Theme.TEXT, false);
+        ctx.drawText(tr, sub, x + 8, y + 18, 0xFF6E6E78, false);
+        int bw = 58, gap = 4, total = options.length * bw + (options.length - 1) * gap;
+        int bx = x + w - 8 - total, by = y + 6;
+        for (int i = 0; i < options.length; i++) {
+            boolean sel = i == selected;
+            int ox = bx + i * (bw + gap);
+            Render2D.round(ctx, ox, by, bw, 18, sel ? Theme.ACCENT : Theme.CARD_HI);
+            ctx.drawText(tr, options[i], ox + (bw - tr.getWidth(options[i])) / 2, by + 5, Theme.TEXT, false);
+            final int idx = i;
+            hits.add(new Hit(ox, by, bw, 18, () -> action.accept(idx)));
+        }
     }
 
     private void button(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String label, int mx, int my, Runnable a) {

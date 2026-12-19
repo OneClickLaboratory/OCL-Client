@@ -47,7 +47,7 @@ import java.util.function.IntConsumer;
  */
 public class ClickGuiScreen extends OclScreen {
     private static final int W = 540, H = 316, STRIP = 26, COL = 140, HEADER_H = 28;
-    private static final int GROUP_H = 22, TAB_H = 18, SUB_H = 16, ICON = 20, ICON_STEP = 24, GICON = 16;
+    private static final int GROUP_H = 22, TAB_H = 18, SUB_H = 16, TILE = 22, ICON = 16, ICON_STEP = 26, GICON = 16;
     private static final int PAGE_BG = 0xFF0A0A0D;
 
     private record NavHit(int x, int y, int w, int h, IntConsumer action) {
@@ -423,22 +423,24 @@ public class ClickGuiScreen extends OclScreen {
         for (Cat c : menu.cats) if (MenuVisibility.catVisible(c)) count++;
         int top = y0 + HEADER_H, bottom = y0 + H - 1;
         // иконок может быть больше, чем помещается по высоте (старое меню собирает категории всех меню) — полоса скроллится
-        double max = Math.max(0, 6 + count * ICON_STEP + 4 - (bottom - top));
+        double max = Math.max(0, count * ICON_STEP + 4 - (bottom - top));
         stripScroll = Math.max(0, Math.min(max, stripScroll));
         ctx.enableScissor(x0 + 1, top, x0 + STRIP, bottom);
         int n = 0;
         for (Cat c : menu.cats) {
             if (!MenuVisibility.catVisible(c)) continue;
             int i = n++;
-            int x = x0 + 3, y = top + 6 + i * ICON_STEP - (int) stripScroll;
-            if (y + ICON < top || y > bottom) continue;
+            int x = x0 + 2, y = top + 4 + i * ICON_STEP - (int) stripScroll;
+            if (y + TILE < top || y > bottom) continue;
             boolean sel = c == cat && search.isEmpty();
-            boolean hov = mx >= x && mx < x + ICON && my >= Math.max(y, top) && my < Math.min(y + ICON, bottom);
-            if (sel) Render2D.round(ctx, x - 1, y - 1, ICON + 2, ICON + 2, 0xFF22222A);
-            Icons.draw(ctx, c.icon, x, y, ICON, sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
-            if (sel) ctx.fill(x0 + 1, y + 2, x0 + 3, y + ICON - 2, Theme.ACCENT);
-            int hy = Math.max(y, top), hh = Math.min(y + ICON, bottom) - hy;
-            stripHits.add(new NavHit(x, hy, ICON, hh, b -> { if (b == 0) selectCat(c); }));
+            boolean hov = mx >= x && mx < x + TILE && my >= Math.max(y, top) && my < Math.min(y + TILE, bottom);
+            int tileBg = sel ? 0xFF22222A : hov ? MenuBackground.panel(Theme.CARD_HI) : MenuBackground.panel(Theme.CARD);
+            Render2D.round(ctx, x, y, TILE, TILE, tileBg);
+            Icons.drawCategory(ctx, c.id, c.icon, x + (TILE - ICON) / 2, y + (TILE - ICON) / 2, ICON,
+                    sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
+            if (sel) ctx.fill(x0 + 1, y + 3, x0 + 3, y + TILE - 3, Theme.ACCENT);
+            int hy = Math.max(y, top), hh = Math.min(y + TILE, bottom) - hy;
+            stripHits.add(new NavHit(x, hy, TILE, hh, b -> { if (b == 0) selectCat(c); }));
         }
         ctx.disableScissor();
         if (max > 0) {

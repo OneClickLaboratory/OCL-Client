@@ -9,6 +9,7 @@ public final class MenuOptions {
     private static final class State {
         boolean classic;
         Boolean counts;
+        Boolean googleIcons;
     }
 
     private static State state;
@@ -25,6 +26,14 @@ public final class MenuOptions {
 
     public static void setCounts(boolean v) {
         st().counts = v;
+        DataStore.save(FILE, st());
+    }
+
+    /** Иконки Google Material вместо стандартных иконок OCL (по умолчанию включено). */
+    public static boolean googleIcons() { return st().googleIcons == null || st().googleIcons; }
+
+    public static void setGoogleIcons(boolean v) {
+        st().googleIcons = v;
         DataStore.save(FILE, st());
     }
 
