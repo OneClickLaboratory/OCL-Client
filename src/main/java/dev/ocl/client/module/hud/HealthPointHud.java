@@ -2,19 +2,24 @@ package dev.ocl.client.module.hud;
 
 import dev.ocl.client.module.HudModule;
 import dev.ocl.client.module.HudStyleRuntime;
+import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.ModeSetting;
+import dev.ocl.client.setting.NumberSetting;
+import dev.ocl.client.util.CombatTracker;
 import dev.ocl.client.util.Hud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 
 import java.util.Locale;
 
 /**
- * HealthPoint: показывает здоровье противника под прицелом.
- * По умолчанию расположен под прицелом и без фона; цвет может быть
- * разноцветным (зелёный → жёлтый → оранжевый → красный по мере убывания HP)
- * или однотонным (свой цвет).
+ * HealthPoint: показывает здоровье противника под прицелом или последнего,
+ * кого ударил игрок. После удара цель удерживается заданное время (по умолчанию
+ * 30 секунд), а HP читается каждый кадр, поэтому урон виден сразу.
+ * Цвет может быть разноцветным (зелёный → жёлтый → оранжевый → красный
+ * по мере убывания HP) или однотонным (свой цвет).
  */
 public class HealthPointHud extends HudModule {
     private static final String PREVIEW_TEXT = "14.5 HP";
@@ -22,17 +27,25 @@ public class HealthPointHud extends HudModule {
     private final ModeSetting colorMode = add(new ModeSetting("Тип цвета", "Разноцветный",
             "Разноцветный", "Свой цвет"));
     private final ColorSetting customColor = add(new ColorSetting("Цвет", 0x55FF55));
+    private final BoolSetting lookTarget = add(new BoolSetting("Цель под прицелом", true));
+    private final NumberSetting hold = add(new NumberSetting("Держать после удара (с)", 30, 1, 120, 1));
+    private final BoolSetting onlyPlayers = add(new BoolSetting("Только игроки", false));
 
     public HealthPointHud() {
-        super("HealthPoint", "Здоровье противника под прицелом");
+        super("HealthPoint", "Здоровье противника под прицелом и после удара");
         setEnabled(true);
     }
 
     private LivingEntity target() {
-        if (mc.targetedEntity instanceof LivingEntity le && le != mc.player && !le.isRemoved() && le.isAlive()) {
-            return le;
+        LivingEntity t = null;
+        if (lookTarget.get() && mc.targetedEntity instanceof LivingEntity look) t = look;
+        if (t == null && CombatTracker.target != null
+                && System.currentTimeMillis() - CombatTracker.targetTime < hold.get() * 1000.0) {
+            t = CombatTracker.target;
         }
-        return null;
+        if (t == null || t == mc.player || t.isRemoved() || !t.isAlive()) return null;
+        if (onlyPlayers.get() && !(t instanceof PlayerEntity)) return null;
+        return t;
     }
 
     private String hpText(LivingEntity t) {

@@ -56,7 +56,7 @@ public final class CloudPage extends MenuModel.Page {
         int y = viewY - (int) scroll;
         ctx.enableScissor(viewX, viewY, viewX + viewW, viewY + viewH);
 
-        y = drawWrapped(ctx, tr, "Синхронизация с GitHub: выбранные файлы упаковываются в архивы до 80 МБ (частями) в "
+        y = drawWrapped(ctx, tr, "Синхронизация с GitHub: сохраняются только новые и изменённые файлы (большие — частями) в "
                 + CloudSync.REPO_FOLDER + "/ (внутри папки по разделам).",
                 x, y, w, Theme.TEXT_DIM, 10);
         y += 4;
@@ -102,7 +102,7 @@ public final class CloudPage extends MenuModel.Page {
             String title = p.action() + (p.phase().isEmpty() ? "" : " · " + p.phase());
             ctx.drawText(tr, tr.trimToWidth(title, w - 16), x + 8, y + 6, Theme.TEXT, false);
             String det = p.detail();
-            if (det.isEmpty()) det = p.total() > 0 ? "Шагов: " + p.total() : "Подожди...";
+            if (det.isEmpty()) det = p.total() > 0 ? "Файлов: " + p.total() : "Подожди...";
             int countW = p.total() > 0 ? tr.getWidth(p.done() + "/" + p.total()) + 6 : 0;
             ctx.drawText(tr, tr.trimToWidth(det, w - 16 - countW), x + 8, y + 18, Theme.TEXT_DIM, false);
             if (p.total() > 0) {

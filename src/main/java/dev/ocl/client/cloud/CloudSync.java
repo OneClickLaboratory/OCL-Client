@@ -1,7 +1,5 @@
 package dev.ocl.client.cloud;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import dev.ocl.client.account.AccountManager;
 import dev.ocl.client.util.DataStore;
 import dev.ocl.client.util.Toasts;
@@ -28,42 +26,39 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Облачное сохранение данных OCL-Client в приватный репозиторий GitHub.
  *
- * Выбранные файлы упаковываются в zip-архивы до 80 МБ; каждый архив режется
- * на части по 24 МБ (лимит GitHub API на один blob-запрос) и загружается в
- * OCL-Clients/parts/ через Git Data API, затем одним коммитом обновляется
- * ветка. Манифест OCL-Clients/manifest.json хранит список архивов и частей.
- * Внутри архивов папки resourcepacks/, config/, shaderpacks/, servers/,
- * saves/, accounts/. Токен и настройки лежат локально в
- * config/oclclient/cloud.json и в облако не попадают.
+ * Файлы хранятся по отдельности в OCL-Clients/<раздел>/... и досинхронизируются
+ * инкрементально: в GitHub отправляются только новые/изменённые файлы, а
+ * неизменённые определяются по локальному кэшу (размер + время изменения)
+ * и SHA blob из удалённого дерева. Файлы больше 24 МБ режутся на части
+ * OCL-Clients/.ocl-parts/<раздел>/<файл>.partNNN (лимит GitHub API на один
+ * blob-запрос) и собираются обратно при загрузке.
+ * Токен и настройки лежат локально в config/oclclient/cloud.json и в облако
+ * не попадают.
  */
 public final class CloudSync {
     public static final String REPO_FOLDER = "OCL-Clients";
-    public static final String ARCHIVE_NAME = "backup.zip";
-    public static final String MANIFEST_NAME = "manifest.json";
-    private static final String PARTS_FOLDER = "parts";
+    private static final String PARTS_FOLDER = ".ocl-parts";
     private static final String FILE = "cloud.json";
     private static final long MAX_FILE_BYTES = 95L * 1024 * 1024;
-    private static final long MAX_ARCHIVE_BYTES = 80L * 1024 * 1024;
-    private static final long ARCHIVE_MARGIN = 64L * 1024;
     // GitHub Git Data API отклоняет createBlob с телом больше ~40 МБ,
     // поэтому часть 24 МБ (base64 ~32 МБ) гарантированно проходит.
     private static final long CHUNK_BYTES = 24L * 1024 * 1024;
-
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+    private static final Pattern PART_PATTERN = Pattern.compile("^(.+)\\.part(\\d{3,})$");
 
     public enum Scope {
         RESOURCEPACKS("Ресурспаки", "resourcepacks"),
@@ -95,6 +90,20 @@ public final class CloudSync {
         public boolean scopeServers = true;
         public boolean scopeWorlds = true;
         public boolean scopeAccounts = true;
+        public Map<String, CachedFile> cache = new LinkedHashMap<>();
+    }
+
+    public static final class CachedFile {
+        public long size;
+        public long mtime;
+        public String blobSha;
+        public List<CachedPart> parts;
+    }
+
+    public static final class CachedPart {
+        public String path;
+        public long size;
+        public String sha;
     }
 
     public static final class Progress {
@@ -123,31 +132,9 @@ public final class CloudSync {
 
     private record Result(String message, boolean reloadAccounts) {}
     private record LocalFile(Path abs, String zipPath) {}
-    private record Target(Path path, boolean accounts) {}
-    private record ExtractResult(int files, boolean accounts) {}
-
-    private static final class Manifest {
-        int version = 2;
-        String created;
-        int files;
-        long totalBytes;
-        List<ManifestArchive> archives = new ArrayList<>();
-    }
-
-    private static final class ManifestArchive {
-        String name;
-        long size;
-        String sha256;
-        List<ManifestChunk> chunks = new ArrayList<>();
-    }
-
-    private static final class ManifestChunk {
-        String path;
-        long size;
-        String sha256;
-        String blobSha;
-        transient Path local;
-    }
+    private record FileStat(long size, long mtime) {}
+    private record RemotePart(int index, String repoPath, String blobSha) {}
+    private record DownloadItem(String rel, Path target, boolean accounts, boolean chunked, List<RemotePart> parts) {}
 
     private static volatile State state;
     private static final Progress PROGRESS = new Progress();
@@ -163,6 +150,7 @@ public final class CloudSync {
             if (s.repo == null) s.repo = "";
             if (s.branch == null) s.branch = "";
             if (s.token == null) s.token = "";
+            if (s.cache == null) s.cache = new LinkedHashMap<>();
             state = s;
         }
         return state;
@@ -170,6 +158,12 @@ public final class CloudSync {
 
     private static void save() {
         DataStore.save(FILE, st());
+    }
+
+    private static synchronized void commitCache(Map<String, CachedFile> cache) {
+        State live = st();
+        live.cache = new LinkedHashMap<>(cache);
+        save();
     }
 
     public static synchronized String repo() { return st().repo; }
@@ -232,6 +226,7 @@ public final class CloudSync {
         c.scopeServers = s.scopeServers;
         c.scopeWorlds = s.scopeWorlds;
         c.scopeAccounts = s.scopeAccounts;
+        c.cache = s.cache == null ? new LinkedHashMap<>() : new LinkedHashMap<>(s.cache);
         return c;
     }
 
@@ -391,19 +386,18 @@ public final class CloudSync {
 
     private static boolean excludedConfigLocal(String rel) {
         String low = rel.toLowerCase(Locale.ROOT);
-        return low.equals("oclclient/cloud.json") || low.equals("oclclient/accounts.json");
+        if (low.equals("oclclient/cloud.json") || low.equals("oclclient/accounts.json")) return true;
+        // Капча-решатель держит в config/oclclient/captcha виртуальное окружение
+        // Python (десятки тысяч файлов и сотни МБ) — в облако это не нужно.
+        return low.startsWith("oclclient/captcha/");
     }
 
     private static String mb(long bytes) {
         return String.format(Locale.ROOT, "%.2f", bytes / (1024.0 * 1024.0));
     }
 
-    private static MessageDigest sha256Digest() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    private static FileStat fileStat(Path f) throws IOException {
+        return new FileStat(Files.size(f), Files.getLastModifiedTime(f).toMillis());
     }
 
     private static MessageDigest sha1Digest() {
@@ -412,16 +406,6 @@ public final class CloudSync {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private static String fileSha256(Path file) throws IOException {
-        MessageDigest md = sha256Digest();
-        byte[] buf = new byte[64 * 1024];
-        try (InputStream in = Files.newInputStream(file)) {
-            int n;
-            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
-        }
-        return HexFormat.of().formatHex(md.digest());
     }
 
     /** Git blob SHA-1: sha1("blob " + len + "\0" + data). */
@@ -437,11 +421,25 @@ public final class CloudSync {
         return HexFormat.of().formatHex(md.digest());
     }
 
-    private static String gitBlobSha(byte[] data) {
-        MessageDigest md = sha1Digest();
-        md.update(("blob " + data.length + "\0").getBytes(StandardCharsets.US_ASCII));
-        md.update(data);
-        return HexFormat.of().formatHex(md.digest());
+    private static Scope scopeForRel(State s, String rel) {
+        for (Scope sc : Scope.values()) {
+            if (!flag(s, sc)) continue;
+            if (rel.startsWith(sc.folder() + "/")) return sc;
+        }
+        return null;
+    }
+
+    private static boolean isManagedRemotePath(State s, String repoPath) {
+        String prefix = REPO_FOLDER + "/";
+        if (!repoPath.startsWith(prefix)) return false;
+        String rel = repoPath.substring(prefix.length());
+        if (rel.equals("manifest.json") || rel.equals("backup.zip") || rel.equals(".gitkeep") || rel.startsWith("parts/")) {
+            return true;
+        }
+        if (rel.startsWith(PARTS_FOLDER + "/")) {
+            return scopeForRel(s, rel.substring(PARTS_FOLDER.length() + 1)) != null;
+        }
+        return scopeForRel(s, rel) != null;
     }
 
     // ---------------------------------------------------------------- сохранение
@@ -463,85 +461,131 @@ public final class CloudSync {
         if (files.isEmpty()) {
             throw new IOException("Нечего сохранять: выбранные папки пусты");
         }
-        int preSkipped = skippedZip.size();
+
+        phase("Проверка файлов в облаке...");
+        String treeSha = gh.commitTreeSha(head);
+        Map<String, String> remote = gh.listFolderBlobs(head, REPO_FOLDER + "/");
+
+        Map<String, CachedFile> oldCache = s.cache != null ? s.cache : Map.of();
+        Map<String, CachedFile> newCache = new LinkedHashMap<>(oldCache);
+        Set<String> localRels = new HashSet<>();
+        for (LocalFile f : files) localRels.add(f.zipPath);
+
+        Map<String, String> entries = new LinkedHashMap<>();
+        Map<String, String> changedEntries = new LinkedHashMap<>();
 
         PROGRESS.total = files.size();
         PROGRESS.done = 0;
+        int unchangedFiles = 0;
+        int changedFiles = 0;
         Path tmpDir = Files.createTempDirectory("ocl-cloud-");
         try {
-            phase("Упаковка в архив...");
-            List<Path> archiveFiles = buildArchives(files, tmpDir, skippedZip);
-            if (archiveFiles.isEmpty()) {
-                throw new IOException("Не удалось упаковать файлы: все файлы слишком большие для архива 80 МБ");
-            }
-            int packedFiles = files.size() - (skippedZip.size() - preSkipped);
+            for (LocalFile f : files) {
+                String rel = f.zipPath;
+                String fullPath = REPO_FOLDER + "/" + rel;
+                FileStat stat;
+                try {
+                    stat = fileStat(f.abs);
+                } catch (IOException e) {
+                    throw new IOException("Не удалось прочитать файл " + rel + ": " + e.getMessage());
+                }
+                CachedFile cached = oldCache.get(rel);
+                boolean stampMatches = cached != null && cached.size == stat.size && cached.mtime == stat.mtime;
+                int before = changedEntries.size();
 
-            phase("Подготовка частей архива...");
-            Manifest mf = new Manifest();
-            mf.created = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-            mf.files = packedFiles;
-            for (int i = 0; i < archiveFiles.size(); i++) {
-                String archiveName = String.format(Locale.ROOT, "backup-%03d.zip", i + 1);
-                ManifestArchive ma = splitArchive(archiveFiles.get(i), archiveName, tmpDir);
-                mf.archives.add(ma);
-                mf.totalBytes += ma.size;
-                try { Files.deleteIfExists(archiveFiles.get(i)); } catch (IOException ignored) {}
-            }
-
-            phase("Проверка файлов в облаке...");
-            String treeSha = gh.commitTreeSha(head);
-            Map<String, String> remote = gh.listFolderBlobs(head, REPO_FOLDER + "/");
-            Map<String, String> entries = new LinkedHashMap<>();
-
-            List<ManifestChunk> allChunks = new ArrayList<>();
-            for (ManifestArchive ma : mf.archives) allChunks.addAll(ma.chunks);
-            PROGRESS.total = allChunks.size();
-            PROGRESS.done = 0;
-            int reusedChunks = 0;
-            for (int i = 0; i < allChunks.size(); i++) {
-                ManifestChunk mc = allChunks.get(i);
-                String gitSha = gitBlobSha(mc.local);
-                if (gitSha.equals(remote.get(mc.path))) {
-                    mc.blobSha = gitSha;
-                    reusedChunks++;
+                if (stat.size > CHUNK_BYTES) {
+                    boolean unchanged = false;
+                    if (stampMatches && cached.parts != null && !cached.parts.isEmpty()) {
+                        boolean allMatch = true;
+                        for (CachedPart cp : cached.parts) {
+                            if (cp == null || cp.path == null || cp.sha == null || !cp.sha.equals(remote.get(cp.path))) {
+                                allMatch = false;
+                                break;
+                            }
+                        }
+                        if (allMatch) {
+                            for (CachedPart cp : cached.parts) entries.put(cp.path, cp.sha);
+                            newCache.put(rel, cached);
+                            unchanged = true;
+                        }
+                    }
+                    if (!unchanged) {
+                        phase("Отправка " + rel + "...");
+                        CachedFile cf = uploadLargeFile(gh, f, rel, stat, remote, changedEntries, tmpDir);
+                        for (CachedPart cp : cf.parts) entries.put(cp.path, cp.sha);
+                        newCache.put(rel, cf);
+                    }
                 } else {
-                    phase("Отправка части " + (i + 1) + "/" + allChunks.size() + " в GitHub...");
-                    mc.blobSha = gh.createBlob(mc.local);
+                    String remoteSha = remote.get(fullPath);
+                    String blobSha;
+                    if (stampMatches && cached.blobSha != null) {
+                        if (cached.blobSha.equals(remoteSha)) {
+                            blobSha = cached.blobSha;
+                        } else {
+                            phase("Отправка " + rel + "...");
+                            blobSha = gh.createBlob(f.abs);
+                            changedEntries.put(fullPath, blobSha);
+                        }
+                    } else if (remoteSha == null) {
+                        phase("Отправка " + rel + "...");
+                        blobSha = gh.createBlob(f.abs);
+                        changedEntries.put(fullPath, blobSha);
+                    } else {
+                        String localSha = gitBlobSha(f.abs);
+                        if (localSha.equals(remoteSha)) {
+                            blobSha = localSha;
+                        } else {
+                            phase("Отправка " + rel + "...");
+                            blobSha = gh.createBlob(f.abs);
+                            changedEntries.put(fullPath, blobSha);
+                        }
+                    }
+                    entries.put(fullPath, blobSha);
+                    CachedFile cf = new CachedFile();
+                    cf.size = stat.size;
+                    cf.mtime = stat.mtime;
+                    cf.blobSha = blobSha;
+                    newCache.put(rel, cf);
                 }
-                entries.put(mc.path, mc.blobSha);
+
+                if (changedEntries.size() > before) changedFiles++;
+                else unchangedFiles++;
                 synchronized (PROGRESS) {
-                    PROGRESS.done = i + 1;
-                    PROGRESS.detail = mc.path;
+                    PROGRESS.done++;
+                    PROGRESS.detail = rel;
                 }
             }
 
-            phase("Создание манифеста...");
-            byte[] manifestBytes = GSON.toJson(mf).getBytes(StandardCharsets.UTF_8);
-            String manifestPath = REPO_FOLDER + "/" + MANIFEST_NAME;
-            String manifestGitSha = gitBlobSha(manifestBytes);
-            String manifestBlobSha = manifestGitSha.equals(remote.get(manifestPath))
-                    ? manifestGitSha
-                    : gh.createBlob(manifestBytes);
-            entries.put(manifestPath, manifestBlobSha);
+            for (String key : new ArrayList<>(newCache.keySet())) {
+                if (!localRels.contains(key) && scopeForRel(s, key) != null) newCache.remove(key);
+            }
 
             List<String> deletions = new ArrayList<>();
-            for (String p : remote.keySet()) {
-                if (!entries.containsKey(p)) deletions.add(p);
+            for (String rp : remote.keySet()) {
+                if (!entries.containsKey(rp) && isManagedRemotePath(s, rp)) deletions.add(rp);
+            }
+
+            if (changedEntries.isEmpty() && deletions.isEmpty()) {
+                commitCache(newCache);
+                return new Result("В облаке уже всё актуально: файлов " + files.size()
+                        + " · ветка " + branch, false);
             }
 
             phase("Создание коммита...");
-            String newTree = gh.createTree(treeSha, entries, deletions);
+            String newTree = gh.createTree(treeSha, changedEntries, deletions);
             String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-            String message = "OCL cloud: сохранение " + stamp + " · файлов " + packedFiles
-                    + ", архивов " + mf.archives.size() + " (" + mb(mf.totalBytes) + " МБ)";
+            String message = "OCL cloud: сохранение " + stamp + " · изменено файлов " + changedFiles
+                    + ", удалено " + deletions.size();
             String commitSha = gh.createCommit(message, newTree, head);
             gh.updateRef(branch, commitSha);
+            commitCache(newCache);
 
-            StringBuilder msg = new StringBuilder("Сохранено в облако: файлов ").append(packedFiles)
-                    .append(", архивов ").append(mf.archives.size())
-                    .append(" (").append(mb(mf.totalBytes)).append(" МБ) в ")
-                    .append(REPO_FOLDER).append("/ · ветка ").append(branch);
-            if (reusedChunks > 0) msg.append(" · частей без изменений: ").append(reusedChunks);
+            StringBuilder msg = new StringBuilder("Сохранено в облако: файлов ").append(files.size())
+                    .append(" (изменено ").append(changedFiles)
+                    .append(", без изменений ").append(unchangedFiles).append(")")
+                    .append(" · загружено частей ").append(changedEntries.size())
+                    .append(" · ветка ").append(branch);
+            if (!deletions.isEmpty()) msg.append(" · удалено в облаке: ").append(deletions.size());
             if (!skippedZip.isEmpty()) {
                 msg.append(". Пропущены большие файлы (").append(skippedZip.size()).append("): ");
                 int show = Math.min(3, skippedZip.size());
@@ -559,141 +603,96 @@ public final class CloudSync {
         }
     }
 
-    private static List<Path> buildArchives(List<LocalFile> files, Path tmpDir, List<String> skippedZip) throws IOException {
-        List<Path> archives = new ArrayList<>();
+    private static CachedFile uploadLargeFile(GitHubClient gh, LocalFile f, String rel, FileStat stat,
+                                              Map<String, String> remote, Map<String, String> changedEntries,
+                                              Path tmpDir) throws IOException {
+        long size = stat.size;
+        int totalParts = (int) ((size + CHUNK_BYTES - 1) / CHUNK_BYTES);
+        List<CachedPart> parts = new ArrayList<>();
         byte[] buf = new byte[64 * 1024];
-        int archiveIdx = 0;
-        ZipOutputStream zos = null;
-        long estimate = 0;
-        boolean hasEntries = false;
-        try {
-            for (LocalFile f : files) {
-                long size;
+        String basePartPath = REPO_FOLDER + "/" + PARTS_FOLDER + "/" + rel;
+        long remaining = size;
+        int idx = 0;
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(f.abs), 64 * 1024)) {
+            while (remaining > 0) {
+                idx++;
+                long len = Math.min(CHUNK_BYTES, remaining);
+                Path tmpPart = Files.createTempFile(tmpDir, "ocl-part-", ".tmp");
                 try {
-                    size = Files.size(f.abs);
-                } catch (IOException e) {
-                    throw new IOException("Не удалось прочитать файл " + f.zipPath + ": " + e.getMessage());
-                }
-                // Консервативная оценка: deflate может чуть увеличить несжимаемые данные + заголовки zip.
-                long est = size + size / 64 + 4096;
-                if (est > MAX_ARCHIVE_BYTES - ARCHIVE_MARGIN) {
-                    skippedZip.add(f.zipPath);
-                    synchronized (PROGRESS) {
-                        PROGRESS.done++;
-                        PROGRESS.detail = f.zipPath;
+                    MessageDigest sha1 = sha1Digest();
+                    sha1.update(("blob " + len + "\0").getBytes(StandardCharsets.US_ASCII));
+                    try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tmpPart), 64 * 1024)) {
+                        long left = len;
+                        while (left > 0) {
+                            int r = in.read(buf, 0, (int) Math.min(buf.length, left));
+                            if (r < 0) throw new IOException("Файл изменился во время чтения: " + rel);
+                            out.write(buf, 0, r);
+                            sha1.update(buf, 0, r);
+                            left -= r;
+                        }
                     }
-                    continue;
-                }
-                if (zos != null && hasEntries && estimate + est > MAX_ARCHIVE_BYTES - ARCHIVE_MARGIN) {
-                    zos.close();
-                    zos = null;
-                }
-                if (zos == null) {
-                    archiveIdx++;
-                    Path p = tmpDir.resolve(String.format(Locale.ROOT, "backup-%03d.zip", archiveIdx));
-                    archives.add(p);
-                    zos = new ZipOutputStream(
-                            new BufferedOutputStream(Files.newOutputStream(p), 64 * 1024), StandardCharsets.UTF_8);
-                    estimate = 0;
-                    hasEntries = false;
-                }
-                ZipEntry entry = new ZipEntry(f.zipPath);
-                entry.setTime(315532800000L);
-                zos.putNextEntry(entry);
-                try (InputStream in = Files.newInputStream(f.abs)) {
-                    int n;
-                    while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
-                } catch (IOException e) {
-                    throw new IOException("Не удалось прочитать " + f.zipPath + ": " + e.getMessage());
-                }
-                zos.closeEntry();
-                estimate += est;
-                hasEntries = true;
-                synchronized (PROGRESS) {
-                    PROGRESS.done++;
-                    PROGRESS.detail = f.zipPath;
-                }
-            }
-        } finally {
-            if (zos != null) {
-                try { zos.close(); } catch (IOException ignored) {}
-            }
-        }
-        for (Path p : archives) {
-            if (Files.size(p) > MAX_ARCHIVE_BYTES) {
-                throw new IOException("Не удалось упаковать архив в лимит 80 МБ — попробуй отключить большие разделы");
-            }
-        }
-        return archives;
-    }
-
-    private static ManifestArchive splitArchive(Path archiveFile, String archiveName, Path tmpDir) throws IOException {
-        ManifestArchive ma = new ManifestArchive();
-        ma.name = archiveName;
-        ma.size = Files.size(archiveFile);
-        MessageDigest full = sha256Digest();
-        String baseRepoPath = REPO_FOLDER + "/" + PARTS_FOLDER + "/" + archiveName;
-        byte[] buf = new byte[64 * 1024];
-        int part = 0;
-        OutputStream cur = null;
-        Path curFile = null;
-        MessageDigest chunkDigest = null;
-        long chunkSize = 0;
-        try (InputStream in = new BufferedInputStream(Files.newInputStream(archiveFile), 64 * 1024)) {
-            while (true) {
-                if (cur == null) {
-                    part++;
-                    curFile = tmpDir.resolve(archiveName + String.format(Locale.ROOT, ".part%03d", part));
-                    cur = new BufferedOutputStream(Files.newOutputStream(curFile), 64 * 1024);
-                    chunkDigest = sha256Digest();
-                    chunkSize = 0;
-                }
-                int want = (int) Math.min(buf.length, CHUNK_BYTES - chunkSize);
-                int r = in.read(buf, 0, want);
-                if (r < 0) {
-                    cur.close();
-                    if (chunkSize > 0) {
-                        ManifestChunk mc = new ManifestChunk();
-                        mc.path = baseRepoPath + String.format(Locale.ROOT, ".part%03d", part);
-                        mc.size = chunkSize;
-                        mc.sha256 = HexFormat.of().formatHex(chunkDigest.digest());
-                        mc.local = curFile;
-                        ma.chunks.add(mc);
+                    String gitSha = HexFormat.of().formatHex(sha1.digest());
+                    String partPath = basePartPath + String.format(Locale.ROOT, ".part%03d", idx);
+                    String blobSha;
+                    if (gitSha.equals(remote.get(partPath))) {
+                        blobSha = gitSha;
                     } else {
-                        Files.deleteIfExists(curFile);
+                        phase("Отправка " + f.zipPath + " (" + idx + "/" + totalParts + ")...");
+                        blobSha = gh.createBlob(tmpPart);
+                        changedEntries.put(partPath, blobSha);
                     }
-                    cur = null;
-                    break;
+                    CachedPart cp = new CachedPart();
+                    cp.path = partPath;
+                    cp.size = len;
+                    cp.sha = blobSha;
+                    parts.add(cp);
+                } finally {
+                    try { Files.deleteIfExists(tmpPart); } catch (IOException ignored) {}
                 }
-                if (r == 0) continue;
-                cur.write(buf, 0, r);
-                chunkDigest.update(buf, 0, r);
-                full.update(buf, 0, r);
-                chunkSize += r;
-                if (chunkSize >= CHUNK_BYTES) {
-                    cur.close();
-                    cur = null;
-                    ManifestChunk mc = new ManifestChunk();
-                    mc.path = baseRepoPath + String.format(Locale.ROOT, ".part%03d", part);
-                    mc.size = chunkSize;
-                    mc.sha256 = HexFormat.of().formatHex(chunkDigest.digest());
-                    mc.local = curFile;
-                    ma.chunks.add(mc);
-                }
+                remaining -= len;
             }
         } catch (IOException e) {
-            if (cur != null) {
-                try { cur.close(); } catch (IOException ignored) {}
-            }
-            throw e;
+            if (e instanceof IOException && e.getMessage() != null && e.getMessage().startsWith("Файл изменился")) throw e;
+            throw new IOException("Не удалось прочитать " + rel + ": " + e.getMessage());
         }
-        ma.sha256 = HexFormat.of().formatHex(full.digest());
-        if (ma.chunks.isEmpty()) throw new IOException("Пустой архив");
-        return ma;
+        CachedFile cf = new CachedFile();
+        cf.size = stat.size;
+        cf.mtime = stat.mtime;
+        cf.parts = parts;
+        return cf;
     }
 
-    private static List<LocalFile> collectLocal(State s, List<String> skippedZip) throws IOException {
-        List<LocalFile> out = new ArrayList<>();
+    /** Обход папки с пропуском заведомо ненужных подпапок (venv капчи и т.п.). */
+    private static List<Path> walkScopeFiles(Path root, Scope sc) throws IOException {
+        List<Path> list = new ArrayList<>();
+        Files.walkFileTree(root, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (!dir.equals(root) && sc == Scope.CONFIGS) {
+                    String rel = root.relativize(dir).toString().replace('\\', '/').toLowerCase(Locale.ROOT);
+                    if (rel.equals("oclclient/captcha") || rel.startsWith("oclclient/captcha/")) {
+                        return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                    }
+                }
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (attrs.isRegularFile()) list.add(file);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
+                throw exc;
+            }
+        });
+        list.sort(Comparator.naturalOrder());
+        return list;
+    }
+
+    private static List<LocalFile> collectLocal(State s, List<String> skippedZip) throws IOException {        List<LocalFile> out = new ArrayList<>();
         for (Scope sc : Scope.values()) {
             if (!flag(s, sc)) continue;
             Path root = localRoot(sc);
@@ -712,12 +711,10 @@ public final class CloudSync {
             }
             if (!Files.isDirectory(root)) continue;
             List<Path> list;
-            try (Stream<Path> stream = Files.walk(root)) {
-                list = stream.filter(Files::isRegularFile).sorted().toList();
-            } catch (java.io.UncheckedIOException e) {
-                Throwable c = e.getCause();
-                throw new IOException("Ошибка обхода папки " + root.getFileName() + ": "
-                        + (c != null && c.getMessage() != null ? c.getMessage() : e.getMessage()));
+            try {
+                list = walkScopeFiles(root, sc);
+            } catch (IOException e) {
+                throw new IOException("Ошибка обхода папки " + root.getFileName() + ": " + e.getMessage());
             }
             for (Path f : list) {
                 String rel = root.relativize(f).toString().replace('\\', '/');
@@ -748,184 +745,203 @@ public final class CloudSync {
         phase("Проверка репозитория...");
         GitHubClient.RepoInfo info = gh.repoInfo();
         String branch = targetBranch(s.branch, info);
-        Path tmpDir = Files.createTempDirectory("ocl-cloud-dl-");
-        try {
-            phase("Скачивание манифеста...");
-            Path manifestTmp = tmpDir.resolve("manifest.json");
-            boolean hasManifest = gh.downloadContentToFile(branch, REPO_FOLDER + "/" + MANIFEST_NAME, manifestTmp);
-            List<Path> archives = new ArrayList<>();
-            if (!hasManifest) {
-                // Совместимость со старым форматом: один OCL-Clients/backup.zip.
-                phase("Скачивание архива...");
-                Path legacy = tmpDir.resolve("legacy-backup.zip");
-                if (!gh.downloadContentToFile(branch, REPO_FOLDER + "/" + ARCHIVE_NAME, legacy)) {
-                    throw new IOException("В облаке нет сохранений в " + REPO_FOLDER + "/ (ветка " + branch
-                            + ") — сначала сохрани в облако");
-                }
-                archives.add(legacy);
-            } else {
-                Manifest mf;
+        phase("Проверка ветки...");
+        String head = gh.branchHeadOrNull(branch);
+        if (head == null) {
+            throw new IOException("В облаке нет сохранений в ветке " + branch + " — сначала сохрани в облако");
+        }
+        phase("Получение списка файлов...");
+        Map<String, String> remote = gh.listFolderBlobs(head, REPO_FOLDER + "/");
+
+        Map<String, DownloadItem> items = new LinkedHashMap<>();
+        Map<String, List<RemotePart>> chunkGroups = new LinkedHashMap<>();
+        Map<String, DownloadItem> directItems = new LinkedHashMap<>();
+
+        for (Map.Entry<String, String> e : remote.entrySet()) {
+            String rp = e.getKey();
+            String prefix = REPO_FOLDER + "/";
+            if (!rp.startsWith(prefix)) continue;
+            String rel = rp.substring(prefix.length());
+            if (rel.startsWith(PARTS_FOLDER + "/")) {
+                String partRel = rel.substring(PARTS_FOLDER.length() + 1);
+                Matcher m = PART_PATTERN.matcher(partRel);
+                if (!m.matches()) continue;
+                String baseRel = m.group(1);
+                int idx;
                 try {
-                    mf = GSON.fromJson(new String(Files.readAllBytes(manifestTmp), StandardCharsets.UTF_8), Manifest.class);
-                } catch (Exception e) {
-                    throw new IOException("Манифест облака повреждён: " + e.getMessage());
+                    idx = Integer.parseInt(m.group(2));
+                } catch (NumberFormatException ex) {
+                    continue;
                 }
-                if (mf == null || mf.archives == null || mf.archives.isEmpty()) {
-                    throw new IOException("Манифест облака пуст или повреждён");
+                Scope sc = scopeForRel(s, baseRel);
+                if (sc == null) continue;
+                String within = baseRel.substring(sc.folder().length() + 1);
+                if (!validRel(within) || localTarget(sc, within) == null) continue;
+                chunkGroups.computeIfAbsent(baseRel, k -> new ArrayList<>())
+                        .add(new RemotePart(idx, rp, e.getValue()));
+            } else {
+                Scope sc = scopeForRel(s, rel);
+                if (sc == null) continue;
+                String within = rel.substring(sc.folder().length() + 1);
+                if (!validRel(within)) continue;
+                Path target = localTarget(sc, within);
+                if (target == null) continue;
+                directItems.putIfAbsent(rel, new DownloadItem(rel, target, sc == Scope.ACCOUNTS, false,
+                        List.of(new RemotePart(1, rp, e.getValue()))));
+            }
+        }
+
+        for (Map.Entry<String, List<RemotePart>> e : chunkGroups.entrySet()) {
+            String baseRel = e.getKey();
+            List<RemotePart> parts = e.getValue();
+            parts.sort(Comparator.comparingInt(RemotePart::index));
+            for (int i = 0; i < parts.size(); i++) {
+                if (parts.get(i).index != i + 1) {
+                    throw new IOException("В облаке повреждены части файла " + baseRel + " — сохрани его заново");
                 }
-                int totalChunks = 0;
-                for (ManifestArchive ma : mf.archives) {
-                    if (ma == null || ma.chunks == null || ma.chunks.isEmpty()) {
-                        throw new IOException("Манифест облака повреждён: нет частей архива");
+            }
+            Scope sc = scopeForRel(s, baseRel);
+            String within = baseRel.substring(sc.folder().length() + 1);
+            Path target = localTarget(sc, within);
+            items.put(baseRel, new DownloadItem(baseRel, target, sc == Scope.ACCOUNTS, true, parts));
+        }
+        for (Map.Entry<String, DownloadItem> e : directItems.entrySet()) {
+            if (!items.containsKey(e.getKey())) items.put(e.getKey(), e.getValue());
+        }
+        if (items.isEmpty()) {
+            throw new IOException("В облаке нет файлов для выбранных разделов · ветка " + branch
+                    + " — сначала сохрани в облако");
+        }
+
+        Map<String, CachedFile> cache = s.cache != null ? new LinkedHashMap<>(s.cache) : new LinkedHashMap<>();
+        PROGRESS.total = items.size();
+        PROGRESS.done = 0;
+        int downloaded = 0;
+        int skipped = 0;
+        boolean accountsChanged = false;
+        byte[] buf = new byte[64 * 1024];
+        for (DownloadItem item : items.values()) {
+            phase("Скачивание " + item.rel + "...");
+            CachedFile cached = cache.get(item.rel);
+            boolean stampMatches = false;
+            if (cached != null && Files.isRegularFile(item.target)) {
+                try {
+                    FileStat st = fileStat(item.target);
+                    stampMatches = cached.size == st.size && cached.mtime == st.mtime;
+                } catch (IOException ignored) {}
+            }
+            boolean unchanged = false;
+            if (stampMatches) {
+                if (!item.chunked && cached.blobSha != null && cached.parts == null) {
+                    unchanged = cached.blobSha.equals(item.parts.get(0).blobSha);
+                } else if (item.chunked && cached.parts != null && cached.parts.size() == item.parts.size()) {
+                    boolean match = true;
+                    for (int i = 0; i < item.parts.size(); i++) {
+                        CachedPart cp = cached.parts.get(i);
+                        RemotePart rp = item.parts.get(i);
+                        if (cp == null || !Objects.equals(cp.path, rp.repoPath) || !Objects.equals(cp.sha, rp.blobSha)) {
+                            match = false;
+                            break;
+                        }
                     }
-                    totalChunks += ma.chunks.size();
+                    unchanged = match;
                 }
-                PROGRESS.total = totalChunks;
-                PROGRESS.done = 0;
-                Path chunkTmp = tmpDir.resolve("download-chunk.tmp");
-                byte[] buf = new byte[64 * 1024];
-                for (int ai = 0; ai < mf.archives.size(); ai++) {
-                    ManifestArchive ma = mf.archives.get(ai);
-                    Path archiveFile = tmpDir.resolve(String.format(Locale.ROOT, "backup-%03d.zip", ai + 1));
-                    archives.add(archiveFile);
-                    MessageDigest archiveDigest = sha256Digest();
-                    try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(archiveFile), 64 * 1024)) {
-                        int ci = 0;
-                        for (ManifestChunk mc : ma.chunks) {
-                            ci++;
-                            if (mc == null) throw new IOException("Манифест облака повреждён");
-                            phase("Скачивание архива " + (ai + 1) + "/" + mf.archives.size()
-                                    + ", часть " + ci + "/" + ma.chunks.size() + "...");
+            }
+            if (!unchanged && !item.chunked && Files.isRegularFile(item.target)) {
+                try {
+                    if (gitBlobSha(item.target).equals(item.parts.get(0).blobSha)) {
+                        FileStat st = fileStat(item.target);
+                        CachedFile cf = new CachedFile();
+                        cf.size = st.size;
+                        cf.mtime = st.mtime;
+                        cf.blobSha = item.parts.get(0).blobSha;
+                        cache.put(item.rel, cf);
+                        unchanged = true;
+                    }
+                } catch (IOException ignored) {}
+            }
+            if (unchanged) {
+                skipped++;
+                synchronized (PROGRESS) {
+                    PROGRESS.done++;
+                    PROGRESS.detail = item.rel;
+                }
+                continue;
+            }
+
+            try {
+                Path parent = item.target.getParent();
+                if (parent != null) Files.createDirectories(parent);
+            } catch (IOException e) {
+                throw new IOException("Не удалось создать папку для " + item.rel + ": " + e.getMessage());
+            }
+            Path tmp = item.target.resolveSibling(item.target.getFileName().toString() + ".ocl-tmp");
+            long written = 0;
+            try {
+                if (!item.chunked) {
+                    gh.downloadBlobToFile(item.parts.get(0).blobSha, tmp);
+                    written = Files.size(tmp);
+                } else {
+                    Path partTmp = item.target.resolveSibling(item.target.getFileName().toString() + ".ocl-dl");
+                    try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tmp), 64 * 1024)) {
+                        int pi = 0;
+                        for (RemotePart p : item.parts) {
+                            pi++;
+                            phase("Скачивание " + item.rel + " (" + pi + "/" + item.parts.size() + ")...");
                             try {
-                                if (mc.blobSha != null && !mc.blobSha.isBlank()) {
-                                    gh.downloadBlobToFile(mc.blobSha, chunkTmp);
-                                } else if (mc.path != null && mc.path.startsWith(REPO_FOLDER + "/")) {
-                                    if (!gh.downloadContentToFile(branch, mc.path, chunkTmp)) {
-                                        throw new IOException("В облаке не найдена часть архива " + mc.path);
-                                    }
-                                } else {
-                                    throw new IOException("Манифест облака повреждён: не указана часть архива");
-                                }
-                                long copied = 0;
-                                try (InputStream in = Files.newInputStream(chunkTmp)) {
+                                gh.downloadBlobToFile(p.blobSha, partTmp);
+                                try (InputStream in = Files.newInputStream(partTmp)) {
                                     int n;
                                     while ((n = in.read(buf)) > 0) {
                                         out.write(buf, 0, n);
-                                        archiveDigest.update(buf, 0, n);
-                                        copied += n;
-                                    }
-                                }
-                                if (mc.size > 0 && copied != mc.size) {
-                                    throw new IOException("Часть архива повреждена (размер не совпал)");
-                                }
-                                if (mc.sha256 != null && !mc.sha256.isEmpty()) {
-                                    String actual = fileSha256(chunkTmp);
-                                    if (!actual.equalsIgnoreCase(mc.sha256)) {
-                                        throw new IOException("Часть архива повреждена (контрольная сумма не совпала)");
+                                        written += n;
                                     }
                                 }
                             } finally {
-                                try { Files.deleteIfExists(chunkTmp); } catch (IOException ignored) {}
-                            }
-                            synchronized (PROGRESS) {
-                                PROGRESS.done++;
-                                PROGRESS.detail = mc.path != null ? mc.path : "";
+                                try { Files.deleteIfExists(partTmp); } catch (IOException ignored) {}
                             }
                         }
                     }
-                    long archiveSize = Files.size(archiveFile);
-                    if (ma.size > 0 && archiveSize != ma.size) {
-                        throw new IOException("Архив в облаке повреждён: размер не совпал");
-                    }
-                    if (ma.sha256 != null && !ma.sha256.isEmpty()) {
-                        String actual = HexFormat.of().formatHex(archiveDigest.digest());
-                        if (!actual.equalsIgnoreCase(ma.sha256)) {
-                            throw new IOException("Архив в облаке повреждён: контрольная сумма не совпала");
-                        }
-                    }
                 }
-            }
-            phase("Распаковка архива...");
-            ExtractResult er = extractArchives(s, archives);
-            return new Result("Загружено из облака: файлов " + er.files + " (архивов: " + archives.size()
-                    + ") · ветка " + branch
-                    + ". Ресурспаки и шейдеры подхватятся после F3+T или перезапуска", er.accounts);
-        } finally {
-            deleteTree(tmpDir);
-        }
-    }
-
-    private static ExtractResult extractArchives(State s, List<Path> archives) throws IOException {
-        int totalEntries = 0;
-        for (Path p : archives) {
-            try (ZipFile zf = new ZipFile(p.toFile(), StandardCharsets.UTF_8)) {
-                Enumeration<? extends ZipEntry> en = zf.entries();
-                while (en.hasMoreElements()) {
-                    ZipEntry e = en.nextElement();
-                    if (e.isDirectory()) continue;
-                    if (resolveTarget(s, e.getName()) != null) totalEntries++;
-                }
+                moveIntoPlace(tmp, item.target);
             } catch (IOException e) {
-                throw new IOException("Архив в облаке повреждён: " + e.getMessage());
+                try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+                throw new IOException("Не удалось скачать " + item.rel + ": " + e.getMessage());
             }
-        }
-        if (totalEntries == 0) {
-            throw new IOException("В архиве нет файлов для выбранных разделов");
-        }
-        PROGRESS.total = totalEntries;
-        PROGRESS.done = 0;
-        boolean accounts = false;
-        int extracted = 0;
-        for (Path p : archives) {
-            ZipFile zf;
+
+            CachedFile cf = new CachedFile();
             try {
-                zf = new ZipFile(p.toFile(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new IOException("Архив в облаке повреждён: " + e.getMessage());
+                FileStat st = fileStat(item.target);
+                cf.size = st.size;
+                cf.mtime = st.mtime;
+            } catch (IOException ignored) {
+                cf.size = written;
+                cf.mtime = 0;
             }
-            try (zf) {
-                Enumeration<? extends ZipEntry> en = zf.entries();
-                while (en.hasMoreElements()) {
-                    ZipEntry e = en.nextElement();
-                    if (e.isDirectory()) continue;
-                    Target t = resolveTarget(s, e.getName());
-                    if (t == null) continue;
-                    try {
-                        Path parent = t.path.getParent();
-                        if (parent != null) Files.createDirectories(parent);
-                        Path tmp = t.path.resolveSibling(t.path.getFileName().toString() + ".ocl-tmp");
-                        try (InputStream in = zf.getInputStream(e)) {
-                            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
-                        }
-                        moveIntoPlace(tmp, t.path);
-                    } catch (IOException ex) {
-                        throw new IOException("Не удалось записать " + e.getName() + ": " + ex.getMessage());
-                    }
-                    if (t.accounts) accounts = true;
-                    extracted++;
-                    synchronized (PROGRESS) {
-                        PROGRESS.done++;
-                        PROGRESS.detail = e.getName();
-                    }
+            if (item.chunked) {
+                cf.parts = new ArrayList<>();
+                for (RemotePart p : item.parts) {
+                    CachedPart cp = new CachedPart();
+                    cp.path = p.repoPath;
+                    cp.sha = p.blobSha;
+                    cf.parts.add(cp);
                 }
+            } else {
+                cf.blobSha = item.parts.get(0).blobSha;
+            }
+            cache.put(item.rel, cf);
+            if (item.accounts) accountsChanged = true;
+            downloaded++;
+            synchronized (PROGRESS) {
+                PROGRESS.done++;
+                PROGRESS.detail = item.rel;
             }
         }
-        return new ExtractResult(extracted, accounts);
-    }
-
-    private static Target resolveTarget(State s, String name) {
-        if (name == null || name.contains("\\") || name.startsWith("/")) return null;
-        for (Scope sc : Scope.values()) {
-            if (!flag(s, sc)) continue;
-            String prefix = sc.folder() + "/";
-            if (!name.startsWith(prefix)) continue;
-            String rel = name.substring(prefix.length());
-            if (!validRel(rel)) return null;
-            Path target = localTarget(sc, rel);
-            if (target == null) return null;
-            return new Target(target, sc == Scope.ACCOUNTS);
-        }
-        return null;
+        commitCache(cache);
+        return new Result("Загружено из облака: файлов " + items.size()
+                + " (скачано " + downloaded + ", без изменений " + skipped + ")"
+                + " · ветка " + branch
+                + ". Ресурспаки и шейдеры подхватятся после F3+T или перезапуска", accountsChanged);
     }
 
     private static boolean validRel(String rel) {
@@ -952,6 +968,7 @@ public final class CloudSync {
             case CONFIGS -> {
                 String low = rel.toLowerCase(Locale.ROOT);
                 if (low.equals("oclclient/cloud.json") || low.equals("oclclient/accounts.json")) return null;
+                if (low.startsWith("oclclient/captcha/")) return null;
                 root = configDir();
             }
             case RESOURCEPACKS -> root = gameDir().resolve("resourcepacks");
