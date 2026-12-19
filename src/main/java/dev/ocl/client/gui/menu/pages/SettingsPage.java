@@ -74,7 +74,6 @@ public final class SettingsPage extends MenuModel.Page {
                 boolean hov = mx >= rx && mx < rx + rw && my >= ry && my < ry + NAV_ROW_H;
                 int base = sel ? Theme.CARD_HI : MenuBackground.panel(Theme.CARD);
                 Render2D.round(ctx, rx, ry, rw, NAV_ROW_H, sel || hov ? Theme.CARD_HI : base);
-                if (sel) ctx.fill(rx + 1, ry + 4, rx + 3, ry + NAV_ROW_H - 4, Theme.ACCENT);
                 Icons.draw(ctx, TAB_ICONS[i], rx + 6, ry + (NAV_ROW_H - NAV_ICON) / 2, NAV_ICON,
                         sel ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
                 String label = tr.trimToWidth(TABS[i], rw - 36);
@@ -94,7 +93,6 @@ public final class SettingsPage extends MenuModel.Page {
                 Render2D.round(ctx, tx, ty, NAV_TILE, NAV_TILE, tileBg);
                 Icons.draw(ctx, TAB_ICONS[i], tx + (NAV_TILE - NAV_ICON) / 2, ty + (NAV_TILE - NAV_ICON) / 2, NAV_ICON,
                         sel ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
-                if (sel) ctx.fill(nav.x() + 1, ty + 3, nav.x() + 3, ty + NAV_TILE - 3, Theme.ACCENT);
                 final int idx = i;
                 navHits.add(new Hit(tx, ty, NAV_TILE, NAV_TILE, () -> switchTab(idx)));
                 ty += NAV_ICON_STEP;

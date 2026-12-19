@@ -32,12 +32,15 @@ import java.util.Locale;
 public final class MenuBackground {
     private static final int ASPECT_W = 540, ASPECT_H = 316;
     private static final int MAX_STATIC = 960, MAX_GIF = 480, MAX_FRAMES = 150;
+    private static final int MAX_GIF_PIXELS = 140_000;
+    public static final float MIN_SCALE = 0.3f, MAX_SCALE = 2.0f;
     private static final Identifier ID = Identifier.of("oclclient", "menu_background");
     private static final String FILE = "menu_background.json";
 
     private static final class State {
         String file = "";
         float dim = 0.45f;
+        Float scale;
     }
 
     private record Loaded(String file, int w, int h, int[][] frames, int[] delays) {}
@@ -89,6 +92,18 @@ public final class MenuBackground {
 
     public static void setDim(float v) {
         st().dim = Math.max(0f, Math.min(0.9f, v));
+    }
+
+    /** Масштаб фона: 1 — заполняет меню, меньше — отдаляет и показывает больше картинки. */
+    public static float scale() {
+        Float s = st().scale;
+        if (s == null || s.isNaN()) return 1f;
+        return Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
+    }
+
+    public static void setScale(float v) {
+        if (Float.isNaN(v)) return;
+        st().scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, v));
     }
 
     public static void saveSettings() { save(); }
@@ -149,31 +164,30 @@ public final class MenuBackground {
             if (img == null) throw new IllegalStateException("неизвестный формат");
             int w = img.getWidth(), h = img.getHeight();
             int[] px = img.getRGB(0, 0, w, h, null, 0, w);
-            int[] fit = fit(w, h, MAX_STATIC);
-            return new Loaded(name, fit[0], fit[1], new int[][]{cover(px, w, h, fit[0], fit[1])}, new int[]{1000});
+            int[] fit = fit(w, h, MAX_STATIC, 0);
+            return new Loaded(name, fit[0], fit[1], new int[][]{resize(px, w, h, fit[0], fit[1])}, new int[]{1000});
         }
         return loadGif(name, f);
     }
 
-    private static int[] fit(int w, int h, int max) {
-        // размер результата в пропорциях окна, не больше исходной области обрезки
-        int cw = w, ch = h;
-        if (w * ASPECT_H > h * ASPECT_W) cw = h * ASPECT_W / ASPECT_H; else ch = w * ASPECT_H / ASPECT_W;
-        int ow = Math.max(16, Math.min(max, cw));
-        int oh = Math.max(9, ow * ASPECT_H / ASPECT_W);
+    /** Размер результата в исходных пропорциях картинки, не больше лимита. */
+    private static int[] fit(int w, int h, int maxDim, int maxPixels) {
+        double s = Math.min(1.0, (double) maxDim / Math.max(w, h));
+        if (maxPixels > 0 && (double) w * h * s * s > maxPixels) {
+            s *= Math.sqrt(maxPixels / ((double) w * h * s * s));
+        }
+        int ow = Math.max(1, (int) Math.round(w * s));
+        int oh = Math.max(1, (int) Math.round(h * s));
         return new int[]{ow, oh};
     }
 
-    /** Обрезка по центру под пропорции окна и уменьшение усреднением. */
-    private static int[] cover(int[] src, int w, int h, int ow, int oh) {
-        int cw = w, ch = h;
-        if (w * ASPECT_H > h * ASPECT_W) cw = h * ASPECT_W / ASPECT_H; else ch = w * ASPECT_H / ASPECT_W;
-        int ox = (w - cw) / 2, oy = (h - ch) / 2;
+    /** Уменьшение всей картинки усреднением без обрезки краёв. */
+    private static int[] resize(int[] src, int w, int h, int ow, int oh) {
         int[] out = new int[ow * oh];
         for (int y = 0; y < oh; y++) {
-            int sy0 = oy + y * ch / oh, sy1 = Math.max(sy0 + 1, oy + (y + 1) * ch / oh);
+            int sy0 = y * h / oh, sy1 = Math.max(sy0 + 1, (y + 1) * h / oh);
             for (int x = 0; x < ow; x++) {
-                int sx0 = ox + x * cw / ow, sx1 = Math.max(sx0 + 1, ox + (x + 1) * cw / ow);
+                int sx0 = x * w / ow, sx1 = Math.max(sx0 + 1, (x + 1) * w / ow);
                 long r = 0, g = 0, b = 0;
                 int n = 0;
                 for (int yy = sy0; yy < sy1 && yy < h; yy++) {
@@ -215,7 +229,7 @@ public final class MenuBackground {
             }
             int[] canvas = new int[cw * ch];
             int[] saved = null;
-            int[] fit = fit(cw, ch, MAX_GIF);
+            int[] fit = fit(cw, ch, MAX_GIF, MAX_GIF_PIXELS);
             int[][] out = new int[n][];
             int[] dl = new int[n];
             int pl = 0, pt = 0, pw = 0, ph = 0;
@@ -259,7 +273,7 @@ public final class MenuBackground {
                         if ((p >>> 24) >= 128) canvas[cy * cw + cx] = p | 0xFF000000;
                     }
                 }
-                out[i] = cover(canvas, cw, ch, fit[0], fit[1]);
+                out[i] = resize(canvas, cw, ch, fit[0], fit[1]);
                 dl[i] = Math.max(2, delay) * 10;
                 pl = left; pt = top; pw = fw; ph = fh; pDisp = disp;
             }
@@ -332,7 +346,19 @@ public final class MenuBackground {
             }
             if (cur != frame) upload(cur);
         }
-        Compat.tex(ctx, ID, x, y, 0f, 0f, w, h, w, h);
+        int tw = tex.getImage() != null ? tex.getImage().getWidth() : w;
+        int th = tex.getImage() != null ? tex.getImage().getHeight() : h;
+        if (tw <= 0 || th <= 0) { tw = w; th = h; }
+        // как cover: при масштабе 1 картинка целиком заполняет меню, края обрезаются по центру
+        float base = Math.max((float) w / tw, (float) h / th);
+        float s = base * scale();
+        int dw = Math.max(1, Math.round(tw * s));
+        int dh = Math.max(1, Math.round(th * s));
+        int dx = x + (w - dw) / 2;
+        int dy = y + (h - dh) / 2;
+        ctx.enableScissor(x, y, x + w, y + h);
+        Compat.texScaled(ctx, ID, dx, dy, dw, dh, tw, th);
+        ctx.disableScissor();
         int a = Math.round(st().dim * 255f);
         if (a > 0) ctx.fill(x, y, x + w, y + h, a << 24);
         return true;

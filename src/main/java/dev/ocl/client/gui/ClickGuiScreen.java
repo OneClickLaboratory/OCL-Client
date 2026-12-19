@@ -459,7 +459,6 @@ public class ClickGuiScreen extends OclScreen {
             Render2D.round(ctx, x, y, TILE, TILE, tileBg);
             Icons.drawCategory(ctx, c.id, c.icon, x + (TILE - ICON) / 2, y + (TILE - ICON) / 2, ICON,
                     sel ? 0xFFFFFFFF : hov ? 0xFFDDDDDD : 0xFF9A9AA2);
-            if (sel) ctx.fill(x0 + 1, y + 3, x0 + 3, y + TILE - 3, Theme.ACCENT);
             int hy = Math.max(y, top), hh = Math.min(y + TILE, bottom) - hy;
             stripHits.add(new NavHit(x, hy, TILE, hh, b -> { if (b == 0) selectCat(c); }));
         }
@@ -578,7 +577,6 @@ public class ClickGuiScreen extends OclScreen {
             Render2D.round(ctx, tx, y, TILE, TILE, tileBg);
             Icons.draw(ctx, groupIcon(g.title), tx + (TILE - ICON) / 2, y + (TILE - ICON) / 2, ICON,
                     sel ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
-            if (sel) ctx.fill(x + 1, y + 3, x + 3, y + TILE - 3, Theme.ACCENT);
             int top = Math.max(y, navTop), bot = Math.min(y + TILE, navBottom);
             navHits.add(new NavHit(tx, top, TILE, bot - top, b -> selectGroup(g)));
             y += ICON_STEP;
@@ -638,7 +636,6 @@ public class ClickGuiScreen extends OclScreen {
         boolean hov = mx >= x && mx < x + w && my >= Math.max(y, navTop) && my < Math.min(y + h, navBottom);
         int base = current ? Theme.CARD_HI : MenuBackground.panel(Theme.CARD);
         Render2D.round(ctx, x, y, w, h, hov ? brighten(base) : base);
-        if (current) ctx.fill(x, y + 4, x + 2, y + h - 4, Theme.ACCENT);
         Icons.draw(ctx, groupIcon(g.title), x + 6, y + (h - GICON) / 2, GICON, current ? 0xFFFFFFFF : hov ? 0xFFDDDDE4 : 0xFF9A9AA6);
         String num = MenuOptions.counts() ? Integer.toString(cat == null ? 0 : countGroup(cat, g)) : null;
         int right = num == null ? x + w - 17 : x + w - 17 - textRenderer.getWidth(num);
@@ -660,7 +657,6 @@ public class ClickGuiScreen extends OclScreen {
         if (hov && (bg >>> 24) == 0) fill = 0x14FFFFFF;
         else if (hov) fill = brighten(bg);
         if ((fill >>> 24) != 0) Render2D.round(ctx, x, y, w, h, fill);
-        if (selected) ctx.fill(x, y + 3, x + 2, y + h - 3, Theme.ACCENT);
         int labelX = x + 8;
         String shown = textRenderer.trimToWidth(label, Math.max(10, w - (arrow != null ? 26 : 16)));
         ctx.drawText(textRenderer, shown, labelX, y + (h - 8) / 2 + 1, fg, false);
