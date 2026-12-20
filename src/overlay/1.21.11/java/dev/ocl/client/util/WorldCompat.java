@@ -12,7 +12,9 @@ import net.minecraft.client.render.item.ItemRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 
 /**
  * 3D-рендер мира — ВЕРСИЯ ДЛЯ 1.21.11 (подменяет src/main/.../util/WorldCompat.java).
@@ -61,4 +63,10 @@ public final class WorldCompat {
     public static void glintBegin(Identifier tex, float r, float g, float b) { }
     public static void glintEnd() { }
     public static int captureFbo(MinecraftClient mc) { return -1; }
+
+    // ---- 3D-построения FT Helper: в 1.21.11 пока заглушки (см. FT-HELPER-1.21.11.md) ----
+    public static void fillBox(MatrixStack matrices, Box box, int argb) { }
+    public static void drawRadiusRing(MatrixStack matrices, Vec3d center, float radius,
+                                      int segments, int argb, float yOffset) { }
+    public static void fillBlockSet(MatrixStack matrices, Iterable<BlockPos> blocks, int argb) { }
 }

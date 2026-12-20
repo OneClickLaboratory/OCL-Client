@@ -153,7 +153,7 @@ public final class MenuLayout {
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
-        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed));
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed), m("Auto Refill", placed));
         items.sub("Опыт").add(m("Fast XP", placed));
         items.sub("Выброс").add(m("Защита выброса", placed), m("Мусор", placed));
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));

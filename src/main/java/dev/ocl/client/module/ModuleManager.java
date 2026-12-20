@@ -41,6 +41,7 @@ import dev.ocl.client.module.misc.AutoSortModule;
 import dev.ocl.client.module.misc.CreativeHelperModule;
 import dev.ocl.client.module.misc.EnchantHelperModule;
 import dev.ocl.client.module.misc.DiscordRpcModule;
+import dev.ocl.client.module.player.AutoRefillModule;
 import dev.ocl.client.module.player.DropGuardModule;
 import dev.ocl.client.module.player.JunkDropModule;
 import dev.ocl.client.module.misc.BinderModule;
@@ -78,6 +79,7 @@ import dev.ocl.client.module.pvp.KillEffectModule;
 import dev.ocl.client.module.pvp.PearlHelperModule;
 import dev.ocl.client.module.render.ColorFilterModule;
 import dev.ocl.client.module.render.HitBoxModule;
+import dev.ocl.client.module.render.FtHelperModule;
 import dev.ocl.client.module.render.HitColorModule;
 import dev.ocl.client.module.render.HitRadiusModule;
 import dev.ocl.client.module.render.RpToolsModule;
@@ -227,10 +229,12 @@ public final class ModuleManager {
         register(new AutoCaptchaModule());
         register(new QuickReportModule());
         register(new TrapAlertModule());
+        register(new FtHelperModule());
         register(new dev.ocl.client.module.misc.MultiHotbarModule());
         register(new dev.ocl.client.module.misc.HotbarDragModule());
         register(new dev.ocl.client.module.misc.FastXpModule());
         register(new dev.ocl.client.module.player.FastPlaceModule());
+        register(new AutoRefillModule());
         register(new dev.ocl.client.module.misc.DeathSorterModule());
         register(new dev.ocl.client.module.misc.HighlighterModule());
     }
