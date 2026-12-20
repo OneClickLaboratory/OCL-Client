@@ -4,6 +4,7 @@ import dev.ocl.client.gui.Theme;
 import dev.ocl.client.module.Category;
 import dev.ocl.client.module.HudModule;
 import dev.ocl.client.module.HudStyleRuntime;
+import dev.ocl.client.module.render.RpToolsModule;
 import dev.ocl.client.setting.BoolSetting;
 import dev.ocl.client.setting.ColorSetting;
 import dev.ocl.client.setting.NumberSetting;
@@ -33,6 +34,8 @@ public class ShieldStatusHud extends HudModule {
     public static ShieldStatusHud INSTANCE;
     /** true, пока рисуется щит в руке от первого лица (выставляет HeldItemRendererMixin). */
     public static boolean heldShield;
+    /** true, пока выполняется ShieldModelRenderer.render (щит в руке или иконка). */
+    private static boolean shieldModel;
 
     private boolean wasDisabled;
 
@@ -43,6 +46,18 @@ public class ShieldStatusHud extends HudModule {
 
     public static void heldBegin(ItemStack item) { heldShield = item.isOf(Items.SHIELD); }
     public static void heldEnd() { heldShield = false; }
+
+    public static void shieldModelBegin() { shieldModel = true; }
+    public static void shieldModelEnd() { shieldModel = false; }
+
+    /** Умножает альфу цвета щита в руке на прозрачность из RP tools; прочие модели не трогает. */
+    public static int shieldTint(int color) {
+        if (!shieldModel || !heldShield) return color;
+        float a = RpToolsModule.shieldAlpha();
+        if (a >= 0.999f) return color;
+        int alpha = Math.round(((color >>> 24) & 0xFF) * a);
+        return (color & 0x00FFFFFF) | (Math.max(0, Math.min(255, alpha)) << 24);
+    }
 
     /** ARGB-цвет окраски щита в руке или -1, если красить не нужно. */
     public static int heldTint() {

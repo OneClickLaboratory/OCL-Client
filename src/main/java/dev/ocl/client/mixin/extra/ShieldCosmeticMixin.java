@@ -1,6 +1,7 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.cosmetics.Cosmetics;
+import dev.ocl.client.module.pvp.ShieldStatusHud;
 import net.minecraft.client.render.entity.model.ShieldEntityModel;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -22,14 +23,25 @@ public class ShieldCosmeticMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
     private void ocl$shield(@Coerce Object data, @Coerce Object mode, MatrixStack matrices, VertexConsumerProvider vcp,
                             int light, int overlay, boolean glint, CallbackInfo ci) {
+        ShieldStatusHud.shieldModelBegin();
         Cosmetics.Item it = Cosmetics.shield();
         if (it == null) return;
-        matrices.push();
-        matrices.scale(1f, -1f, -1f);
-        VertexConsumer vc = ItemRenderer.getItemGlintConsumer(vcp, this.model.getLayer(it.texture()), false, glint);
-        this.model.getHandle().render(matrices, vc, light, overlay);
-        this.model.getPlate().render(matrices, vc, light, overlay);
-        matrices.pop();
+        try {
+            matrices.push();
+            matrices.scale(1f, -1f, -1f);
+            VertexConsumer vc = ItemRenderer.getItemGlintConsumer(vcp, this.model.getLayer(it.texture()), false, glint);
+            this.model.getHandle().render(matrices, vc, light, overlay);
+            this.model.getPlate().render(matrices, vc, light, overlay);
+            matrices.pop();
+        } finally {
+            ShieldStatusHud.shieldModelEnd();
+        }
         ci.cancel();
+    }
+
+    @Inject(method = "render", at = @At("RETURN"), require = 0)
+    private void ocl$shieldEnd(@Coerce Object data, @Coerce Object mode, MatrixStack matrices, VertexConsumerProvider vcp,
+                               int light, int overlay, boolean glint, CallbackInfo ci) {
+        ShieldStatusHud.shieldModelEnd();
     }
 }

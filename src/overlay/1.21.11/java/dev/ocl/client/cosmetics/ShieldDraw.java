@@ -1,5 +1,6 @@
 package dev.ocl.client.cosmetics;
 
+import dev.ocl.client.module.render.RpToolsModule;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -19,7 +20,9 @@ public final class ShieldDraw {
 
     public static void draw(Cosmetics.Item it, MatrixStack matrices, OrderedRenderCommandQueue queue, int light, int overlay, boolean glint) {
         ShieldEntityModel m = model();
-        RenderLayer layer = RenderLayers.entityCutoutNoCull(it.texture());
+        RenderLayer layer = RpToolsModule.shieldTranslucent()
+                ? RenderLayers.entityTranslucent(it.texture(), false)
+                : RenderLayers.entityCutoutNoCull(it.texture());
         matrices.push();
         matrices.scale(1f, -1f, -1f);
         queue.submitModelPart(m.getHandle(), matrices, layer, light, overlay, null, false, glint);

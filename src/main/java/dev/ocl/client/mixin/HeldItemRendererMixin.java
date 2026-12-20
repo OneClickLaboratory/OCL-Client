@@ -1,7 +1,9 @@
 package dev.ocl.client.mixin;
 
 import dev.ocl.client.module.pvp.ShieldStatusHud;
+import dev.ocl.client.module.render.RpToolsModule;
 import dev.ocl.client.module.render.ViewModelModule;
+import dev.ocl.client.util.ShieldAlpha;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.item.HeldItemRenderer;
@@ -33,6 +35,13 @@ public class HeldItemRendererMixin {
         try { dev.ocl.client.anim.AnimHooks.handEnd(matrices); } catch (Throwable ignored) {}
         ViewModelModule.end(matrices);
         ShieldStatusHud.heldEnd();
+    }
+
+    /** Прозрачность щита в руке (RP tools): слой щита подменяется на полупрозрачный. */
+    @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true, require = 0)
+    private VertexConsumerProvider ocl$shieldAlphaProvider(VertexConsumerProvider provider) {
+        if (provider == null || !RpToolsModule.shieldTranslucent()) return provider;
+        return ShieldAlpha.wrap(provider);
     }
 
     /** Канал анимаций vanilla.swing: ослабляет, выключает или усиливает ванильный взмах руки (4-й аргумент float). */

@@ -48,6 +48,8 @@ public final class SettingsPage extends MenuModel.Page {
     private int contentHeight;
     private boolean dragging;
     private int sx, sw, sy;
+    private boolean scaleDragging;
+    private int scX, scY, scW;
 
     private int tab;
     private boolean bgOpen;
@@ -255,6 +257,22 @@ public final class SettingsPage extends MenuModel.Page {
         sy = y - 4;
         y += 14;
 
+        // масштаб: 100% — как раньше, меньше — видно всю картинку
+        ctx.drawText(tr, "Масштаб фона", x + 2, y, Theme.TEXT_DIM, false);
+        String scalePct = Math.round(MenuBackground.scale() * 100) + "%";
+        ctx.drawText(tr, scalePct, x + w - 2 - tr.getWidth(scalePct), y, Theme.TEXT, false);
+        y += 11;
+        scX = x + 2;
+        scW = w - 4;
+        ctx.fill(scX, y, scX + scW, y + 3, Theme.OFF);
+        double sf = (MenuBackground.scale() - MenuBackground.MIN_SCALE)
+                / (double) (MenuBackground.MAX_SCALE - MenuBackground.MIN_SCALE);
+        int sfill = (int) (scW * Math.max(0, Math.min(1, sf)));
+        ctx.fill(scX, y, scX + sfill, y + 3, Theme.ACCENT);
+        ctx.fill(scX + sfill - 1, y - 1, scX + sfill + 1, y + 4, Theme.TEXT);
+        scY = y - 4;
+        y += 14;
+
         // состояние
         String info;
         int infoColor = Theme.TEXT_DIM;
@@ -351,6 +369,12 @@ public final class SettingsPage extends MenuModel.Page {
         MenuBackground.setDim((float) (Math.max(0, Math.min(1, (mx - sx) / sw)) * 0.9));
     }
 
+    private void setScaleFromMouse(double mx) {
+        double f = Math.max(0, Math.min(1, (mx - scX) / Math.max(1, scW)));
+        MenuBackground.setScale((float) (MenuBackground.MIN_SCALE
+                + f * (MenuBackground.MAX_SCALE - MenuBackground.MIN_SCALE)));
+    }
+
     @Override
     public boolean mouseClicked(PageContext c, double mx, double my, int button) {
         if (button != 0) return false;
@@ -372,6 +396,11 @@ public final class SettingsPage extends MenuModel.Page {
             setDimFromMouse(mx);
             return true;
         }
+        if (mx >= scX - 2 && mx < scX + scW + 2 && my >= scY && my < scY + 11) {
+            scaleDragging = true;
+            setScaleFromMouse(mx);
+            return true;
+        }
         for (Hit h : hits) {
             if (h.in(mx, my)) {
                 h.action().run();
@@ -383,15 +412,22 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public boolean mouseDragged(double mx) {
-        if (!dragging) return false;
-        setDimFromMouse(mx);
-        return true;
+        if (dragging) {
+            setDimFromMouse(mx);
+            return true;
+        }
+        if (scaleDragging) {
+            setScaleFromMouse(mx);
+            return true;
+        }
+        return false;
     }
 
     @Override
     public void mouseReleased() {
-        if (dragging) {
+        if (dragging || scaleDragging) {
             dragging = false;
+            scaleDragging = false;
             MenuBackground.saveSettings();
         }
     }

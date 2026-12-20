@@ -26,10 +26,13 @@ public class RpToolsModule extends Module {
     public static final int DEFAULT_ITEM_PERCENT = 150;
     public static final int DEFAULT_PEARL_PERCENT = 180;
     public static final int PEARL_MIN_PERCENT = 50;
+    public static final int MAX_SHIELD_TRANSPARENCY = 100;
 
     private static final class State {
         boolean bigPearl = true;
+        boolean pearlOnlyEnemies;
         int pearlPercent = DEFAULT_PEARL_PERCENT;
+        Integer shieldTransparency;
         Map<String, Integer> ground = new LinkedHashMap<>();
     }
 
@@ -46,6 +49,9 @@ public class RpToolsModule extends Module {
             if (state == null) state = new State();
             if (state.ground == null) state.ground = new LinkedHashMap<>();
             state.pearlPercent = clamp(state.pearlPercent, PEARL_MIN_PERCENT, MAX_PERCENT);
+            if (state.shieldTransparency != null) {
+                state.shieldTransparency = clamp(state.shieldTransparency, 0, MAX_SHIELD_TRANSPARENCY);
+            }
         }
         return state;
     }
@@ -72,6 +78,14 @@ public class RpToolsModule extends Module {
         save();
     }
 
+    /** true — увеличивать только чужие жемчуга, свой оставлять обычного размера. */
+    public static boolean pearlOnlyEnemies() { return st().pearlOnlyEnemies; }
+
+    public static void setPearlOnlyEnemies(boolean on) {
+        st().pearlOnlyEnemies = on;
+        save();
+    }
+
     public static int pearlPercent() { return st().pearlPercent; }
 
     public static void setPearlPercent(int percent) {
@@ -87,6 +101,27 @@ public class RpToolsModule extends Module {
     public static boolean pearlActive() {
         float f = pearlFactor();
         return Math.abs(f - 1f) > 0.001f;
+    }
+
+    // ---------------------------------------------------------------- прозрачность щита
+
+    /** Прозрачность щита в руке от первого лица: 0 — обычный, 100 — полностью прозрачный. */
+    public static int shieldTransparency() {
+        Integer v = st().shieldTransparency;
+        return v == null ? 0 : clamp(v, 0, MAX_SHIELD_TRANSPARENCY);
+    }
+
+    public static void setShieldTransparency(int percent) {
+        st().shieldTransparency = clamp(percent, 0, MAX_SHIELD_TRANSPARENCY);
+    }
+
+    /** Множитель альфы для щита в руке: 1 — непрозрачный, 0 — невидимый. */
+    public static float shieldAlpha() {
+        return 1f - shieldTransparency() / (float) MAX_SHIELD_TRANSPARENCY;
+    }
+
+    public static boolean shieldTranslucent() {
+        return shieldTransparency() > 0;
     }
 
     // ---------------------------------------------------------------- предметы на полу

@@ -33,6 +33,7 @@ public class RpToolsScreen extends OclScreen {
 
     private int leftX, leftW, rightX, rightW, contentY, bottomY;
     private int pearlX, pearlY, pearlW;
+    private int shieldX, shieldY, shieldW;
     private int itemListX, itemListY, itemListW, itemListH;
     private int itemScroll;
     private String dragKind = "";
@@ -116,6 +117,20 @@ public class RpToolsScreen extends OclScreen {
         }));
         y += 28;
 
+        boolean onlyEnemies = RpToolsModule.pearlOnlyEnemies();
+        boolean hov2 = mx >= x && mx < x + w && my >= y && my < y + 20;
+        Render2D.round(ctx, x, y, w, 20, hov2 ? Theme.CARD_HI : Theme.CARD);
+        sw(ctx, x + 7, y + 5, onlyEnemies);
+        ctx.drawText(textRenderer, "Только чужие жемчуга (свой не менять)", x + 32, y + 6,
+                onlyEnemies ? Theme.TEXT : Theme.TEXT_DIM, false);
+        String st2 = onlyEnemies ? "Вкл" : "Выкл";
+        ctx.drawText(textRenderer, st2, x + w - 8 - textRenderer.getWidth(st2), y + 6,
+                onlyEnemies ? Theme.ACCENT : Theme.TEXT_DIM, false);
+        hits.add(new Hit(x, y, w, 20, () -> {
+            RpToolsModule.setPearlOnlyEnemies(!RpToolsModule.pearlOnlyEnemies());
+        }));
+        y += 28;
+
         int pct = RpToolsModule.pearlPercent();
         slider(ctx, x, y, w, "Размер жемчужины", pct + "%",
                 (pct - RpToolsModule.PEARL_MIN_PERCENT) / (float) (RpToolsModule.MAX_PERCENT - RpToolsModule.PEARL_MIN_PERCENT),
@@ -123,6 +138,13 @@ public class RpToolsScreen extends OclScreen {
         pearlX = x;
         pearlY = y + 12;
         pearlW = w;
+        y += 24;
+
+        int tr = RpToolsModule.shieldTransparency();
+        slider(ctx, x, y, w, "Прозрачность щита в руке", tr + "%", tr / 100.0, true);
+        shieldX = x;
+        shieldY = y + 12;
+        shieldW = w;
     }
 
     private void drawGround(DrawContext ctx, int mx, int my) {
@@ -271,6 +293,11 @@ public class RpToolsScreen extends OclScreen {
             dragTo(mx);
             return true;
         }
+        if (mx >= shieldX - 2 && mx <= shieldX + shieldW + 2 && my >= shieldY - 4 && my <= shieldY + 9) {
+            dragKind = "shield";
+            dragTo(mx);
+            return true;
+        }
         for (Map.Entry<String, int[]> en : itemSliders.entrySet()) {
             int[] r = en.getValue();
             if (mx >= r[0] - 2 && mx <= r[0] + r[2] + 2 && my >= r[1] - 4 && my <= r[1] + 9) {
@@ -288,6 +315,9 @@ public class RpToolsScreen extends OclScreen {
             double f = clamp01((mx - pearlX) / Math.max(1, pearlW));
             int pct = (int) Math.round(RpToolsModule.PEARL_MIN_PERCENT + f * (RpToolsModule.MAX_PERCENT - RpToolsModule.PEARL_MIN_PERCENT));
             RpToolsModule.setPearlPercent(pct);
+        } else if (dragKind.equals("shield")) {
+            double f = clamp01((mx - shieldX) / Math.max(1, shieldW));
+            RpToolsModule.setShieldTransparency((int) Math.round(f * RpToolsModule.MAX_SHIELD_TRANSPARENCY));
         } else {
             int[] r = itemSliders.get(dragKind);
             if (r == null) return;
