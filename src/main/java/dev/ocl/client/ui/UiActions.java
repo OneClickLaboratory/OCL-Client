@@ -27,7 +27,7 @@ public final class UiActions {
         } else if (a.equals("back")) {
             if (cur instanceof UiHostScreen h) h.back(); else if (cur != null) cur.close();
         } else if (a.equals("ocl_menu") || a.equals("classic_menu")) {
-            mc.setScreen(new ClickGuiScreen());
+            mc.setScreen(ClickGuiScreen.create(null));
         } else if (a.startsWith("cmd:")) {
             String c = a.substring(4).trim();
             if (mc.player == null || c.isEmpty()) return;

@@ -1,5 +1,6 @@
 package dev.ocl.client.gui.menu.pages;
 
+import dev.ocl.client.gui.ClickGuiScreen;
 import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.Icons;
 import dev.ocl.client.gui.menu.MenuBackground;
@@ -9,11 +10,13 @@ import dev.ocl.client.gui.menu.PageContext;
 import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.Render2D;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
+import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Files;
@@ -21,6 +24,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Настройки меню: вкладки «Меню», «Иконки» и «Фон» в левой колонке. */
 public final class SettingsPage extends MenuModel.Page {
@@ -36,6 +40,8 @@ public final class SettingsPage extends MenuModel.Page {
     private static final int NAV_ICON = 16;
     private static final int NAV_ICON_STEP = 26;
     private static final String[] TABS = {"Меню", "Иконки", "Фон"};
+    private static final String[] GUI_TYPES = {MenuOptions.GUI_CLASSIC, MenuOptions.GUI_DROPDOWN};
+    private static final int GUI_ITEM_H = 18;
     private static final String[] TAB_ICONS = {"tab_menu", "tab_icons", "tab_bg"};
 
     private final List<Hit> hits = new ArrayList<>();
@@ -53,9 +59,17 @@ public final class SettingsPage extends MenuModel.Page {
 
     private int tab;
     private boolean bgOpen;
+    private boolean guiOpen;
+    private int guiRowX, guiRowY, guiRowW, guiX, guiY, guiW, guiH;
     private int bgRowX, bgRowY, bgRowW;
     private int bgX, bgY, bgW, bgH, bgVisible;
     private double bgMax;
+
+    // color picker своего цвета фона
+    private float pickHue, pickSat, pickVal;
+    private int pickSyncRgb = -1;
+    private int pickDrag;
+    private int pickSqX, pickSqY, pickSqS, pickBarX, pickBarY, pickBarW, pickBarH;
 
     // ================================================================ вкладки в навигации
 
@@ -119,6 +133,8 @@ public final class SettingsPage extends MenuModel.Page {
         if (tab == idx) return;
         tab = idx;
         bgOpen = false;
+        guiOpen = false;
+        pickDrag = 0;
         scroll.reset();
         contentHeight = 0;
     }
@@ -144,6 +160,9 @@ public final class SettingsPage extends MenuModel.Page {
 
         ctx.enableScissor(x, viewTop, x + w, viewTop + viewH);
         if (tab == 0) {
+            renderGuiTypeSelector(ctx, tr, x, y, w, mx, my);
+            y += ROW_GAP;
+
             // переключатель старого меню
             toggle(ctx, tr, x, y, w, "Использовать старое меню",
                     "Только категории и вкладки: без групп, подвкладок и выбора меню",
@@ -189,7 +208,64 @@ public final class SettingsPage extends MenuModel.Page {
         ctx.disableScissor();
         contentHeight = (y + offset) - viewTop + 2;
 
+        if (tab == 0 && guiOpen) drawGuiTypeDropdown(ctx, tr, c, mx, my);
         if (tab == 2 && bgOpen) drawBgDropdown(ctx, tr, c, mx, my);
+    }
+
+
+    /** Селектор типа GUI: Classic v1 (текущее меню) или Dropdown v1 (колонки). */
+    private void renderGuiTypeSelector(DrawContext ctx, TextRenderer tr, int x, int y, int w, int mx, int my) {
+        guiRowX = x;
+        guiRowY = y;
+        guiRowW = w;
+        boolean rowHov = mx >= x && mx < x + w && my >= y && my < y + 30;
+        Render2D.round(ctx, x, y, w, 30, MenuBackground.panel(guiOpen ? Theme.CARD_HI : rowHov ? Theme.CARD_HI : Theme.CARD));
+        ctx.drawText(tr, "Тип GUI", x + 8, y + 6, Theme.TEXT, false);
+        ctx.drawText(tr, "Внешний вид меню с функциями", x + 8, y + 18, 0xFF6E6E78, false);
+        String cur = MenuOptions.guiTypeLabel();
+        ctx.drawText(tr, cur, x + w - 20 - tr.getWidth(cur), y + 11, Theme.ACCENT, false);
+        ctx.drawText(tr, guiOpen ? "▴" : "▾", x + w - 14, y + 11, Theme.TEXT_DIM, false);
+        hits.add(new Hit(x, y, w, 30, () -> guiOpen = !guiOpen));
+    }
+
+    /** Выпадающий список типов GUI поверх содержимого страницы. */
+    private void drawGuiTypeDropdown(DrawContext ctx, TextRenderer tr, PageContext c, int mx, int my) {
+        int n = GUI_TYPES.length;
+        guiW = guiRowW;
+        guiX = guiRowX;
+        guiH = n * GUI_ITEM_H + 4;
+        guiY = guiRowY + 32;
+        if (guiY + guiH > c.y() + c.h() - 2) guiY = c.y() + c.h() - 2 - guiH;
+        if (guiY < c.y() + 2) guiY = c.y() + 2;
+        String selected = MenuOptions.guiTypeLabel();
+        Compat.push(ctx);
+        Compat.translate(ctx, 0f, 0f, 300f);
+        Render2D.round(ctx, guiX, guiY, guiW, guiH, 0xFF17171C);
+        Render2D.outline(ctx, guiX, guiY, guiW, guiH, 0xFF3A3A55);
+        for (int i = 0; i < n; i++) {
+            int iy = guiY + 2 + i * GUI_ITEM_H;
+            boolean hov = mx >= guiX + 2 && mx < guiX + guiW - 2 && my >= iy && my < iy + GUI_ITEM_H;
+            boolean sel = GUI_TYPES[i].equals(selected);
+            if (hov) Render2D.round(ctx, guiX + 2, iy, guiW - 4, GUI_ITEM_H, Theme.CARD_HI);
+            if (sel) ctx.fill(guiX + 2, iy + 3, guiX + 4, iy + GUI_ITEM_H - 3, Theme.ACCENT);
+            ctx.drawText(tr, tr.trimToWidth(GUI_TYPES[i], guiW - 18), guiX + 8, iy + 5,
+                    sel || hov ? Theme.TEXT : 0xFFB4B4BE, false);
+        }
+        Compat.pop(ctx);
+    }
+
+    private void chooseGuiType(String label) {
+        boolean dropdown = MenuOptions.GUI_DROPDOWN.equals(label);
+        boolean changed = MenuOptions.dropdownGui() != dropdown;
+        MenuOptions.setDropdownGui(dropdown);
+        guiOpen = false;
+        if (!changed) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.currentScreen instanceof ClickGuiScreen) {
+            ClickGuiScreen next = ClickGuiScreen.create(null);
+            next.openCategory("settings");
+            mc.setScreen(next);
+        }
     }
 
     /** Карточка выбора набора иконок. */
@@ -219,11 +295,12 @@ public final class SettingsPage extends MenuModel.Page {
         boolean rowHov = mx >= x && mx < x + w && my >= y && my < y + 30;
         Render2D.round(ctx, x, y, w, 30, MenuBackground.panel(bgOpen ? Theme.CARD_HI : rowHov ? Theme.CARD_HI : Theme.CARD));
         ctx.drawText(tr, "Фон меню", x + 8, y + 6, Theme.TEXT, false);
-        ctx.drawText(tr, "Картинка или GIF из папки backgrounds", x + 8, y + 18, 0xFF6E6E78, false);
+        ctx.drawText(tr, "Картинка, GIF или свой цвет", x + 8, y + 18, 0xFF6E6E78, false);
         String cur = MenuBackground.selected();
-        String shownBg = cur.isEmpty() ? "Без фона" : cur;
+        String shownBg = MenuBackground.customColor() ? "Свой цвет" : (cur.isEmpty() ? "Без фона" : cur);
         shownBg = tr.trimToWidth(shownBg, Math.max(30, w / 2 - 24));
-        ctx.drawText(tr, shownBg, x + w - 20 - tr.getWidth(shownBg), y + 11, cur.isEmpty() ? Theme.TEXT_DIM : Theme.ACCENT, false);
+        ctx.drawText(tr, shownBg, x + w - 20 - tr.getWidth(shownBg), y + 11,
+                cur.isEmpty() ? Theme.TEXT_DIM : Theme.ACCENT, false);
         ctx.drawText(tr, bgOpen ? "▴" : "▾", x + w - 14, y + 11, Theme.TEXT_DIM, false);
         hits.add(new Hit(x, y, w, 30, () -> {
             bgOpen = !bgOpen;
@@ -240,8 +317,14 @@ public final class SettingsPage extends MenuModel.Page {
         button(ctx, tr, x + bw + 8, y, bw, 16, "Убрать фон", mx, my, () -> {
             MenuBackground.select("");
             bgOpen = false;
+            pickDrag = 0;
         });
         y += 24;
+
+        // свой цвет фона: color picker появляется после выбора пункта «Свой цвет»
+        if (MenuBackground.customColor()) {
+            y = drawColorPicker(ctx, tr, x, y, w, mx, my);
+        }
 
         // затемнение
         ctx.drawText(tr, "Затемнение фона", x + 2, y, Theme.TEXT_DIM, false);
@@ -257,36 +340,120 @@ public final class SettingsPage extends MenuModel.Page {
         sy = y - 4;
         y += 14;
 
-        // масштаб: 100% — как раньше, меньше — видно всю картинку
-        ctx.drawText(tr, "Масштаб фона", x + 2, y, Theme.TEXT_DIM, false);
-        String scalePct = Math.round(MenuBackground.scale() * 100) + "%";
-        ctx.drawText(tr, scalePct, x + w - 2 - tr.getWidth(scalePct), y, Theme.TEXT, false);
-        y += 11;
-        scX = x + 2;
-        scW = w - 4;
-        ctx.fill(scX, y, scX + scW, y + 3, Theme.OFF);
-        double sf = (MenuBackground.scale() - MenuBackground.MIN_SCALE)
-                / (double) (MenuBackground.MAX_SCALE - MenuBackground.MIN_SCALE);
-        int sfill = (int) (scW * Math.max(0, Math.min(1, sf)));
-        ctx.fill(scX, y, scX + sfill, y + 3, Theme.ACCENT);
-        ctx.fill(scX + sfill - 1, y - 1, scX + sfill + 1, y + 4, Theme.TEXT);
-        scY = y - 4;
-        y += 14;
+        // масштаб картинки: 100% — как раньше, меньше — видно всю картинку
+        if (!MenuBackground.customColor()) {
+            ctx.drawText(tr, "Масштаб фона", x + 2, y, Theme.TEXT_DIM, false);
+            String scalePct = Math.round(MenuBackground.scale() * 100) + "%";
+            ctx.drawText(tr, scalePct, x + w - 2 - tr.getWidth(scalePct), y, Theme.TEXT, false);
+            y += 11;
+            scX = x + 2;
+            scW = w - 4;
+            ctx.fill(scX, y, scX + scW, y + 3, Theme.OFF);
+            double sf = (MenuBackground.scale() - MenuBackground.MIN_SCALE)
+                    / (double) (MenuBackground.MAX_SCALE - MenuBackground.MIN_SCALE);
+            int sfill = (int) (scW * Math.max(0, Math.min(1, sf)));
+            ctx.fill(scX, y, scX + sfill, y + 3, Theme.ACCENT);
+            ctx.fill(scX + sfill - 1, y - 1, scX + sfill + 1, y + 4, Theme.TEXT);
+            scY = y - 4;
+            y += 14;
+        }
 
         // состояние
         String info;
         int infoColor = Theme.TEXT_DIM;
-        if (MenuBackground.isLoading()) info = "Загрузка фона…";
+        if (MenuBackground.customColor()) info = "Квадрат — насыщенность и яркость, полоса — оттенок";
+        else if (MenuBackground.isLoading()) info = "Загрузка фона…";
         else if (!MenuBackground.error().isEmpty()) { info = MenuBackground.error(); infoColor = 0xFFFF6B6B; }
         else info = "PNG / JPG / GIF — в папку или перетащи в окно";
         ctx.drawText(tr, tr.trimToWidth(info, w - 4), x + 2, y, infoColor, false);
         y += 14;
     }
 
+    /** Color picker своего цвета фона: квадрат насыщенность/яркость и вертикальная полоса оттенка. */
+    private int drawColorPicker(DrawContext ctx, TextRenderer tr, int x, int y, int w, int mx, int my) {
+        syncPicker();
+        int pickS = Math.max(40, Math.min(96, w - 24));
+        int cardH = 20 + pickS + 8;
+        Render2D.round(ctx, x, y, w, cardH, MenuBackground.panel(Theme.CARD));
+        ctx.drawText(tr, "Цвет фона", x + 8, y + 5, Theme.TEXT, false);
+        int rgb = pickerRgb();
+        String hex = String.format(Locale.ROOT, "#%06X", rgb);
+        int sw = 16;
+        int swX = x + w - 8 - sw;
+        ctx.fill(swX - 1, y + 3, swX + sw + 1, y + 17, 0xFF000000);
+        ctx.fill(swX, y + 4, swX + sw, y + 16, 0xFF000000 | rgb);
+        ctx.drawText(tr, hex, swX - 6 - tr.getWidth(hex), y + 6, Theme.ACCENT, false);
+
+        pickSqX = x + 8;
+        pickSqY = y + 20;
+        pickSqS = pickS;
+        for (int i = 0; i < pickS; i += 2) {
+            float sat = i / (float) Math.max(1, pickS - 1);
+            int top = 0xFF000000 | (MathHelper.hsvToRgb(pickHue, sat, 1f) & 0xFFFFFF);
+            ctx.fillGradient(pickSqX + i, pickSqY, Math.min(pickSqX + pickS, pickSqX + i + 2),
+                    pickSqY + pickS, top, 0xFF000000);
+        }
+        int mkx = pickSqX + Math.round(pickSat * (pickS - 1));
+        int mky = pickSqY + Math.round((1f - pickVal) * (pickS - 1));
+        ctx.fill(mkx - 3, mky - 3, mkx + 4, mky + 4, 0xFF000000);
+        ctx.fill(mkx - 2, mky - 2, mkx + 3, mky + 3, 0xFFFFFFFF);
+        ctx.fill(mkx - 1, mky - 1, mkx + 2, mky + 2, 0xFF000000 | rgb);
+
+        pickBarX = pickSqX + pickS + 8;
+        pickBarY = pickSqY;
+        pickBarW = 12;
+        pickBarH = pickS;
+        for (int i = 0; i < pickBarH; i++) {
+            float h = i / (float) Math.max(1, pickBarH - 1) * 0.999f;
+            ctx.fill(pickBarX, pickBarY + i, pickBarX + pickBarW, pickBarY + i + 1,
+                    0xFF000000 | (MathHelper.hsvToRgb(h, 1f, 1f) & 0xFFFFFF));
+        }
+        int hy = pickBarY + Math.round(pickHue * (pickBarH - 1));
+        ctx.fill(pickBarX - 2, hy - 1, pickBarX + pickBarW + 2, hy + 2, 0xFF000000);
+        ctx.fill(pickBarX - 1, hy, pickBarX + pickBarW + 1, hy + 1, 0xFFFFFFFF);
+        return y + cardH + 8;
+    }
+
+    private void syncPicker() {
+        int rgb = MenuBackground.customColorRgb();
+        if (rgb == pickSyncRgb) return;
+        float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, b = (rgb & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), d = max - min;
+        float h = 0;
+        if (d > 0) {
+            if (max == r) h = ((g - b) / d) % 6f;
+            else if (max == g) h = (b - r) / d + 2f;
+            else h = (r - g) / d + 4f;
+            h /= 6f;
+            if (h < 0) h += 1f;
+        }
+        pickHue = h;
+        pickSat = max == 0 ? 0 : d / max;
+        pickVal = max;
+        pickSyncRgb = rgb;
+    }
+
+    private int pickerRgb() { return MathHelper.hsvToRgb(pickHue, pickSat, pickVal) & 0xFFFFFF; }
+
+    private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
+
+    private void applyPicker(double mx, double my) {
+        if (pickDrag == 1) {
+            pickSat = clamp01((float) ((mx - pickSqX) / Math.max(1, pickSqS - 1)));
+            pickVal = 1f - clamp01((float) ((my - pickSqY) / Math.max(1, pickSqS - 1)));
+        } else if (pickDrag == 2) {
+            pickHue = clamp01((float) ((my - pickBarY) / Math.max(1, pickBarH - 1))) * 0.999f;
+        } else return;
+        int rgb = pickerRgb();
+        pickSyncRgb = rgb;
+        MenuBackground.setCustomColorRgb(rgb);
+    }
+
     /** Выпадающий список фонов поверх содержимого страницы. */
     private void drawBgDropdown(DrawContext ctx, TextRenderer tr, PageContext c, int mx, int my) {
         bgOptions.clear();
         bgOptions.add("");
+        bgOptions.add(MenuBackground.CUSTOM_COLOR);
         bgOptions.addAll(files);
         int n = bgOptions.size();
         int maxRows = Math.max(1, (c.h() - 10) / ITEM_H);
@@ -323,8 +490,13 @@ public final class SettingsPage extends MenuModel.Page {
             if (hov) Render2D.round(ctx, bgX + 2, iy, bgW - 4, ITEM_H, Theme.CARD_HI);
             if (sel) ctx.fill(bgX + 2, iy + 3, bgX + 4, iy + ITEM_H - 3, Theme.ACCENT);
             String raw = bgOptions.get(idx);
-            String label = raw.isEmpty() ? "Без фона" : raw;
-            ctx.drawText(tr, tr.trimToWidth(label, Math.max(10, textMax)), bgX + 8, iy + 4,
+            boolean custom = MenuBackground.CUSTOM_COLOR.equals(raw);
+            String label = raw.isEmpty() ? "Без фона" : custom ? "Свой цвет" : raw;
+            if (custom) {
+                ctx.fill(bgX + 8, iy + 4, bgX + 16, iy + 12, 0xFF000000 | MenuBackground.customColorRgb());
+            }
+            ctx.drawText(tr, tr.trimToWidth(label, Math.max(10, textMax - (custom ? 11 : 0))),
+                    bgX + (custom ? 20 : 8), iy + 4,
                     sel || hov ? Theme.TEXT : 0xFFB4B4BE, false);
         }
         ctx.disableScissor();
@@ -378,6 +550,17 @@ public final class SettingsPage extends MenuModel.Page {
     @Override
     public boolean mouseClicked(PageContext c, double mx, double my, int button) {
         if (button != 0) return false;
+        if (guiOpen) {
+            if (mx >= guiX && mx < guiX + guiW && my >= guiY && my < guiY + guiH) {
+                int idx = (int) Math.floor((my - (guiY + 2)) / (double) GUI_ITEM_H);
+                if (idx >= 0 && idx < GUI_TYPES.length) {
+                    chooseGuiType(GUI_TYPES[idx]);
+                    return true;
+                }
+            }
+            guiOpen = false;
+            return true;
+        }
         if (bgOpen) {
             if (mx >= bgX && mx < bgX + bgW && my >= bgY && my < bgY + bgH) {
                 int idx = (int) Math.floor((my - (bgY + 2)) / (double) ITEM_H + bgScroll.value());
@@ -390,6 +573,20 @@ public final class SettingsPage extends MenuModel.Page {
             }
             bgOpen = false;
             return true;
+        }
+        if (tab == 2 && MenuBackground.customColor()) {
+            if (pickSqS > 0 && mx >= pickSqX && mx < pickSqX + pickSqS
+                    && my >= pickSqY && my < pickSqY + pickSqS) {
+                pickDrag = 1;
+                applyPicker(mx, my);
+                return true;
+            }
+            if (pickBarH > 0 && mx >= pickBarX - 3 && mx < pickBarX + pickBarW + 3
+                    && my >= pickBarY && my < pickBarY + pickBarH) {
+                pickDrag = 2;
+                applyPicker(mx, my);
+                return true;
+            }
         }
         if (mx >= sx - 2 && mx < sx + sw + 2 && my >= sy && my < sy + 11) {
             dragging = true;
@@ -412,6 +609,10 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public boolean mouseDragged(double mx) {
+        if (pickDrag != 0) {
+            applyPicker(mx, 0);
+            return true;
+        }
         if (dragging) {
             setDimFromMouse(mx);
             return true;
@@ -425,6 +626,10 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public void mouseReleased() {
+        if (pickDrag != 0) {
+            pickDrag = 0;
+            MenuBackground.saveSettings();
+        }
         if (dragging || scaleDragging) {
             dragging = false;
             scaleDragging = false;
@@ -434,6 +639,7 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public boolean scrolled(double amount) {
+        if (tab == 0 && guiOpen) return true;
         if (tab == 2 && bgOpen) {
             bgScroll.scrollBy(-amount);
             return true;
@@ -447,7 +653,8 @@ public final class SettingsPage extends MenuModel.Page {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (bgOpen && key == GLFW.GLFW_KEY_ESCAPE) {
+        if (key == GLFW.GLFW_KEY_ESCAPE && (guiOpen || bgOpen)) {
+            guiOpen = false;
             bgOpen = false;
             return true;
         }
@@ -455,7 +662,14 @@ public final class SettingsPage extends MenuModel.Page {
     }
 
     @Override
-    public void blur() { bgOpen = false; }
+    public void blur() {
+        guiOpen = false;
+        bgOpen = false;
+        if (pickDrag != 0) {
+            pickDrag = 0;
+            MenuBackground.saveSettings();
+        }
+    }
 
     @Override
     public void filesDropped(List<Path> paths) {

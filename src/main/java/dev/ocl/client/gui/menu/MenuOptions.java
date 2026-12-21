@@ -8,11 +8,18 @@ public final class MenuOptions {
 
     private static final class State {
         boolean classic;
+        String guiType;
         Boolean counts;
         Boolean googleIcons;
         Boolean navCollapsed;
         Boolean smoothScroll;
     }
+
+    /** Названия типов GUI для меню настроек. */
+    public static final String GUI_CLASSIC = "OCL-Classic v1";
+    public static final String GUI_DROPDOWN = "OCL-Dropdown v1";
+    private static final String GUI_CLASSIC_ID = "classic";
+    private static final String GUI_DROPDOWN_ID = "dropdown";
 
     private static State state;
 
@@ -21,6 +28,16 @@ public final class MenuOptions {
     private static State st() {
         if (state == null) state = DataStore.load(FILE, State.class, new State());
         return state;
+    }
+
+    /** Тип GUI: обычное меню (Classic) или колоночное меню (Dropdown). */
+    public static boolean dropdownGui() { return GUI_DROPDOWN_ID.equals(st().guiType); }
+
+    public static String guiTypeLabel() { return dropdownGui() ? GUI_DROPDOWN : GUI_CLASSIC; }
+
+    public static void setDropdownGui(boolean dropdown) {
+        st().guiType = dropdown ? GUI_DROPDOWN_ID : GUI_CLASSIC_ID;
+        DataStore.save(FILE, st());
     }
 
     /** Показывать количество функций у групп в меню (по умолчанию включено). */

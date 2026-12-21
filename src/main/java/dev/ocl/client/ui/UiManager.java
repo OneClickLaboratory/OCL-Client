@@ -105,7 +105,7 @@ public final class UiManager {
     /** Экран, который открывает клавиша клиента: свой GUI, если он включён, иначе обычный. */
     public static Screen openClientGui() {
         if (isEnabled("clickgui") && graph("clickgui") != null) return new UiHostScreen("clickgui", null);
-        return new ClickGuiScreen();
+        return ClickGuiScreen.create(null);
     }
 
     // ------------------------------------------------------------------ подключение к экранам

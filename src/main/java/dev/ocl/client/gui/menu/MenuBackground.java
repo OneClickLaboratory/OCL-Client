@@ -39,9 +39,15 @@ public final class MenuBackground {
 
     private static final class State {
         String file = "";
+        boolean customColor;
+        Integer color;
         float dim = 0.45f;
         Float scale;
     }
+
+    /** Особый пункт списка фонов: свой цвет вместо картинки. */
+    public static final String CUSTOM_COLOR = "@color";
+    private static final int DEFAULT_COLOR = 0x2B3A55;
 
     private record Loaded(String file, int w, int h, int[][] frames, int[] delays) {}
 
@@ -85,7 +91,13 @@ public final class MenuBackground {
         return r;
     }
 
-    public static String selected() { return st().file; }
+    public static String selected() { return st().customColor ? CUSTOM_COLOR : st().file; }
+    public static boolean customColor() { return st().customColor; }
+    public static int customColorRgb() {
+        Integer c = st().color;
+        return c == null ? DEFAULT_COLOR : c & 0xFFFFFF;
+    }
+    public static void setCustomColorRgb(int rgb) { st().color = rgb & 0xFFFFFF; }
     public static boolean isLoading() { return loading; }
     public static String error() { return error; }
     public static float dim() { return st().dim; }
@@ -109,6 +121,15 @@ public final class MenuBackground {
     public static void saveSettings() { save(); }
 
     public static void select(String name) {
+        if (CUSTOM_COLOR.equals(name)) {
+            st().customColor = true;
+            st().file = "";
+            save();
+            error = "";
+            clear();
+            return;
+        }
+        st().customColor = false;
         st().file = name == null ? "" : name;
         save();
         error = "";
@@ -116,8 +137,8 @@ public final class MenuBackground {
         else start(st().file);
     }
 
-    /** Есть ли готовый фон (панели делаются полупрозрачными). */
-    public static boolean active() { return tex != null && frames != null; }
+    /** Есть ли готовый фон (картинка или свой цвет); панели тогда делаются полупрозрачными. */
+    public static boolean active() { return st().customColor || (tex != null && frames != null); }
 
     /** Делает цвет полупрозрачным, если включён фон. */
     public static int panel(int argb) {
@@ -331,9 +352,10 @@ public final class MenuBackground {
         frame = idx;
     }
 
-    /** Рисует фон в прямоугольник окна и затемняет его. false — фона нет. */
-    public static boolean draw(DrawContext ctx, int x, int y, int w, int h) {
-        String want = st().file;
+    /** Подготовить фон к отрисовке: дозагрузка, смена кадра. false — фона нет. */
+    public static boolean prepare() {
+        if (st().customColor) return true;
+        String want = st().file == null ? "" : st().file;
         if (!want.isEmpty() && !want.equals(shownFile) && !loading && !want.equals(requestedFile) && error.isEmpty()) start(want);
         consumePending();
         if (tex == null || frames == null) return false;
@@ -346,21 +368,43 @@ public final class MenuBackground {
             }
             if (cur != frame) upload(cur);
         }
+        return true;
+    }
+
+    /**
+     * Рисует уже подготовленный фон в прямоугольник окна (x,y,w,h), но только внутри маски
+     * (mx,my,mw,mh). Так фон можно наложить на колонки/панели, не закрашивая весь экран.
+     */
+    public static void drawMasked(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int mw, int mh) {
+        if (mw <= 0 || mh <= 0) return;
+        if (st().customColor) {
+            ctx.fill(mx, my, mx + mw, my + mh, 0xFF000000 | customColorRgb());
+            int a = Math.round(st().dim * 255f);
+            if (a > 0) ctx.fill(mx, my, mx + mw, my + mh, a << 24);
+            return;
+        }
+        if (tex == null || frames == null) return;
         int tw = tex.getImage() != null ? tex.getImage().getWidth() : w;
         int th = tex.getImage() != null ? tex.getImage().getHeight() : h;
         if (tw <= 0 || th <= 0) { tw = w; th = h; }
-        // как cover: при масштабе 1 картинка целиком заполняет меню, края обрезаются по центру
+        // как cover: при масштабе 1 картинка целиком заполняет окно, края обрезаются по центру
         float base = Math.max((float) w / tw, (float) h / th);
         float s = base * scale();
         int dw = Math.max(1, Math.round(tw * s));
         int dh = Math.max(1, Math.round(th * s));
         int dx = x + (w - dw) / 2;
         int dy = y + (h - dh) / 2;
-        ctx.enableScissor(x, y, x + w, y + h);
+        ctx.enableScissor(mx, my, mx + mw, my + mh);
         Compat.texScaled(ctx, ID, dx, dy, dw, dh, tw, th);
         ctx.disableScissor();
         int a = Math.round(st().dim * 255f);
-        if (a > 0) ctx.fill(x, y, x + w, y + h, a << 24);
+        if (a > 0) ctx.fill(mx, my, mx + mw, my + mh, a << 24);
+    }
+
+    /** Рисует фон в прямоугольник окна и затемняет его. false — фона нет. */
+    public static boolean draw(DrawContext ctx, int x, int y, int w, int h) {
+        if (!prepare()) return false;
+        drawMasked(ctx, x, y, w, h, x, y, w, h);
         return true;
     }
 }

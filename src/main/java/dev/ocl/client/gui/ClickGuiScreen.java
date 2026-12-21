@@ -102,19 +102,36 @@ public class ClickGuiScreen extends OclScreen {
         lastSearch = value;
     }
 
+    /** Открыть GUI выбранного в настройках типа: OCL-Classic v1 или OCL-Dropdown v1. */
+    public static ClickGuiScreen create(Screen parent) {
+        return MenuOptions.dropdownGui() ? new DropdownClickGuiScreen(parent) : new ClickGuiScreen(parent);
+    }
+
     /** Открыть сразу на странице «Аккаунт» (например, кнопкой из главного меню). */
     public static ClickGuiScreen account(Screen parent) {
-        lastSearch = "";
+        ClickGuiScreen screen = create(parent);
+        screen.openCategory("account");
+        return screen;
+    }
+
+    /** Открыть указанную категорию (например, «Настройки» после смены типа GUI). */
+    public void openCategory(String id) {
+        if (id == null) return;
         for (Menu m : MenuLayout.available()) {
             for (Cat c : m.cats) {
-                if ("account".equals(c.id)) {
-                    lastMenu = m;
-                    lastCat = c;
-                    break;
-                }
+                if (!c.id.equals(id) || !MenuVisibility.catVisible(c) || c.kind == Kind.ACTION) continue;
+                menu = m;
+                lastMenu = m;
+                cat = c;
+                lastCat = c;
+                tab = c.kind == Kind.TREE ? tabFor(c) : null;
+                setSearch("");
+                searching = false;
+                navScroll.reset();
+                view.reset();
+                return;
             }
         }
-        return new ClickGuiScreen(parent);
     }
 
     /** Открыть окно настроек функции (например, из контекстного меню HUD). */

@@ -63,7 +63,7 @@ public final class UiHostScreen extends OclScreen {
     public boolean keyPressed(int key, int scan, int mods) {
         boolean ctrlShift = (mods & GLFW.GLFW_MOD_CONTROL) != 0 && (mods & GLFW.GLFW_MOD_SHIFT) != 0;
         if (ctrlShift && key == GLFW.GLFW_KEY_O && client != null) {
-            client.setScreen(new ClickGuiScreen());
+            client.setScreen(ClickGuiScreen.create(null));
             return true;
         }
         return super.keyPressed(key, scan, mods);
