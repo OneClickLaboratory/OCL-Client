@@ -10,10 +10,14 @@ import dev.ocl.client.util.DataStore;
 public final class TitleMenuConfig {
     private static final String FILE = "title_menu.json";
 
+    public static final String LAYOUT_CLASSIC = "classic";
+    public static final String LAYOUT_DROPDOWN = "dropdown";
+
     public static final class State {
         public boolean custom = true;
         public int background = 0;
         public String font = "vanilla";
+        public String layout = LAYOUT_DROPDOWN;
     }
 
     private static State state;
@@ -39,6 +43,16 @@ public final class TitleMenuConfig {
 
     public static TitleFonts.Choice font() {
         return TitleFonts.byKey(st().font);
+    }
+
+    /** Новое меню с верхними вкладками и выпадающими колонками. */
+    public static boolean layoutDropdown() {
+        return !LAYOUT_CLASSIC.equals(st().layout);
+    }
+
+    public static void setLayoutDropdown(boolean dropdown) {
+        st().layout = dropdown ? LAYOUT_DROPDOWN : LAYOUT_CLASSIC;
+        DataStore.save(FILE, st());
     }
 
     public static void setCustom(boolean value) {

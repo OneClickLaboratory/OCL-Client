@@ -2,13 +2,13 @@ package dev.ocl.client.gui.title;
 
 import dev.ocl.client.account.AccountManager;
 import dev.ocl.client.gui.OclScreen;
+import dev.ocl.client.gui.menu.Icons;
 import dev.ocl.client.util.Compat;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -21,10 +21,6 @@ import java.util.Locale;
  * через Mojang — подходит для серверов с online-mode=false.
  */
 public final class AccountScreen extends OclScreen {
-    private static final Identifier ICON_CLOSE   = icon("close");
-    private static final Identifier ICON_CHECK   = icon("check");
-    private static final Identifier ICON_SHUFFLE = icon("shuffle");
-
     private static final int PANEL      = 0xF20B0E13;
     private static final int EDGE       = 0x28FFFFFF;
     private static final int ROW        = 0xC414171D;
@@ -118,7 +114,7 @@ public final class AccountScreen extends OclScreen {
             Render2D.rounded(ctx, closeX - 4, closeY - 4, close + 8, close + 8,
                     Math.round(6 * k), 0x30FFFFFF);
         }
-        icon(ctx, ICON_CLOSE, closeX, closeY, close, closeHover ? 0xFFFFFFFF : 0xFFB8BDC8);
+        Icons.drawGoogle(ctx, "close", closeX, closeY, close, closeHover ? 0xFFFFFFFF : 0xFFB8BDC8);
         hits.add(new Hit(closeX - 4, closeY - 4, close + 8, close + 8, this::close));
 
         int subY = titleY + Math.round(20 * k);
@@ -230,14 +226,14 @@ public final class AccountScreen extends OclScreen {
             if (delHover) {
                 Render2D.rounded(ctx, delX - 4, delY - 4, delSize + 8, delSize + 8, 4, 0x30FF6B6B);
             }
-            icon(ctx, ICON_CLOSE, delX, delY, delSize, delHover ? ERROR : 0xFF8A909C);
+            Icons.drawGoogle(ctx, "close", delX, delY, delSize, delHover ? ERROR : 0xFF8A909C);
             if (fully) {
                 hits.add(new Hit(delX - 4, delY - 4, delSize + 8, delSize + 8, () -> delete(name)));
             }
 
             if (active) {
                 int check = Math.max(10, Math.min(14, rowH / 2));
-                icon(ctx, ICON_CHECK, delX - check - 6, ry + (rowH - check) / 2, check, ACCENT);
+                Icons.drawGoogle(ctx, "check", delX - check - 6, ry + (rowH - check) / 2, check, ACCENT);
             }
 
             if (fully) {
@@ -257,7 +253,7 @@ public final class AccountScreen extends OclScreen {
         boolean hov = in(mx, my, x, y, w, h);
         Render2D.rounded(ctx, x, y, w, h, 6, hov ? ROW_HOVER : ROW);
         int is = Math.max(11, Math.min(15, h - 12));
-        icon(ctx, ICON_SHUFFLE, x + 8, y + (h - is) / 2, is, hov ? 0xFFFFFFFF : 0xFFC1C6D0);
+        Icons.drawGoogle(ctx, "shuffle", x + 8, y + (h - is) / 2, is, hov ? 0xFFFFFFFF : 0xFFC1C6D0);
         int tx = x + 8 + is + 6;
         text(ctx, trim("Рандом", x + w - tx - 6), tx, y + (h - 9) / 2 + 1,
                 hov ? 0xFFFFFFFF : 0xFFE4E7ED, false);
@@ -441,23 +437,6 @@ public final class AccountScreen extends OclScreen {
     }
 
     // ------------------------------------------------------------------ помощники
-
-    private static Identifier icon(String name) {
-        return Identifier.of("oclclient", "textures/gui/title/" + name + ".png");
-    }
-
-    private void icon(DrawContext ctx, Identifier id, int x, int y, int size, int color) {
-        if (size == 24) {
-            Compat.tex(ctx, id, x, y, 0f, 0f, 24, 24, 24, 24, color);
-            return;
-        }
-        float s = size / 24f;
-        Compat.push(ctx);
-        Compat.translate(ctx, x, y, 0);
-        Compat.scale(ctx, s, s, 1);
-        Compat.tex(ctx, id, 0, 0, 0f, 0f, 24, 24, 24, 24, color);
-        Compat.pop(ctx);
-    }
 
     private void text(DrawContext ctx, String s, int x, int y, int color, boolean shadow) {
         ctx.drawText(textRenderer, font.styled(s), x, y, color, shadow);

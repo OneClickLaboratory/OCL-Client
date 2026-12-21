@@ -59,6 +59,16 @@ public final class Icons {
         drawResolved(ctx, resolve(name), x, y, size, color);
     }
 
+    /** Принудительно рисует Google Material-иконку (gm_&lt;name&gt;), не глядя на переключатель набора. */
+    public static void drawGoogle(DrawContext ctx, String name, int x, int y, int size, int color) {
+        String google = name.startsWith("gm_") ? name : "gm_" + name;
+        if (has(google)) {
+            drawResolved(ctx, google, x, y, size, color);
+        } else {
+            drawResolved(ctx, resolve(name), x, y, size, color);
+        }
+    }
+
     private static void drawResolved(DrawContext ctx, String used, int x, int y, int size, int color) {
         if (has(used)) {
             Compat.tex(ctx, id(used), x, y, 0f, 0f, size, size, size, size, color);
