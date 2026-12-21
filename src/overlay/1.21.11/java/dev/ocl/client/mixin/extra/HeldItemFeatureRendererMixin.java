@@ -22,12 +22,16 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** [1.21.11] Поворачивает яблоко в руке к камере и рисует количество на его лицевой стороне. */
+/** [1.21.11] Привязывает яблоко в руке к кисти и рисует количество на его лицевой стороне. */
 @Mixin(HeldItemFeatureRenderer.class)
 public class HeldItemFeatureRendererMixin {
     private static final float DEG = 0.017453292f;
-    private static final float OCL_ROLL_DEG = -15f;
+    private static final float OCL_FACE_FORWARD_DEG = 72f;
+    private static final float OCL_TILT_UP_DEG = 12f;
+    private static final float OCL_ROLL_DEG = -8f;
     private static final float OCL_TEXT_Z = 0.055f;
+    private static final float OCL_HAND_OFFSET = 0.15f;
+    private static final float OCL_TEXT_Y = -2f;
     private static final int OCL_TEXT_FILL = 0xFF15100A;
     private static final int OCL_TEXT_OUTLINE = 0xFFFFF4CC;
 
@@ -56,8 +60,16 @@ public class HeldItemFeatureRendererMixin {
                 (left ? -tr.rotation().z() : tr.rotation().z()) * DEG);
 
         Matrix4f base = new Matrix4f(matrices.peek().getPositionMatrix());
-        Vector3f center = base.transformPosition(tc, new Vector3f());
-        Quaternionf target = new Quaternionf().rotationZ(OCL_ROLL_DEG * DEG);
+        // Центр яблока ближе к кисти: уменьшаем ванильный сдвиг предмета от руки.
+        Vector3f off = new Vector3f(tc.x * OCL_HAND_OFFSET, tc.y * OCL_HAND_OFFSET, tc.z * OCL_HAND_OFFSET);
+        Vector3f center = base.transformPosition(off, new Vector3f());
+        // Ориентация привязана к кисти: яблоко всегда смотрит относительно руки и крутится вместе с ней.
+        // Лицевая сторона направлена вперёд (как в эталоне) и чуть приподнята вверх.
+        Quaternionf target = new Quaternionf().setFromNormalized(base)
+                .mul(rdisp)
+                .rotateY(180f * DEG)
+                .rotateX(-(OCL_FACE_FORWARD_DEG + OCL_TILT_UP_DEG) * DEG)
+                .rotateZ(OCL_ROLL_DEG * DEG);
 
         Matrix4f extra = new Matrix4f(base).invert()
                 .translate(center.x, center.y, center.z)
@@ -96,7 +108,7 @@ public class HeldItemFeatureRendererMixin {
             matrices.push();
             matrices.loadIdentity();
             matrices.multiplyPositionMatrix(textMatrix);
-            queue.submitText(matrices, -tw / 2f, -4f, ot, false,
+            queue.submitText(matrices, -tw / 2f, OCL_TEXT_Y, ot, false,
                     TextRenderer.TextLayerType.NORMAL, light, OCL_TEXT_FILL, 0, OCL_TEXT_OUTLINE);
             matrices.pop();
         } finally {
