@@ -135,7 +135,7 @@ public final class MenuLayout {
         combat.tab("Автоматика").add(m("AutoClicker", placed), m("HitShift", placed));
 
         Group move = home.group("Движение");
-        move.tab("Передвижение").add(m("AutoSprint", placed), m("QuickTurn", placed), m("SnapTap", placed));
+        move.tab("Передвижение").add(m("AutoSprint", placed), m("QuickTurn", placed), m("SnapTap", placed), m("Wind Hop", placed));
         Tab cam = move.tab("Камера");
         cam.sub("Обзор").add(m("FreeLook", placed), m("Zoom", placed));
         cam.sub("Поле зрения").add(m("CustomFOV", placed), m("Растяг", placed));
@@ -153,7 +153,7 @@ public final class MenuLayout {
 
         Group player = home.group("Игрок");
         Tab items = player.tab("Предметы");
-        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed), m("Auto Refill", placed));
+        items.sub("Инвентарь").add(m("ItemScroller", placed), m("Превью контейнеров", placed), m("Автосортировка", placed), m("Перестановка хотбара", placed), m("Death Sorter", placed), m("Highlighter", placed), m("Auto Refill", placed), m("Auto Tools", placed));
         items.sub("Опыт").add(m("Fast XP", placed));
         items.sub("Выброс").add(m("Защита выброса", placed), m("Мусор", placed));
         items.sub("Прочность и подбор").add(m("Прочность инструмента", placed), m("Лог подбора", placed));

@@ -42,6 +42,7 @@ import dev.ocl.client.module.misc.CreativeHelperModule;
 import dev.ocl.client.module.misc.EnchantHelperModule;
 import dev.ocl.client.module.misc.DiscordRpcModule;
 import dev.ocl.client.module.player.AutoRefillModule;
+import dev.ocl.client.module.player.AutoToolsModule;
 import dev.ocl.client.module.player.DropGuardModule;
 import dev.ocl.client.module.player.JunkDropModule;
 import dev.ocl.client.module.misc.BinderModule;
@@ -73,6 +74,7 @@ import dev.ocl.client.module.misc.QuickSettingsModule;
 import dev.ocl.client.module.misc.StreamerModeModule;
 import dev.ocl.client.module.movement.AutoSprintModule;
 import dev.ocl.client.module.movement.KeepSneakModule;
+import dev.ocl.client.module.movement.WindHopModule;
 import dev.ocl.client.module.player.AlertsModule;
 import dev.ocl.client.module.player.AutoClickerModule;
 import dev.ocl.client.module.pvp.KillEffectModule;
@@ -163,6 +165,7 @@ public final class ModuleManager {
         register(new SpeedHud());
         register(new AutoSprintModule());
         register(new KeepSneakModule());
+        register(new WindHopModule());
         register(new AutoClickerModule());
         register(new PickupLogHud());
         // Утилиты
@@ -235,6 +238,7 @@ public final class ModuleManager {
         register(new dev.ocl.client.module.misc.FastXpModule());
         register(new dev.ocl.client.module.player.FastPlaceModule());
         register(new AutoRefillModule());
+        register(new AutoToolsModule());
         register(new dev.ocl.client.module.misc.DeathSorterModule());
         register(new dev.ocl.client.module.misc.HighlighterModule());
     }

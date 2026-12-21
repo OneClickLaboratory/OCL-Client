@@ -1,7 +1,0 @@
-EventsTab instance ok
-tabs = [Текущие, Предстоящие]
-selected = 0
-l = false
-panel = pulse.EventsPanel@58ea606c
-tabs(true) = [Текущие, Предстоящие, Шахты]
-tabs(false) = [Текущие, Предстоящие]
