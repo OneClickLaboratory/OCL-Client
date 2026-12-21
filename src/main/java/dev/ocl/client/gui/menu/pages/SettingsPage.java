@@ -131,10 +131,17 @@ public final class SettingsPage extends MenuModel.Page {
 
     private void switchTab(int idx) {
         if (tab == idx) return;
+        if (dragging || scaleDragging || pickDrag != 0) MenuBackground.saveSettings();
         tab = idx;
         bgOpen = false;
         guiOpen = false;
         pickDrag = 0;
+        dragging = false;
+        scaleDragging = false;
+        // геометрия ползунков старой вкладки не должна ловить клики на новой
+        sx = sw = sy = 0;
+        scX = scY = scW = 0;
+        pickSqS = pickBarH = 0;
         scroll.reset();
         contentHeight = 0;
     }
@@ -146,6 +153,15 @@ public final class SettingsPage extends MenuModel.Page {
         DrawContext ctx = c.ctx();
         TextRenderer tr = c.tr();
         hits.clear();
+        if (tab != 2) {
+            // на других вкладках ползунки фона не должны быть активны
+            sx = sw = sy = 0;
+            scX = scY = scW = 0;
+            pickSqS = pickBarH = 0;
+            dragging = false;
+            scaleDragging = false;
+            pickDrag = 0;
+        }
         long now = System.currentTimeMillis();
         if (now - lastScan > 1000) {
             List<String> prev = files;
@@ -588,12 +604,13 @@ public final class SettingsPage extends MenuModel.Page {
                 return true;
             }
         }
-        if (mx >= sx - 2 && mx < sx + sw + 2 && my >= sy && my < sy + 11) {
+        if (tab == 2 && sw > 0 && mx >= sx - 2 && mx < sx + sw + 2 && my >= sy && my < sy + 11) {
             dragging = true;
             setDimFromMouse(mx);
             return true;
         }
-        if (mx >= scX - 2 && mx < scX + scW + 2 && my >= scY && my < scY + 11) {
+        if (tab == 2 && !MenuBackground.customColor() && scW > 0
+                && mx >= scX - 2 && mx < scX + scW + 2 && my >= scY && my < scY + 11) {
             scaleDragging = true;
             setScaleFromMouse(mx);
             return true;
@@ -608,16 +625,25 @@ public final class SettingsPage extends MenuModel.Page {
     }
 
     @Override
-    public boolean mouseDragged(double mx) {
-        if (pickDrag != 0) {
-            applyPicker(mx, 0);
+    public boolean mouseDragged(double mx, double my) {
+        if (tab != 2) {
+            if (dragging || scaleDragging || pickDrag != 0) {
+                dragging = false;
+                scaleDragging = false;
+                pickDrag = 0;
+                MenuBackground.saveSettings();
+            }
+            return false;
+        }
+        if (pickDrag != 0 && MenuBackground.customColor()) {
+            applyPicker(mx, my);
             return true;
         }
         if (dragging) {
             setDimFromMouse(mx);
             return true;
         }
-        if (scaleDragging) {
+        if (scaleDragging && !MenuBackground.customColor()) {
             setScaleFromMouse(mx);
             return true;
         }

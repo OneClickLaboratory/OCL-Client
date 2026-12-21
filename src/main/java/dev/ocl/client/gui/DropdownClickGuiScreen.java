@@ -690,7 +690,7 @@ public final class DropdownClickGuiScreen extends ClickGuiScreen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (detailView.inDetail()) return detailView.mouseDragged(mx, my);
-        if (pageActive() && cat.pageInstance().mouseDragged(mx)) return true;
+        if (pageActive() && cat.pageInstance().mouseDragged(mx, my)) return true;
         return false;
     }
 

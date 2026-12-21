@@ -790,7 +790,7 @@ public class ClickGuiScreen extends OclScreen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (view.mouseDragged(mx, my)) return true;
-        if (pageActive() && cat.pageInstance().mouseDragged(mx)) return true;
+        if (pageActive() && cat.pageInstance().mouseDragged(mx, my)) return true;
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
