@@ -415,7 +415,7 @@ public final class DropdownClickGuiScreen extends ClickGuiScreen {
                         Module m = en.module;
                         boolean rowHov = mx >= px + 3 && mx < px + panelW - 3 && my >= y && my < y + ROW_H
                                 && my >= clipTop && my < clipBottom;
-                        if (rowHov) Render2D.round(ctx, px + 3, y, panelW - 6, ROW_H, Theme.CARD_HI);
+                        if (rowHov) Render2D.round(ctx, px + 3, y, panelW - 6, ROW_H, rowHoverBg());
                         String name = textRenderer.trimToWidth(m.name, Math.max(20, textWidth - 6));
                         ctx.drawText(textRenderer, name, px + 8, y + 5, m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
                         int tx = px + panelW - 7 - 18;
@@ -457,6 +457,11 @@ public final class DropdownClickGuiScreen extends ClickGuiScreen {
             int tx = bx + (int) ((barW - thumbW) * (hMax <= 0 ? 0 : hOff / hMax));
             ctx.fill(tx, by, tx + thumbW, by + 2, 0xAAFFFFFF);
         }
+    }
+
+    /** Подсветка строки под курсором: при фоне — полупрозрачная, чтобы картинка просвечивала. */
+    private static int rowHoverBg() {
+        return MenuBackground.active() ? 0x6626262E : Theme.CARD_HI;
     }
 
     private int availableWidth() {
@@ -569,7 +574,7 @@ public final class DropdownClickGuiScreen extends ClickGuiScreen {
             if (y + ROW_H > clipTop && y < clipBottom) {
                 boolean rowHov = mx >= px + 3 && mx < px + panelW - 3 && my >= y && my < y + ROW_H
                         && my >= clipTop && my < clipBottom;
-                if (rowHov) Render2D.round(ctx, px + 3, y, panelW - 6, ROW_H, Theme.CARD_HI);
+                if (rowHov) Render2D.round(ctx, px + 3, y, panelW - 6, ROW_H, rowHoverBg());
                 String name = textRenderer.trimToWidth(m.name, panelW - (scrollbar ? 42 : 32));
                 ctx.drawText(textRenderer, name, px + 8, y + 5, m.isEnabled() ? Theme.TEXT : Theme.TEXT_DIM, false);
                 drawToggle(ctx, px + panelW - 7 - 18, y + 5, m.isEnabled());
