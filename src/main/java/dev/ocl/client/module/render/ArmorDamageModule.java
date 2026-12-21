@@ -136,13 +136,21 @@ public class ArmorDamageModule extends Module {
 
     // ---- Прочность брони строкой над игроком (как на референсе) ----
 
+    /**
+     * Текст прочности для 3D-отрисовки на надетой броне (или null, если показывать не нужно).
+     * Сама отрисовка — в ArmorFeatureRendererMixin, по аналогии с AppleCounter.
+     */
+    public static String onArmorText(ItemStack s) {
+        ArmorDamageModule m = INSTANCE;
+        if (m == null || !m.isEnabled() || !m.onArmor.get() || !isArmor(s)) return null;
+        int max = s.getMaxDamage();
+        if (max <= 0) return null;
+        return String.valueOf(Math.max(0, max - s.getDamage()));
+    }
+
     @Override
     public void renderHud(DrawContext ctx) {
         if (!overhead.get() || mc.world == null || mc.player == null || mc.options.hudHidden) return;
-        renderOverheadArmor(ctx);
-    }
-
-    private void renderOverheadArmor(DrawContext ctx) {
         WorldProjector proj = new WorldProjector(mc);
         float td = Compat.tickDelta(mc);
         TextRenderer tr = mc.textRenderer;
@@ -153,62 +161,66 @@ public class ArmorDamageModule extends Module {
             if (p == mc.player && mc.options.getPerspective().isFirstPerson()) continue;
             if (p != mc.player && p.isInvisibleTo(mc.player)) continue;
             if (p.squaredDistanceTo(mc.player) > r2) continue;
-
-            ItemStack[] stacks = new ItemStack[ARMOR_SLOTS.length];
-            int pieces = 0;
-            for (int i = 0; i < ARMOR_SLOTS.length; i++) {
-                ItemStack s = p.getEquippedStack(ARMOR_SLOTS[i]);
-                if (!s.isEmpty()) {
-                    stacks[i] = s;
-                    pieces++;
-                }
-            }
-            if (pieces == 0) continue;
-
             Vec3d pos = p.getLerpedPos(td);
-            float[] sp = proj.project(pos.x, pos.y + p.getHeight() + 0.85, pos.z);
-            if (sp == null) continue;
+            renderOverheadArmor(ctx, proj, tr, p, pos);
+        }
+    }
 
-            float icon = MathHelper.clamp(60f / Math.max(1f, sp[2]), 6f, 22f);
-            float ts = icon * 0.095f;
-            float gap = Math.max(1f, icon * 0.10f);
-            float spacing = icon * 0.45f;
-
-            float total = 0f;
-            for (ItemStack s : stacks) {
-                if (s == null) continue;
-                total += icon + gap;
-                int max = s.getMaxDamage();
-                if (max > 0) total += tr.getWidth(String.valueOf(Math.max(0, max - s.getDamage()))) * ts;
+    private void renderOverheadArmor(DrawContext ctx, WorldProjector proj, TextRenderer tr,
+                                     AbstractClientPlayerEntity p, Vec3d pos) {
+        ItemStack[] stacks = new ItemStack[ARMOR_SLOTS.length];
+        int pieces = 0;
+        for (int i = 0; i < ARMOR_SLOTS.length; i++) {
+            ItemStack s = p.getEquippedStack(ARMOR_SLOTS[i]);
+            if (!s.isEmpty()) {
+                stacks[i] = s;
+                pieces++;
             }
-            total += spacing * Math.max(0, pieces - 1);
+        }
+        if (pieces == 0) return;
 
-            float x = sp[0] - total / 2f;
-            float y = sp[1] - icon / 2f;
-            for (ItemStack s : stacks) {
-                if (s == null) continue;
-                float k = icon / 16f;
+        float[] sp = proj.project(pos.x, pos.y + p.getHeight() + 0.85, pos.z);
+        if (sp == null) return;
+
+        float icon = MathHelper.clamp(60f / Math.max(1f, sp[2]), 6f, 22f);
+        float ts = icon * 0.095f;
+        float gap = Math.max(1f, icon * 0.10f);
+        float spacing = icon * 0.45f;
+
+        float total = 0f;
+        for (ItemStack s : stacks) {
+            if (s == null) continue;
+            total += icon + gap;
+            int max = s.getMaxDamage();
+            if (max > 0) total += tr.getWidth(String.valueOf(Math.max(0, max - s.getDamage()))) * ts;
+        }
+        total += spacing * Math.max(0, pieces - 1);
+
+        float x = sp[0] - total / 2f;
+        float y = sp[1] - icon / 2f;
+        for (ItemStack s : stacks) {
+            if (s == null) continue;
+            float k = icon / 16f;
+            Compat.push(ctx);
+            Compat.translate(ctx, x, y, 0);
+            Compat.scale(ctx, k, k, 1);
+            ctx.drawItem(s, 0, 0);
+            Compat.pop(ctx);
+            x += icon + gap;
+
+            int max = s.getMaxDamage();
+            if (max > 0) {
+                String txt = String.valueOf(Math.max(0, max - s.getDamage()));
+                float ty = y + (icon - 8f * ts) / 2f;
                 Compat.push(ctx);
-                Compat.translate(ctx, x, y, 0);
-                Compat.scale(ctx, k, k, 1);
-                ctx.drawItem(s, 0, 0);
+                // z = 210: текст поверх иконки брони (иконка рисуется на z = 150)
+                Compat.translate(ctx, x, ty, 210);
+                Compat.scale(ctx, ts, ts, 1);
+                ctx.drawText(tr, txt, 0, 0, 0xFFFFFFFF, true);
                 Compat.pop(ctx);
-                x += icon + gap;
-
-                int max = s.getMaxDamage();
-                if (max > 0) {
-                    String txt = String.valueOf(Math.max(0, max - s.getDamage()));
-                    float ty = y + (icon - 8f * ts) / 2f;
-                    Compat.push(ctx);
-                    // z = 210: текст поверх иконки брони (иконка рисуется на z = 150)
-                    Compat.translate(ctx, x, ty, 210);
-                    Compat.scale(ctx, ts, ts, 1);
-                    ctx.drawText(tr, txt, 0, 0, 0xFFFFFFFF, true);
-                    Compat.pop(ctx);
-                    x += tr.getWidth(txt) * ts;
-                }
-                x += spacing;
+                x += tr.getWidth(txt) * ts;
             }
+            x += spacing;
         }
     }
 }
