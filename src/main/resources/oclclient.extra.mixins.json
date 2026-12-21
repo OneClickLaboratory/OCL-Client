@@ -23,6 +23,7 @@
     "ModelPartMixin",
     "GameRendererFrameMixin",
     "FrameSyncMixin",
+    "MenuFpsLimitMixin",
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
     "PlayerEntityRenderStateMixin",

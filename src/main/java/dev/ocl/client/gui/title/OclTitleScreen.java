@@ -117,8 +117,9 @@ public final class OclTitleScreen extends OclScreen {
     private boolean modsAvailable;
     private TitleFonts.Choice fontChoice = TitleFonts.Choice.VANILLA;
 
-    // новое меню: верхние вкладки и выпадающие колонки
+    // новое меню: вкладки и выпадающие колонки
     private boolean dropdownLayout = true;
+    private boolean ddTabsBottom;
     private final float[] ddAnim = new float[3];
     private int ddActive = -1;
     private final int[] ddTabX = new int[3];
@@ -159,6 +160,7 @@ public final class OclTitleScreen extends OclScreen {
         TitleBackgrounds.begin(TitleMenuConfig.background());
         fontChoice = TitleMenuConfig.font();
         dropdownLayout = TitleMenuConfig.layoutDropdown();
+        ddTabsBottom = TitleMenuConfig.tabsBottom();
         ddActive = -1;
         ddColumns = null;
         for (int i = 0; i < ddAnim.length; i++) {
@@ -670,11 +672,11 @@ public final class OclTitleScreen extends OclScreen {
         if (ddColumns == null) ddColumns = buildDropdownColumns();
         List<DdColumn> columns = ddColumns;
 
-        // Вкладки компактные и встроены в верхний край экрана.
+        // Вкладки компактные и встроены в верхний или нижний край экрана.
         ddTabH = Math.max(20, Math.round(23 * k));
-        ddTabY = 0;
         ddPanelRow = Math.max(18, Math.round(20 * k));
         ddPanelPad = Math.max(3, Math.round(4 * k));
+        ddTabY = ddTabsBottom ? height - ddTabH : 0;
 
         int gap = Math.max(4, Math.round(5 * k));
         int tabPadX = Math.max(8, Math.round(9 * k));
@@ -718,7 +720,7 @@ public final class OclTitleScreen extends OclScreen {
         int minPw = Math.max(128, Math.round(136 * k));
         int maxPw = Math.min(Math.max(120, width - 16), Math.max(190, Math.round(230 * k)));
         int bottomMargin = Math.max(6, Math.round(8 * k));
-        int panelY = ddTabY + ddTabH;
+        int availH = Math.max(0, height - ddTabH - bottomMargin);
 
         for (int i = 0; i < DD_TABS.length; i++) {
             DdColumn col = columns.get(i);
@@ -734,11 +736,11 @@ public final class OclTitleScreen extends OclScreen {
             int footerArea = col.footer.isEmpty() ? 0 : selectGap + col.footer.size() * rowH;
             int listContentH = Math.max(1, col.items.size()) * rowH;
             int minAllowedH = padPanel * 2 + rowH + footerArea;
-            int maxAllowedH = Math.max(minAllowedH, height - panelY - bottomMargin);
+            int maxAllowedH = Math.max(minAllowedH, availH);
             int contentH = padPanel * 2 + listContentH + footerArea;
             int panelH = Math.min(contentH, maxAllowedH);
             int listViewH = Math.max(rowH, panelH - padPanel * 2 - footerArea);
-            ddPanelY[i] = panelY;
+            ddPanelY[i] = ddTabsBottom ? ddTabY - panelH : ddTabY + ddTabH;
             ddPanelH[i] = panelH;
             ddMaxScroll[i] = Math.max(0, listContentH - listViewH);
             ddScroll[i] = clampF(ddScroll[i], 0f, ddMaxScroll[i]);
@@ -765,7 +767,7 @@ public final class OclTitleScreen extends OclScreen {
             } else if (ddActive >= 0) {
                 int i = ddActive;
                 boolean inside = mx >= ddPanelX[i] && mx < ddPanelX[i] + ddPanelW[i]
-                        && my >= ddTabY + ddTabH && my < ddPanelY[i] + ddPanelH[i];
+                        && my >= ddPanelY[i] && my < ddPanelY[i] + ddPanelH[i];
                 if (!inside) ddActive = -1;
             }
         }
@@ -777,17 +779,25 @@ public final class OclTitleScreen extends OclScreen {
             if (Math.abs(target - ddAnim[i]) < 0.001f) ddAnim[i] = target;
         }
 
-        // Верхние вкладки: верхний край прилегает к потолку экрана.
+        // Вкладки: верхний край прилегает к потолку, нижний — к полу экрана.
         int tabRadius = Math.max(5, Math.round(7 * k));
         for (int i = 0; i < DD_TABS.length; i++) {
             boolean act = i == ddActive || ddAnim[i] > 0.55f;
             boolean hov = !drawerOpen && in(mx, my, ddTabX[i], ddTabY, ddTabW[i], ddTabH);
             int fill = act ? 0xEE262630 : hov ? 0xE6202027 : 0xDC18181E;
             int border = act ? 0x664C8DFF : 0x333A3A55;
-            drawCeilingTab(ctx, ddTabX[i], ddTabW[i], ddTabH, tabRadius, fill, border);
-            if (act) {
-                ctx.fill(ddTabX[i] + tabRadius, ddTabH - 2,
-                        ddTabX[i] + ddTabW[i] - tabRadius, ddTabH, ACCENT);
+            if (ddTabsBottom) {
+                drawFloorTab(ctx, ddTabX[i], ddTabY, ddTabW[i], ddTabH, tabRadius, fill, border);
+                if (act) {
+                    ctx.fill(ddTabX[i] + tabRadius, ddTabY,
+                            ddTabX[i] + ddTabW[i] - tabRadius, ddTabY + 2, ACCENT);
+                }
+            } else {
+                drawCeilingTab(ctx, ddTabX[i], ddTabW[i], ddTabH, tabRadius, fill, border);
+                if (act) {
+                    ctx.fill(ddTabX[i] + tabRadius, ddTabH - 2,
+                            ddTabX[i] + ddTabW[i] - tabRadius, ddTabH, ACCENT);
+                }
             }
             String label = DD_TABS[i];
             int lw = Math.round(textWidth(label) * tabScale);
@@ -799,9 +809,11 @@ public final class OclTitleScreen extends OclScreen {
             int labelY = ddTabY + (ddTabH - Math.round(9 * tabScale)) / 2 + 1;
             textScaled(ctx, label, cx + tabIcon + tabIconGap, labelY, tabScale,
                     act || hov ? 0xFFFFFFFF : 0xFFD6DAE2, true);
-            int ax = cx + tabIcon + tabIconGap + lw + arrowGap;
+            int arrowX = cx + tabIcon + tabIconGap + lw + arrowGap;
             int ay = ddTabY + (ddTabH - tabArrow) / 2;
-            Icons.drawGoogle(ctx, act ? "expand_less" : "expand_more", ax, ay, tabArrow,
+            String arrowIcon = act ? (ddTabsBottom ? "expand_more" : "expand_less")
+                    : (ddTabsBottom ? "expand_less" : "expand_more");
+            Icons.drawGoogle(ctx, arrowIcon, arrowX, ay, tabArrow,
                     act || hov ? 0xFFFFFFFF : 0xFFA4AAB6);
         }
 
@@ -810,29 +822,34 @@ public final class OclTitleScreen extends OclScreen {
         for (int i = 0; i < DD_TABS.length; i++) {
             if (ddAnim[i] <= 0.001f) continue;
             float e = ease(ddAnim[i]);
-            int px = ddPanelX[i], pw = ddPanelW[i], py = ddPanelY[i];
+            int px = ddPanelX[i], pw = ddPanelW[i], fullTop = ddPanelY[i];
             int ph = Math.max(1, Math.round(ddPanelH[i] * e));
+            int drawTop = ddTabsBottom ? ddTabY - ph : fullTop;
+            int visTop = drawTop + 1;
+            int visBottom = drawTop + ph - 1;
             DdColumn col = columns.get(i);
             int footerArea = col.footer.isEmpty() ? 0 : selectGap + col.footer.size() * rowH;
-            int listTop = py + padPanel;
-            int listViewH = Math.max(rowH, ddPanelH[i] - padPanel * 2 - footerArea);
+            int listTop = fullTop + padPanel;
+            int listBottom = listTop + Math.max(rowH, ddPanelH[i] - padPanel * 2 - footerArea);
+            int listViewH = listBottom - listTop;
             int listContentH = Math.max(1, col.items.size()) * rowH;
             boolean interactive = i == ddActive && !drawerOpen && ddAnim[i] > 0.45f;
 
-            Render2D.rounded(ctx, px, py + 3, pw, ph, radius, 0x45000000);
-            Render2D.rounded(ctx, px, py, pw, ph, radius, 0xE81D1D23);
+            Render2D.rounded(ctx, px, drawTop + (ddTabsBottom ? -3 : 3), pw, ph, radius, 0x45000000);
+            Render2D.rounded(ctx, px, drawTop, pw, ph, radius, 0xE81D1D23);
 
-            int clipBottom = Math.min(py + ph - 1, listTop + listViewH);
-            if (clipBottom > listTop) {
-                ctx.enableScissor(px + 2, listTop, px + pw - 2, clipBottom);
+            int listClipTop = Math.max(listTop, visTop);
+            int listClipBottom = Math.min(listBottom, visBottom);
+            if (listClipBottom > listClipTop) {
+                ctx.enableScissor(px + 2, listClipTop, px + pw - 2, listClipBottom);
                 int scrollPx = Math.round(ddScroll[i]);
                 int first = Math.max(0, scrollPx / rowH);
                 int last = Math.min(col.items.size() - 1, (scrollPx + listViewH + rowH - 1) / rowH);
                 for (int idx = first; idx <= last; idx++) {
                     DdItem item = col.items.get(idx);
                     int ry = listTop + idx * rowH - scrollPx;
-                    boolean fully = ry >= listTop && ry + rowH <= listTop + listViewH
-                            && ry >= py + 1 && ry + rowH <= py + ph - 1;
+                    boolean fully = ry >= listTop && ry + rowH <= listBottom
+                            && ry >= visTop && ry + rowH <= visBottom;
                     boolean rowHov = interactive && fully && item.enabled()
                             && mx >= px + 4 && mx < px + pw - 4 && my >= ry && my < ry + rowH;
                     drawDdRow(ctx, px, pw, ry, rowH, rowIcon, k, item, rowHov, interactive && fully);
@@ -842,33 +859,34 @@ public final class OclTitleScreen extends OclScreen {
 
             if (ddMaxScroll[i] > 0) {
                 int barX = px + pw - Math.max(4, Math.round(5 * k));
-                int barTop = listTop + 2;
-                int barBottom = Math.min(py + ph - 2, listTop + listViewH - 2);
+                int barTop = Math.max(listTop + 2, visTop);
+                int barBottom = Math.min(listBottom - 2, visBottom);
                 if (barBottom - barTop >= 8) {
                     ctx.fill(barX, barTop, barX + 2, barBottom, 0x22FFFFFF);
                     int trackH = barBottom - barTop;
-                    int thumbH = Math.max(14, Math.round(trackH * (float) listViewH
-                            / Math.max(1, listContentH)));
-                    int thumbY = barTop + Math.round((trackH - thumbH)
+                    int thumbH = Math.min(trackH, Math.max(14, Math.round(trackH * (float) listViewH
+                            / Math.max(1, listContentH))));
+                    int thumbY = barTop + Math.round(Math.max(0, trackH - thumbH)
                             * (ddScroll[i] / Math.max(1, ddMaxScroll[i])));
                     ctx.fill(barX, thumbY, barX + 2, thumbY + thumbH, 0x99FFFFFF);
                 }
             }
 
             if (!col.footer.isEmpty()) {
-                int footerTop = listTop + listViewH + selectGap;
+                int footerTop = listBottom + selectGap;
+                int footerBottom = footerTop + col.footer.size() * rowH;
                 int sepY = footerTop - Math.max(2, selectGap / 2);
-                if (sepY >= py + 1 && sepY < py + ph - 1) {
+                if (sepY >= visTop && sepY < visBottom) {
                     ctx.fill(px + 8, sepY, px + pw - 8, sepY + 1, 0x333A3A55);
                 }
-                int footerBottom = footerTop + col.footer.size() * rowH;
-                int footerClipBottom = Math.min(footerBottom, py + ph - 1);
-                if (footerClipBottom > footerTop) {
-                    ctx.enableScissor(px + 2, footerTop, px + pw - 2, footerClipBottom);
+                int footerClipTop = Math.max(footerTop, visTop);
+                int footerClipBottom = Math.min(footerBottom, visBottom);
+                if (footerClipBottom > footerClipTop) {
+                    ctx.enableScissor(px + 2, footerClipTop, px + pw - 2, footerClipBottom);
                     for (int idx = 0; idx < col.footer.size(); idx++) {
                         DdItem item = col.footer.get(idx);
                         int ry = footerTop + idx * rowH;
-                        boolean fully = ry + rowH <= py + ph - 1;
+                        boolean fully = ry >= visTop && ry + rowH <= visBottom;
                         boolean rowHov = interactive && fully && item.enabled()
                                 && mx >= px + 4 && mx < px + pw - 4 && my >= ry && my < ry + rowH;
                         drawDdRow(ctx, px, pw, ry, rowH, rowIcon, k, item, rowHov, interactive && fully);
@@ -877,7 +895,7 @@ public final class OclTitleScreen extends OclScreen {
                 }
             }
 
-            Render2D.shapeOutline(ctx, px, py, pw, ph, Math.max(0, radius - 1), 1, 0x553A3A55);
+            Render2D.shapeOutline(ctx, px, drawTop, pw, ph, Math.max(0, radius - 1), 1, 0x553A3A55);
         }
 
         // Шестерёнка настроек меню справа сверху
@@ -909,6 +927,23 @@ public final class OclTitleScreen extends OclScreen {
         }
         Render2D.rounded(ctx, x, y, w, h, radius, color);
         ctx.fill(x, y, x + w, y + Math.min(radius, h / 2), color);
+    }
+
+    private static void drawFloorTab(DrawContext ctx, int x, int y, int w, int h, int radius,
+                                     int fill, int border) {
+        floorTabFill(ctx, x, y, w, h, radius, border);
+        floorTabFill(ctx, x + 1, y + 1, w - 2, h - 1, Math.max(0, radius - 1), fill);
+    }
+
+    private static void floorTabFill(DrawContext ctx, int x, int y, int w, int h,
+                                     int radius, int color) {
+        if (w <= 0 || h <= 0) return;
+        if (radius <= 0) {
+            ctx.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        Render2D.rounded(ctx, x, y, w, h, radius, color);
+        ctx.fill(x, y + h - Math.min(radius, h / 2), x + w, y + h, color);
     }
 
     private void drawDdRow(DrawContext ctx, int px, int pw, int ry, int rowH, int iconSize, float k,
@@ -994,13 +1029,17 @@ public final class OclTitleScreen extends OclScreen {
         int vanillaH = Math.max(30, Math.round(40 * k));
         int layoutLabelH = Math.max(10, Math.round(15 * k));
         int layoutChipH = Math.max(20, Math.round(26 * k));
+        int dockLabelH = dropdownLayout ? Math.max(10, Math.round(15 * k)) : 0;
+        int dockChipH = dropdownLayout ? Math.max(20, Math.round(26 * k)) : 0;
+        int dockGap = dropdownLayout ? Math.max(4, Math.round(8 * k)) : 0;
         int fontLabelH = Math.max(10, Math.round(15 * k));
         int chipH = Math.max(18, Math.round(28 * k));
         int sectionGap = Math.max(8, Math.round(14 * k));
         int footH = Math.round(14 * k);
         int tailGap = Math.round(10 * k);
         int fixed = listTop + bottom + dg * 5 + vanillaH + sectionGap * 2
-                + layoutLabelH + layoutChipH + fontLabelH + chipH + tailGap + footH;
+                + layoutLabelH + layoutChipH + dockGap + dockLabelH + dockChipH
+                + fontLabelH + chipH + tailGap + footH;
         int rh = clamp(Math.round((height - fixed) / 4f), 24, 72);
 
         int x = dx + dp;
@@ -1017,7 +1056,15 @@ public final class OclTitleScreen extends OclScreen {
         text(ctx, "Вид меню", x, y, DIM, false);
         y += layoutLabelH;
         layoutChips(ctx, x, y, w, layoutChipH, mx, my);
-        y += layoutChipH + sectionGap;
+        y += layoutChipH;
+        if (dropdownLayout) {
+            y += dockGap;
+            text(ctx, "Положение кнопок", x, y, DIM, false);
+            y += dockLabelH;
+            dockChips(ctx, x, y, w, dockChipH, mx, my);
+            y += dockChipH;
+        }
+        y += sectionGap;
 
         text(ctx, "Шрифт", x, y, DIM, false);
         y += fontLabelH;
@@ -1046,6 +1093,26 @@ public final class OclTitleScreen extends OclScreen {
                     sel ? 0xFFFFFFFF : 0xFFD6DAE2, false);
             final boolean dropdown = i == 1;
             drawerHits.add(new Hit(cx, y, cw, h, () -> selectLayout(dropdown)));
+        }
+    }
+
+    private void dockChips(DrawContext ctx, int x, int y, int w, int h, int mx, int my) {
+        float k = k();
+        int gap = Math.max(4, Math.round(6 * k));
+        int cw = (w - gap) / 2;
+        String[] labels = {"Сверху", "Снизу"};
+        boolean[] selected = {!ddTabsBottom, ddTabsBottom};
+        for (int i = 0; i < 2; i++) {
+            int cx = x + i * (cw + gap);
+            boolean sel = selected[i];
+            boolean hov = in(mx, my, cx, y, cw, h);
+            Render2D.rounded(ctx, cx, y, cw, h, 6, sel ? CARD_SEL : hov ? CARD_HOVER : CARD);
+            if (sel) Render2D.outline(ctx, cx, y, cw, h, ACCENT);
+            int tw = textWidth(labels[i]);
+            text(ctx, labels[i], cx + (cw - tw) / 2, y + (h - 9) / 2 + 1,
+                    sel ? 0xFFFFFFFF : 0xFFD6DAE2, false);
+            final boolean bottom = i == 1;
+            drawerHits.add(new Hit(cx, y, cw, h, () -> selectDock(bottom)));
         }
     }
 
@@ -1153,6 +1220,14 @@ public final class OclTitleScreen extends OclScreen {
         ddActive = -1;
         for (int i = 0; i < ddAnim.length; i++) ddAnim[i] = 0f;
         drawerOpen = false;
+    }
+
+    private void selectDock(boolean bottom) {
+        if (ddTabsBottom == bottom) return;
+        ddTabsBottom = bottom;
+        TitleMenuConfig.setTabsBottom(bottom);
+        ddActive = -1;
+        for (int i = 0; i < ddAnim.length; i++) ddAnim[i] = 0f;
     }
 
     private void useVanilla() {

@@ -18,6 +18,7 @@ public final class TitleMenuConfig {
         public int background = 0;
         public String font = "vanilla";
         public String layout = LAYOUT_DROPDOWN;
+        public boolean tabsBottom = false;
     }
 
     private static State state;
@@ -45,13 +46,23 @@ public final class TitleMenuConfig {
         return TitleFonts.byKey(st().font);
     }
 
-    /** Новое меню с верхними вкладками и выпадающими колонками. */
+    /** Новое меню с вкладками у края экрана и выпадающими колонками. */
     public static boolean layoutDropdown() {
         return !LAYOUT_CLASSIC.equals(st().layout);
     }
 
     public static void setLayoutDropdown(boolean dropdown) {
         st().layout = dropdown ? LAYOUT_DROPDOWN : LAYOUT_CLASSIC;
+        DataStore.save(FILE, st());
+    }
+
+    /** Вкладки-кнопки нового меню закреплены у нижнего края экрана. */
+    public static boolean tabsBottom() {
+        return st().tabsBottom;
+    }
+
+    public static void setTabsBottom(boolean value) {
+        st().tabsBottom = value;
         DataStore.save(FILE, st());
     }
 

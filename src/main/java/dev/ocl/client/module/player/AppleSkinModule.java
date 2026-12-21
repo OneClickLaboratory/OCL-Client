@@ -30,7 +30,7 @@ import java.util.Locale;
  *   <li>панель у прицела с цифрами для еды в руке (работает в любом режиме игры, даже там, где нет полосок);</li>
  *   <li>в подсказке еды — сколько голода, насыщения и здоровья она даст;</li>
  *   <li>над полоской голода — полупрозрачные «призраки» восстановленных drumstick-ов;</li>
- *   <li>золотая подсветка насыщения (текущего и будущего);</li>
+ *   <li>второй ряд голода показывает насыщение, а мигающие иконки — будущее насыщение от еды в руке;</li>
  *   <li>над полоской здоровья — мигающие сердца, которые вернёт еда (оценка естественной регенерации).</li>
  *   <li>советчик: порядок еды в инвентаре по пользе, цифры над хотбаром и подсказка «что съесть сейчас».</li>
  * </ul>
@@ -46,15 +46,15 @@ public class AppleSkinModule extends Module {
 
     private static final Identifier FOOD_FULL = Identifier.of("minecraft", "hud/food_full");
     private static final Identifier FOOD_HALF = Identifier.of("minecraft", "hud/food_half");
+    private static final Identifier FOOD_EMPTY = Identifier.of("minecraft", "hud/food_empty");
     private static final Identifier FOOD_FULL_H = Identifier.of("minecraft", "hud/food_full_hunger");
     private static final Identifier FOOD_HALF_H = Identifier.of("minecraft", "hud/food_half_hunger");
+    private static final Identifier FOOD_EMPTY_H = Identifier.of("minecraft", "hud/food_empty_hunger");
     private static final Identifier HEART_FULL = Identifier.of("minecraft", "hud/heart/full");
     private static final Identifier HEART_HALF = Identifier.of("minecraft", "hud/heart/half");
 
-    private static final int SAT_TINT = 0xB0FFC82E;
-
     public AppleSkinModule() {
-        super("AppleSkin", "Сколько голода, насыщения и сердец даст еда: превью на полосках, подсказки и советчик, что съесть первым", Category.PLAYER);
+        super("AppleSkin", "Сколько голода, насыщения и сердец даст еда: второй ряд насыщения, превью на полосках, подсказки и советчик, что съесть первым", Category.PLAYER);
         setEnabled(true);
         ItemTooltipCallback.EVENT.register((stack, ctx, type, lines) -> {
             if (isEnabled() && tooltip.get()) addTooltip(stack, lines);
@@ -123,9 +123,8 @@ public class AppleSkinModule extends Module {
             drawAdvisor(ctx);
         }
         Preview pv = held();
-        if (pv == null) return;
-        if (panel.get() && mc.currentScreen == null) drawPanel(ctx, pv);
-        // призраки на полосках есть только там, где есть сами полоски (выживание / приключение)
+        if (pv != null && panel.get() && mc.currentScreen == null) drawPanel(ctx, pv);
+        // второй ряд насыщения и превью есть только там, где есть полоски (выживание / приключение)
         if (mc.interactionManager == null || !mc.interactionManager.hasStatusBars()) return;
 
         float pulse = flash.get() ? 0.35f + 0.3f * (0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 220.0)) : 0.55f;
@@ -134,7 +133,7 @@ public class AppleSkinModule extends Module {
         int w = Hud.sw(), h = Hud.sh();
         boolean mounted = mc.player.getVehicle() instanceof LivingEntity;
         if (!mounted) drawFood(ctx, pv, w, h, ghost, pulse);
-        if (healPreview.get()) drawHearts(ctx, pv, w, h, ghost);
+        if (pv != null && healPreview.get()) drawHearts(ctx, pv, w, h, ghost);
     }
 
     /** Плашка под прицелом: сколько голода, насыщения и сердец даст еда в руке. */
@@ -164,26 +163,30 @@ public class AppleSkinModule extends Module {
     private void drawFood(DrawContext ctx, Preview pv, int w, int h, int ghost, float pulse) {
         boolean hunger = mc.player.hasStatusEffect(StatusEffects.HUNGER);
         Identifier full = hunger ? FOOD_FULL_H : FOOD_FULL, half = hunger ? FOOD_HALF_H : FOOD_HALF;
+        Identifier empty = hunger ? FOOD_EMPTY_H : FOOD_EMPTY;
         int food = mc.player.getHungerManager().getFoodLevel();
         float sat = mc.player.getHungerManager().getSaturationLevel();
         int top = h - 39, right = w / 2 + 91;
+        int satTop = top - 10;
         int satGhost = ((int) ((0.35f + pulse * 0.6f) * 255) << 24) | 0xFFC82E;
 
         for (int i = 0; i < 10; i++) {
             int x = right - i * 8 - 9;
             int lo = i * 2;
-            // будущая сытость (призрак)
-            if (hungerPreview.get()) {
+            // второй ряд — насыщение: тёмные пустые слоты и заполненные иконки
+            if (satPreview.get()) {
+                sprite(ctx, empty, x, satTop, 0xFFFFFFFF);
+                int sa = Math.min(clamp2(food - lo), clamp2((int) Math.ceil(sat) - lo));
+                if (sa > 0) sprite(ctx, sa == 2 ? full : half, x, satTop, 0xFFFFFFFF);
+                if (pv != null) {
+                    int sb = Math.min(clamp2(pv.newFood - lo), clamp2((int) Math.ceil(pv.newSat) - lo));
+                    if (sb > sa) sprite(ctx, sb == 2 ? full : half, x, satTop, satGhost);
+                }
+            }
+            // будущая сытость (призрак) на основной полоске голода
+            if (pv != null && hungerPreview.get()) {
                 int a = clamp2(food - lo), b = clamp2(pv.newFood - lo);
                 if (b > a) sprite(ctx, b == 2 ? full : half, x, top, ghost);
-            }
-            if (satPreview.get()) {
-                // текущее насыщение — золотой налёт на заполненных иконках
-                int sa = Math.min(clamp2(food - lo), clamp2((int) Math.ceil(sat) - lo));
-                if (sa > 0) sprite(ctx, sa == 2 ? full : half, x, top, SAT_TINT);
-                // будущее насыщение — мигающий налёт
-                int sb = Math.min(clamp2(pv.newFood - lo), clamp2((int) Math.ceil(pv.newSat) - lo));
-                if (sb > sa) sprite(ctx, sb == 2 ? full : half, x, top, satGhost);
             }
         }
     }
