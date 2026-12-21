@@ -33,12 +33,18 @@ import java.util.Locale;
 public final class ModuleListView {
     private static final int HEADER = 20, ROW = 22, GAP = 6, PICK_H = 80, BAR_W = 12;
     private static final int HELP_SIZE = 12, HELP_GAP = 4, MODE_ITEM = 16;
+    private static final int RESET_SIZE = 16, RESET_SPACE = 20;
 
     private record Hit(int x, int y, int w, int h, Module module, Setting setting) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
+    private record ResetHit(int x, int y, int w, int h, Setting setting) {
+        boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
     private final List<Hit> hits = new ArrayList<>();
+    private final List<ResetHit> resetHits = new ArrayList<>();
     private Module detail;
     private NumberSetting dragging;
     private ColorSetting openColor;
@@ -134,6 +140,7 @@ public final class ModuleListView {
                        int mx, int my, String emptyText) {
         rx = cx; ry = cy; rw = cw; rh = ch;
         hits.clear();
+        resetHits.clear();
         if (detail != null) {
             renderDetail(ctx, tr, cx, cy, cw, ch, mx, my);
             return;
@@ -256,7 +263,7 @@ public final class ModuleListView {
         for (List<Setting> row : rows) {
             int rh = rowMaxHeight(row);
             if (y + rh > top && y < cy + ch) {
-                drawRow(ctx, tr, m, row, cx, y, cw);
+                drawRow(ctx, tr, m, row, cx, y, cw, mx, my);
             }
             y += rh + 2;
         }
@@ -279,6 +286,7 @@ public final class ModuleListView {
         embedded = true;
         detail = null;
         hits.clear();
+        resetHits.clear();
         List<List<Setting>> rows = buildRows(list);
         int total = 0;
         for (List<Setting> row : rows) total += rowMaxHeight(row) + 2;
@@ -290,19 +298,20 @@ public final class ModuleListView {
         int y = cy - offset;
         for (List<Setting> row : rows) {
             int rh = rowMaxHeight(row);
-            if (y + rh > cy && y < cy + ch) drawRow(ctx, tr, m, row, cx, y, cw);
+            if (y + rh > cy && y < cy + ch) drawRow(ctx, tr, m, row, cx, y, cw, mx, my);
             y += rh + 2;
         }
         ctx.disableScissor();
         drawModeDropdown(ctx, tr, mx, my);
     }
 
-    private void drawRow(DrawContext ctx, TextRenderer tr, Module m, List<Setting> row, int cx, int y, int cw) {
+    private void drawRow(DrawContext ctx, TextRenderer tr, Module m, List<Setting> row, int cx, int y, int cw,
+                         int mx, int my) {
         if (row.size() == 1) {
             Setting s = row.get(0);
             int h = rowHeight(s);
             Render2D.round(ctx, cx, y, cw, h, MenuBackground.panel(s == openMode ? Theme.CARD_HI : Theme.CARD));
-            drawSetting(ctx, tr, s, cx, y, cw);
+            drawSetting(ctx, tr, s, cx, y, cw, mx, my);
             if (s == openColor) drawPalette(ctx, cx, y, cw);
             if (s == openMode) setModeAnchor(cx, y, cw);
             hits.add(new Hit(cx, y, cw, h, m, s));
@@ -314,7 +323,7 @@ public final class ModuleListView {
                 int x = cx + c * (cellW + gap);
                 int w = c == row.size() - 1 ? cw - (cellW + gap) * c : cellW;
                 Render2D.round(ctx, x, y, w, ROW, MenuBackground.panel(Theme.CARD));
-                drawSetting(ctx, tr, s, x, y, w);
+                drawSetting(ctx, tr, s, x, y, w, mx, my);
                 if (s == openMode) setModeAnchor(x, y, w);
                 hits.add(new Hit(x, y, w, ROW, m, s));
             }
@@ -428,9 +437,11 @@ public final class ModuleListView {
         ctx.fill(kx, y + 1, kx + 7, y + 8, Theme.TEXT);
     }
 
-    private void drawSetting(DrawContext ctx, TextRenderer tr, Setting s, int x, int y, int w) {
+    private void drawSetting(DrawContext ctx, TextRenderer tr, Setting s, int x, int y, int w, int mx, int my) {
+        boolean changed = !s.isDefault();
+        int right = x + w - 7 - (changed ? RESET_SPACE : 0);
         if (s instanceof BoolSetting b) {
-            int maxW = w - 40;
+            int maxW = w - 40 - (changed ? RESET_SPACE : 0);
             if (tr.getWidth(s.name) <= maxW) {
                 ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
             } else {
@@ -439,12 +450,12 @@ public final class ModuleListView {
                     ctx.drawText(tr, lines.get(i), x + 7, y + 3 + i * 9, Theme.TEXT_DIM, false);
                 }
             }
-            drawToggle(ctx, x + w - 25, y + 6, b.get());
+            drawToggle(ctx, right - 18, y + 6, b.get());
         } else if (s instanceof NumberSetting n) {
             ctx.drawText(tr, s.name, x + 7, y + 3, Theme.TEXT_DIM, false);
             String v = n.step >= 1 ? String.valueOf(n.getInt()) : String.format(Locale.ROOT, n.step >= 0.1 ? "%.1f" : "%.2f", n.get());
-            ctx.drawText(tr, v, x + w - 7 - tr.getWidth(v), y + 3, Theme.TEXT, false);
-            int bx = x + 7, bw = w - 14, by = y + 15;
+            ctx.drawText(tr, v, right - tr.getWidth(v), y + 3, Theme.TEXT, false);
+            int bx = x + 7, bw = Math.max(10, w - 14 - (changed ? RESET_SPACE : 0)), by = y + 15;
             ctx.fill(bx, by, bx + bw, by + 3, Theme.OFF);
             int fill = (int) (bw * (n.get() - n.min) / (n.max - n.min));
             ctx.fill(bx, by, bx + fill, by + 3, Theme.ACCENT);
@@ -454,11 +465,19 @@ public final class ModuleListView {
             ctx.drawText(tr, s.name, x + (w - tr.getWidth(s.name)) / 2, y + 7, Theme.TEXT, false);
         } else if (s instanceof KeybindSetting kb) {
             ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
+            // клавиша рисуется на фоне-клавише (keycap)
             String v = "[" + kb.displayName() + "]";
-            ctx.drawText(tr, v, x + w - 7 - tr.getWidth(v), y + 7, kb.listening ? Theme.TEXT : Theme.ACCENT, false);
+            int maxText = Math.max(16, right - (x + 7) - 14);
+            String shown = tr.trimToWidth(v, maxText);
+            int boxW = tr.getWidth(shown) + 8, boxH = 14;
+            int bx = right - boxW, by = y + 4;
+            Render2D.round(ctx, bx, by, boxW, boxH,
+                    kb.listening ? Theme.ACCENT : MenuBackground.panel(Theme.CARD_HI));
+            if (!kb.listening) Render2D.outline(ctx, bx, by, boxW, boxH, 0xFF3A3A55);
+            ctx.drawText(tr, shown, bx + 4, by + 3, kb.listening ? Theme.TEXT : Theme.ACCENT, false);
         } else if (s instanceof TextSetting ts) {
             ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
-            int bw = Math.max(70, w / 2), bx = x + w - 7 - bw;
+            int bw = Math.max(70, w / 2), bx = right - bw;
             ctx.fill(bx, y + 3, bx + bw, y + 19, ts.editing ? Theme.ACCENT : 0xFF000000);
             ctx.fill(bx + 1, y + 4, bx + bw - 1, y + 18, Theme.OFF);
             String shown = ts.get();
@@ -468,13 +487,21 @@ public final class ModuleListView {
             ctx.drawText(tr, shown, bx + 4, y + 7, ts.editing ? Theme.TEXT : Theme.ACCENT, false);
         } else if (s instanceof ModeSetting md) {
             ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
-            ctx.drawText(tr, md.get(), x + w - 7 - tr.getWidth(md.get()), y + 7, Theme.ACCENT, false);
+            ctx.drawText(tr, md.get(), right - tr.getWidth(md.get()), y + 7, Theme.ACCENT, false);
         } else if (s instanceof ColorSetting cs) {
             ctx.drawText(tr, s.name, x + 7, y + 7, Theme.TEXT_DIM, false);
             String hex = String.format(Locale.ROOT, "#%06X", cs.get());
-            ctx.drawText(tr, hex, x + w - 7 - 26 - 6 - tr.getWidth(hex), y + 7, 0xFF6E6E78, false);
-            ctx.fill(x + w - 7 - 26, y + 4, x + w - 7, y + 18, s == openColor ? Theme.ACCENT : 0xFF000000);
-            ctx.fill(x + w - 7 - 25, y + 5, x + w - 8, y + 17, 0xFF000000 | cs.get());
+            ctx.drawText(tr, hex, right - 26 - 6 - tr.getWidth(hex), y + 7, 0xFF6E6E78, false);
+            ctx.fill(right - 26, y + 4, right, y + 18, s == openColor ? Theme.ACCENT : 0xFF000000);
+            ctx.fill(right - 25, y + 5, right - 1, y + 17, 0xFF000000 | cs.get());
+        }
+        if (changed) {
+            int bx = x + w - 7 - RESET_SIZE;
+            int by = y + (ROW - RESET_SIZE) / 2;
+            boolean hov = mx >= bx && mx < bx + RESET_SIZE && my >= by && my < by + RESET_SIZE;
+            if (hov) Render2D.round(ctx, bx, by, RESET_SIZE, RESET_SIZE, MenuBackground.panel(Theme.CARD_HI));
+            Icons.draw(ctx, "reset", bx, by, RESET_SIZE, hov ? Theme.TEXT : Theme.ACCENT);
+            resetHits.add(new ResetHit(bx, by, RESET_SIZE, RESET_SIZE, s));
         }
     }
 
@@ -579,6 +606,11 @@ public final class ModuleListView {
                 return true;
             }
         }
+        for (ResetHit rh : resetHits) {
+            if (!rh.in(mx, my)) continue;
+            if (button == 0) resetSetting(rh.setting);
+            return true;
+        }
         for (Hit h : hits) {
             if (!h.in(mx, my)) continue;
             if (h.setting == null) {
@@ -633,6 +665,19 @@ public final class ModuleListView {
         return false;
     }
 
+    private void resetSetting(Setting s) {
+        if (s == null || s.isDefault()) return;
+        s.reset();
+        if (s == openMode) openMode = null;
+        if (s == openColor && s instanceof ColorSetting cs) {
+            float[] v = toHsv(cs.get());
+            hsv[0] = v[0]; hsv[1] = v[1]; hsv[2] = v[2];
+        }
+        if (s == editingText) stopEditing();
+        if (s == listeningBind) stopListening();
+        MenuSoundsModule.fire(MenuSounds.Action.CLICK);
+    }
+
     private static void toggle(Module m) {
         m.toggle();
         MenuSoundsModule.fire(m.isEnabled() ? MenuSounds.Action.ENABLE : MenuSounds.Action.DISABLE);
@@ -684,8 +729,12 @@ public final class ModuleListView {
             return true;
         }
         if (listeningBind == null) return false;
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) listeningBind.set(KeybindSetting.NONE);
-        else if (keyCode != GLFW.GLFW_KEY_ESCAPE) listeningBind.set(keyCode);
+        // ESC (как и Backspace/Delete) освобождает клавишу
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) {
+            listeningBind.set(KeybindSetting.NONE);
+        } else {
+            listeningBind.set(keyCode);
+        }
         noteConflict(listeningBind);
         stopListening();
         return true;

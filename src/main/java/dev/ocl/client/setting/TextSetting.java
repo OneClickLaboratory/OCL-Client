@@ -7,15 +7,19 @@ import com.google.gson.JsonPrimitive;
 public class TextSetting extends Setting {
     public final int maxLength;
     public boolean editing;
+    private final String defaultValue;
     private String value;
 
     public TextSetting(String name, String def, int maxLength) {
         super(name);
-        this.value = def == null ? "" : def;
+        this.defaultValue = def == null ? "" : def;
+        this.value = this.defaultValue;
         this.maxLength = maxLength;
     }
 
     public String get() { return value; }
+    @Override public boolean isDefault() { return defaultValue.equals(value); }
+    @Override public void reset() { set(defaultValue); }
 
     public void set(String v) {
         if (v == null) v = "";

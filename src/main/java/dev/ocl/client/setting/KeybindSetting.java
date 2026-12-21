@@ -12,16 +12,19 @@ public class KeybindSetting extends Setting {
 
     public boolean listening;
     private boolean wasDown;
+    private final int defaultKey;
     private int key;
     private long forceUntil;
 
     /** Ставит BindDispatcher: возвращает true для клавиш функций, которые ждут выбора в радиальном меню. */
     public static java.util.function.Predicate<KeybindSetting> gate;
 
-    public KeybindSetting(String name, int defaultKey) { super(name); this.key = defaultKey; }
+    public KeybindSetting(String name, int defaultKey) { super(name); this.defaultKey = defaultKey; this.key = defaultKey; }
 
     public int get() { return key; }
     public void set(int key) { this.key = key; }
+    @Override public boolean isDefault() { return key == defaultKey; }
+    @Override public void reset() { this.key = defaultKey; this.listening = false; }
 
     /** Нажимает клавишу «программно» на короткое время — так срабатывает пункт радиального меню. */
     public void fire() { forceUntil = System.currentTimeMillis() + 150; }

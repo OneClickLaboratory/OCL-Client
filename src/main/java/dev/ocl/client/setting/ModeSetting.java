@@ -5,16 +5,20 @@ import com.google.gson.JsonPrimitive;
 
 public class ModeSetting extends Setting {
     public String[] modes;
+    private final String defaultMode;
     private int index;
 
     public ModeSetting(String name, String def, String... modes) {
         super(name);
         this.modes = modes;
+        this.defaultMode = def;
         for (int i = 0; i < modes.length; i++) if (modes[i].equals(def)) index = i;
     }
 
     public String get() { return modes[index]; }
     public boolean is(String mode) { return get().equals(mode); }
+    @Override public boolean isDefault() { return get().equals(defaultMode); }
+    @Override public void reset() { set(defaultMode); }
     public void cycle() { index = (index + 1) % modes.length; }
 
     /** Выбирает вариант по названию (если такой есть). */

@@ -9,6 +9,11 @@ public abstract class Setting {
 
     protected Setting(String name) { this.name = name; }
 
+    /** Совпадает ли значение с заводским (тогда кнопка сброса не нужна). */
+    public boolean isDefault() { return true; }
+    /** Вернуть значение по умолчанию. */
+    public void reset() {}
+
     public abstract JsonElement save();
     public abstract void load(JsonElement element);
 }

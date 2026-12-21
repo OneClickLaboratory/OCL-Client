@@ -9,13 +9,20 @@ public class ColorSetting extends Setting {
     /** Доля полосы, отведённая под серую шкалу (белый → чёрный). */
     public static final float GRAY_PART = 0.12f;
 
+    private final int defaultValue;
     private int rgb;
     /** Необязательный обработчик изменения цвета пользователем (не вызывается при загрузке конфига). */
     public Runnable onChange;
 
-    public ColorSetting(String name, int rgb) { super(name); this.rgb = rgb & 0xFFFFFF; }
+    public ColorSetting(String name, int rgb) {
+        super(name);
+        this.defaultValue = rgb & 0xFFFFFF;
+        this.rgb = this.defaultValue;
+    }
 
     public int get() { return rgb; }
+    @Override public boolean isDefault() { return rgb == defaultValue; }
+    @Override public void reset() { set(defaultValue); }
     public int argb(int alpha) { return (Math.max(0, Math.min(255, alpha)) << 24) | rgb; }
     public void set(int rgb) {
         this.rgb = rgb & 0xFFFFFF;
