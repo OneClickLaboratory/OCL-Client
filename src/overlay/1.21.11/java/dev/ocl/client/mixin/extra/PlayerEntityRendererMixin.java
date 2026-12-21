@@ -4,6 +4,7 @@ import dev.ocl.client.cosmetics.Cosmetics;
 import dev.ocl.client.cosmetics.LocalFlag;
 import dev.ocl.client.maker.SkinManager;
 import dev.ocl.client.module.render.BackToolsModule;
+import dev.ocl.client.module.render.OptimizationModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
@@ -60,6 +61,10 @@ public class PlayerEntityRendererMixin {
                     state.skinTextures = new SkinTextures(body, cp, o.elytra(), model, o.secure());
                 }
             } catch (Throwable ignored) {}
+        }
+        if (OptimizationModule.hidePlayerLimbAnimation()) {
+            state.limbSwingAnimationProgress = 0f;
+            state.limbSwingAmplitude = 0f;
         }
     }
 }

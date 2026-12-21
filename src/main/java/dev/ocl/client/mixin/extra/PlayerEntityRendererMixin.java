@@ -1,7 +1,9 @@
 package dev.ocl.client.mixin.extra;
 
 import dev.ocl.client.cosmetics.LocalFlag;
+import dev.ocl.client.util.HeldAppleState;
 import dev.ocl.client.module.render.BackToolsModule;
+import dev.ocl.client.module.render.OptimizationModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
@@ -23,6 +25,11 @@ public class PlayerEntityRendererMixin {
             lf.oclSetColorKey(player.getUuid().hashCode());
             lf.oclSetFriendArmor(dev.ocl.client.module.player.FriendsModule.armorFor(player.getName().getString()));
         }
+        if (state instanceof HeldAppleState hs) {
+            boolean rightMain = player.getMainArm() == net.minecraft.util.Arm.RIGHT;
+            hs.oclSetHeldItems(rightMain ? player.getMainHandStack() : player.getOffHandStack(),
+                    rightMain ? player.getOffHandStack() : player.getMainHandStack());
+        }
         // nametag: цвет и метка друзей, здоровье/дистанция
         try {
             if (state.displayName != null) {
@@ -34,5 +41,9 @@ public class PlayerEntityRendererMixin {
             }
         } catch (Throwable ignored) {}
         try { BackToolsModule.capture(state, player); } catch (Throwable ignored) {}
+        if (OptimizationModule.hidePlayerLimbAnimation()) {
+            state.limbFrequency = 0f;
+            state.limbAmplitudeMultiplier = 0f;
+        }
     }
 }

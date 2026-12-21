@@ -36,6 +36,7 @@ public class ArmorHud extends HudModule {
             ArmorDamageModule.drawHudPlate(ctx, s, x, y);
             ctx.drawItem(s, x, y);
             ctx.drawStackOverlay(mc.textRenderer, s, x, y);
+            ArmorDamageModule.drawItemDurability(ctx, s, x, y);
             if (percent.get() && s.isDamageable()) {
                 int p = (s.getMaxDamage() - s.getDamage()) * 100 / s.getMaxDamage();
                 String t = p + "%";
@@ -55,9 +56,12 @@ public class ArmorHud extends HudModule {
         int x = mc.getWindow().getScaledWidth() - 22;
         int y = mc.getWindow().getScaledHeight() / 2 - 36;
         for (int i = 0; i < samples.length; i++) {
-            ItemStack s = samples[i];
+            ItemStack s = samples[i].copy();
+            s.setDamage(s.getMaxDamage() * (100 - percents[i]) / 100);
             ArmorDamageModule.drawHudPlate(ctx, s, x, y);
             ctx.drawItem(s, x, y);
+            ctx.drawStackOverlay(mc.textRenderer, s, x, y);
+            ArmorDamageModule.drawItemDurability(ctx, s, x, y);
             if (percent.get()) {
                 int p = percents[i];
                 String t = p + "%";

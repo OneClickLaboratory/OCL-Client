@@ -41,9 +41,26 @@ public abstract class HandledScreenMixin {
     }
 
     /** ArmorDamage: цветная подсветка слота с бронёй под иконкой. */
-    @Inject(method = "drawSlot", at = @At("HEAD"), require = 0)
+    @Inject(method = "drawSlot(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/screen/slot/Slot;)V", at = @At("HEAD"), require = 0)
     private void ocl$armorTint(DrawContext context, Slot slot, CallbackInfo ci) {
         HighlighterModule.drawSlot(context, slot);
         ArmorDamageModule.drawSlotTint(context, slot);
+    }
+
+    @Inject(method = "drawSlot(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/screen/slot/Slot;II)V", at = @At("HEAD"), require = 0)
+    private void ocl$armorTint4211(DrawContext context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
+        HighlighterModule.drawSlot(context, slot);
+        ArmorDamageModule.drawSlotTint(context, slot);
+    }
+
+    /** ArmorDamage: число прочности поверх иконки брони в слоте. */
+    @Inject(method = "drawSlot(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/screen/slot/Slot;)V", at = @At("TAIL"), require = 0)
+    private void ocl$armorDurability(DrawContext context, Slot slot, CallbackInfo ci) {
+        ArmorDamageModule.drawSlotDurability(context, slot);
+    }
+
+    @Inject(method = "drawSlot(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/screen/slot/Slot;II)V", at = @At("TAIL"), require = 0)
+    private void ocl$armorDurability4211(DrawContext context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
+        ArmorDamageModule.drawSlotDurability(context, slot);
     }
 }

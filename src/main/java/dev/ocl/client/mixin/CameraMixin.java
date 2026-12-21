@@ -20,4 +20,10 @@ public class CameraMixin {
         FreeLookModule f = FreeLookModule.INSTANCE;
         return Math.max(-90f, Math.min(90f, (f != null && f.isActive() ? f.pitch : pitch) + dev.ocl.client.anim.AnimEngine.camPitch()));
     }
+
+    @ModifyVariable(method = "clipToSpace", at = @At("HEAD"), argsOnly = true)
+    private float ocl$freeLookDistance(float distance) {
+        FreeLookModule f = FreeLookModule.INSTANCE;
+        return f != null ? f.modifyCameraDistance(distance) : distance;
+    }
 }

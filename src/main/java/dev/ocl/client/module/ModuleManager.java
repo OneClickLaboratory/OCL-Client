@@ -55,6 +55,7 @@ import dev.ocl.client.module.player.AppleSkinModule;
 import dev.ocl.client.module.movement.QuickTurnModule;
 import dev.ocl.client.module.movement.SnapTapModule;
 import dev.ocl.client.module.pvp.AppleAlertModule;
+import dev.ocl.client.module.pvp.AppleCounterModule;
 import dev.ocl.client.module.pvp.ArmorForecastHud;
 import dev.ocl.client.module.pvp.ExplosionPredictorModule;
 import dev.ocl.client.module.pvp.ServerGhostModule;
@@ -193,6 +194,7 @@ public final class ModuleManager {
         register(new ShieldStatusHud());
         register(new TntTimerModule());
         register(new AppleAlertModule());
+        register(new AppleCounterModule());
         register(new SnapTapModule());
         register(new QuickTurnModule());
         register(new ExplosionPredictorModule());

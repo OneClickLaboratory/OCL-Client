@@ -51,6 +51,8 @@ public class OptimizationModule extends Module {
     private final NumberSetting particles = add(new NumberSetting("Частиц не больше", 16000, 500, 16000, 500));
     private final BoolSetting adaptFps = add(new BoolSetting("Подстраивать эффекты под FPS", true));
     private final BoolSetting showCounter = add(new BoolSetting("Показывать в списке (сколько скрыто)", false));
+    // ---- анимации ----
+    private final BoolSetting noSprintAnimation = add(new BoolSetting("Без анимации бега и ходьбы", false));
 
     private int tick;
     private int culled, culledShown;
@@ -74,6 +76,11 @@ public class OptimizationModule extends Module {
     public void onFrame() {
         culledShown = culled;
         culled = 0;
+    }
+
+    /** No Sprint Animation: убирает анимацию ходьбы и бега у всех игроков (включая тебя). */
+    public static boolean hidePlayerLimbAnimation() {
+        return INSTANCE != null && INSTANCE.isEnabled() && INSTANCE.noSprintAnimation.get();
     }
 
     // ------------------------------------------------------------------ сущности

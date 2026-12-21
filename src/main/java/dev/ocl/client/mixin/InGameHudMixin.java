@@ -1,11 +1,14 @@
 package dev.ocl.client.mixin;
 
 import dev.ocl.client.module.hud.PotionHud;
+import dev.ocl.client.module.render.ArmorDamageModule;
 import dev.ocl.client.module.render.CrosshairModule;
 import dev.ocl.client.module.render.NoRenderModule;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -42,6 +45,13 @@ public class InGameHudMixin {
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true, require = 0)
     private void ocl$crosshair(CallbackInfo ci) {
         if (CrosshairModule.hidesVanilla()) ci.cancel();
+    }
+
+    /** ArmorDamage: число прочности поверх иконки брони в хотбаре. */
+    @Inject(method = "renderHotbarItem", at = @At("TAIL"), require = 0)
+    private void ocl$armorDurability(DrawContext context, int x, int y, RenderTickCounter tickCounter,
+                                     PlayerEntity player, ItemStack stack, int seed, CallbackInfo ci) {
+        ArmorDamageModule.drawItemDurability(context, stack, x, y);
     }
 
     /** Настройка «Скрыть HUD эффектов Minecraft» в модуле «Эффекты». */
