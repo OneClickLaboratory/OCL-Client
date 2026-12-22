@@ -75,8 +75,8 @@ public final class AccountPage extends MenuModel.Page {
             // ---------- вход ----------
             Render2D.round(ctx, x, y, w, 78, MenuBackground.panel(Theme.CARD));
             ctx.drawText(tr, "Вход через Telegram", x + 12, y + 9, Theme.TEXT, true);
-            ctx.drawText(tr, tr.trimToWidth("1. Нажмите кнопку — откроется Telegram-бот.", w - 24), x + 12, y + 24, Theme.TEXT_DIM, false);
-            ctx.drawText(tr, tr.trimToWidth("2. Нажмите Start в боте.", w - 24), x + 12, y + 37, Theme.TEXT_DIM, false);
+            ctx.drawText(tr, tr.trimToWidth("1. Нажмите кнопку — откроется бот в приложении Telegram.", w - 24), x + 12, y + 24, Theme.TEXT_DIM, false);
+            ctx.drawText(tr, tr.trimToWidth("2. Нажмите Start. Без VPN можно вставить команду вручную.", w - 24), x + 12, y + 37, Theme.TEXT_DIM, false);
             ctx.drawText(tr, tr.trimToWidth("3. Вход подтвердится здесь автоматически (10 минут).", w - 24), x + 12, y + 50, Theme.TEXT_DIM, false);
             y += 86;
 
@@ -85,14 +85,14 @@ public final class AccountPage extends MenuModel.Page {
                 long left = Math.max(0, (flow.expiresAt - System.currentTimeMillis()) / 1000L);
                 ctx.drawText(tr, "Ожидаем подтверждение в Telegram… (" + left + " с)", x + 2, y, 0xFF7CE38B, false);
                 y += 12;
-                String url = tr.trimToWidth(flow.botUrl, w - 8);
+                String cmd = tr.trimToWidth(flow.loginCommand, w - 8);
                 Render2D.round(ctx, x, y, w, 18, MenuBackground.panel(Theme.CARD));
-                ctx.drawText(tr, url, x + 6, y + 5, Theme.TEXT, false);
+                ctx.drawText(tr, cmd, x + 6, y + 5, Theme.TEXT, false);
                 y += 24;
                 button(c, x, y, 116, 20, "Открыть Telegram", mx, my, true, OclCloud::openAuthUrl);
-                button(c, x + 122, y, 128, 20, "Копировать ссылку", mx, my, false, () -> {
-                    mc.keyboard.setClipboard(flow.botUrl);
-                    note = "Ссылка скопирована";
+                button(c, x + 122, y, 128, 20, "Копировать команду", mx, my, false, () -> {
+                    mc.keyboard.setClipboard(flow.loginCommand);
+                    note = "Команда скопирована — отправьте её боту в Telegram";
                 });
                 button(c, x + 256, y, 76, 20, "Отменить", mx, my, false, () -> {
                     note = "";

@@ -151,12 +151,16 @@ public final class OclCloud {
         public final String requestId;
         public final String pollToken;
         public final String botUrl;
+        public final String tgUrl;
+        public final String loginCommand;
         public final long expiresAt;
 
-        AuthFlow(String requestId, String pollToken, String botUrl, long expiresAt) {
+        AuthFlow(String requestId, String pollToken, String botUrl, String tgUrl, String loginCommand, long expiresAt) {
             this.requestId = requestId;
             this.pollToken = pollToken;
             this.botUrl = botUrl;
+            this.tgUrl = tgUrl;
+            this.loginCommand = loginCommand;
             this.expiresAt = expiresAt;
         }
     }
@@ -470,15 +474,30 @@ public final class OclCloud {
                     busy = false;
                     return;
                 }
+                String tgUrl = getString(o, "tgUrl");
+                if (tgUrl.isEmpty()) {
+                    String bot = getString(o, "botUsername");
+                    if (bot.isEmpty()) {
+                        int a = botUrl.indexOf("t.me/");
+                        if (a >= 0) {
+                            bot = botUrl.substring(a + 5);
+                            int q = bot.indexOf('?');
+                            if (q >= 0) bot = bot.substring(0, q);
+                        }
+                    }
+                    if (!bot.isEmpty()) tgUrl = "tg://resolve?domain=" + bot + "&start=login_" + requestId;
+                }
+                String loginCommand = getString(o, "loginCommand");
+                if (loginCommand.isEmpty()) loginCommand = "/start login_" + requestId;
                 long expiresAt = System.currentTimeMillis() + 10 * 60 * 1000L;
                 if (o.has("expiresAt")) {
                     try { expiresAt = java.time.Instant.parse(o.get("expiresAt").getAsString()).toEpochMilli(); } catch (Throwable ignored) {}
                 }
-                AuthFlow flow = new AuthFlow(requestId, pollToken, botUrl, expiresAt);
+                AuthFlow flow = new AuthFlow(requestId, pollToken, botUrl, tgUrl, loginCommand, expiresAt);
                 authFlow = flow;
                 busy = false;
                 setStatus("Откройте Telegram и нажмите Start в боте");
-                openUrl(botUrl);
+                openTelegram(tgUrl.isEmpty() ? botUrl : tgUrl);
                 Thread poller = new Thread(() -> pollTelegramAuth(flow), "OCL-Telegram-Auth");
                 poller.setDaemon(true);
                 poller.start();
@@ -491,7 +510,34 @@ public final class OclCloud {
 
     public static void openAuthUrl() {
         AuthFlow f = authFlow;
-        if (f != null) openUrl(f.botUrl);
+        if (f != null) openTelegram(f.tgUrl.isEmpty() ? f.botUrl : f.tgUrl);
+    }
+
+    /** Открывает Telegram-приложение по tg:// (работает без VPN и браузера), с запасным вариантом через ОС. */
+    private static void openTelegram(String url) {
+        if (url == null || url.isEmpty()) return;
+        runMain(() -> {
+            try {
+                if (url.startsWith("tg://") && openCustomUri(url)) return;
+                net.minecraft.util.Util.getOperatingSystem().open(URI.create(url));
+            } catch (Throwable t) {
+                setStatus("Не удалось открыть Telegram — скопируйте команду и отправьте боту вручную");
+            }
+        });
+    }
+
+    private static boolean openCustomUri(String url) {
+        try {
+            String os = System.getProperty("os.name", "").toLowerCase();
+            ProcessBuilder pb;
+            if (os.contains("win")) pb = new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url);
+            else if (os.contains("mac")) pb = new ProcessBuilder("open", url);
+            else pb = new ProcessBuilder("xdg-open", url);
+            pb.start();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static void cancelTelegramAuth() {
@@ -861,8 +907,20 @@ public final class OclCloud {
         RemoteItem it = catalogById.get(id);
         if (it == null) return "";
         if (it.premium_only) return "Premium";
-        if (it.price_cents > 0) return (it.price_cents / 100) + " ₽";
+        if (it.price_cents > 0) return rub(it.price_cents);
         return "Недоступно";
+    }
+
+    /** Ценник в рублях с пробелами между разрядами: 29900 → «299 ₽», 129900 → «1 299 ₽». */
+    public static String rub(int cents) {
+        long amount = Math.max(0, cents + 50) / 100;
+        String digits = Long.toString(amount);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < digits.length(); i++) {
+            if (i > 0 && (digits.length() - i) % 3 == 0) sb.append(' ');
+            sb.append(digits.charAt(i));
+        }
+        return sb + " ₽";
     }
 
     public static int catalogSize() {

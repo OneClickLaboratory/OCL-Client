@@ -96,17 +96,26 @@ public final class CosmeticsPage extends MenuModel.Page {
                 ctx.drawText(tr, "—", cx + CARD_W / 2 - tr.getWidth("—") / 2, cy + 38, Theme.TEXT_DIM, false);
                 center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
             } else {
-                drawIcon(ctx, it, cx + CARD_W / 2, cy + 10, 0.5f, tab == 1 ? 32 : 64);
+                drawIcon(ctx, it, cx + CARD_W / 2, cy + 12, 0.5f, tab == 1 ? 32 : 64);
                 center(ctx, tr, it.title(), cx, cy + CARD_H - 14, locked ? 0xFF777780 : (sel ? Theme.TEXT : 0xFFB4B4BE));
                 if (locked) {
                     String lock = OclCloud.lockLabel(it.id());
-                    if (!lock.isEmpty()) center(ctx, tr, lock, cx, cy + 4, 0xFFFFB86B);
+                    if (!lock.isEmpty()) {
+                        // Заметный ценник-плашка поверх карточки: «299 ₽» / «Premium».
+                        String txt = tr.trimToWidth(lock, CARD_W - 12);
+                        int bw = tr.getWidth(txt) + 10;
+                        int bx = cx + (CARD_W - bw) / 2;
+                        Render2D.round(ctx, bx - 1, cy + 4, bw + 2, 16, 0xFFFFB86B);
+                        Render2D.round(ctx, bx, cy + 5, bw, 14, 0xF0182029);
+                        ctx.drawText(tr, txt, cx - tr.getWidth(txt) / 2, cy + 8, 0xFFFFC27A, false);
+                    }
                 }
             }
             hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
                 String id = it == null ? "" : it.id();
                 if (it != null && !OclCloud.isUsable(id)) {
-                    note = "Недоступно: " + OclCloud.lockLabel(id) + " — купите на сайте";
+                    String lock = OclCloud.lockLabel(id);
+                    note = "Цена: " + lock + " — купить на сайте";
                     return;
                 }
                 note = "";
