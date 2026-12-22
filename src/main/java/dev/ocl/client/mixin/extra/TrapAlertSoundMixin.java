@@ -19,6 +19,6 @@ public abstract class TrapAlertSoundMixin {
         if (mc.world == null || !mc.isOnThread()) return; // пакет приходит дважды: из сети и из главного потока
         String id = packet.getSound().value().id().getPath();
         TrapAlertModule.onSound(id, packet.getX(), packet.getY(), packet.getZ(), packet.getVolume());
-        FtHelperModule.onSound(id);
+        FtHelperModule.onSound(id, packet.getX(), packet.getY(), packet.getZ(), packet.getPitch(), packet.getVolume());
     }
 }
