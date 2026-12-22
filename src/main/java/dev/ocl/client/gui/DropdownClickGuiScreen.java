@@ -226,6 +226,20 @@ public final class DropdownClickGuiScreen extends ClickGuiScreen {
     }
 
     private void drawToolbar(DrawContext ctx, int mouseX, int mouseY) {
+        // редактор HUD в левом верхнем углу
+        String hudLabel = "Редактор HUD";
+        int hw = 24 + textRenderer.getWidth(hudLabel) + 6;
+        int hx = 6, hy = MENU_Y;
+        boolean hudHov = mouseX >= hx && mouseX < hx + hw && mouseY >= hy && mouseY < hy + MENU_H;
+        Render2D.round(ctx, hx, hy, hw, MENU_H, hudHov ? Theme.ACCENT : 0xE618181E);
+        Render2D.outline(ctx, hx, hy, hw, MENU_H, 0x333A3A55);
+        Icons.draw(ctx, "pencil", hx + 4, hy + (MENU_H - 16) / 2, 16, Theme.TEXT);
+        ctx.drawText(textRenderer, hudLabel, hx + 24, hy + 6, Theme.TEXT, false);
+        hits.add(new Hit(hx, hy, hw, MENU_H, 0, () -> {
+            MenuSoundsModule.fire(MenuSounds.Action.CLICK);
+            if (client != null) client.setScreen(new HudEditorScreen());
+        }));
+
         // меню
         int mw = 176, mx0 = (width - mw) / 2, my0 = MENU_Y;
         boolean hov = mouseX >= mx0 && mouseX < mx0 + mw && mouseY >= my0 && mouseY < my0 + MENU_H;

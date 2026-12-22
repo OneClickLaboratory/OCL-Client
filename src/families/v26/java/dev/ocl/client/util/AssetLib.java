@@ -470,6 +470,28 @@ public final class AssetLib {
         return plan;
     }
 
+    /**
+     * Предметы, у которых ванильная модель в 1.21.4+ ссылается не на одноимённую текстуру:
+     * enchanted_golden_apple использует item/golden_apple. Чтобы выбранная текстура
+     * зачарованного яблока применилась, кладём в пак переопределение модели и item-определения.
+     */
+    private static final Set<String> OWN_TEXTURE_ITEMS = Set.of("enchanted_golden_apple");
+    private static final String ITEM_MODELS = "assets/minecraft/models/item/";
+    private static final String ITEM_DEFS = "assets/minecraft/items/";
+
+    private static Map<String, byte[]> itemModelExtras(String rel) {
+        if (!rel.startsWith("item/") || !rel.endsWith(".png")) return Map.of();
+        String id = rel.substring("item/".length(), rel.length() - ".png".length());
+        if (!OWN_TEXTURE_ITEMS.contains(id)) return Map.of();
+        String tex = "minecraft:item/" + id;
+        String model = "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"" + tex + "\"}}";
+        String def = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"" + tex + "\"}}";
+        Map<String, byte[]> out = new LinkedHashMap<>();
+        out.put(ITEM_MODELS + id + ".json", model.getBytes(StandardCharsets.UTF_8));
+        out.put(ITEM_DEFS + id + ".json", def.getBytes(StandardCharsets.UTF_8));
+        return out;
+    }
+
     private static String sanitize(String name) {
         String s = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
         if (s.length() > 48) s = s.substring(0, 48).trim();
@@ -510,6 +532,9 @@ public final class AssetLib {
                 copied++;
                 byte[] anim = s.read(rel + ".mcmeta");
                 if (anim != null) put(zo, written, TEX + rel + ".mcmeta", anim);
+                for (Map.Entry<String, byte[]> extra : itemModelExtras(rel).entrySet()) {
+                    put(zo, written, extra.getKey(), extra.getValue());
+                }
             }
         }
         if (copied == 0) {
@@ -552,6 +577,9 @@ public final class AssetLib {
             copied++;
             byte[] anim = s.read(rel + ".mcmeta");
             if (anim != null) writeFile(dir.resolve(TEX + rel + ".mcmeta"), anim);
+            for (Map.Entry<String, byte[]> extra : itemModelExtras(rel).entrySet()) {
+                writeFile(dir.resolve(extra.getKey()), extra.getValue());
+            }
         }
         if (copied == 0) {
             deleteTree(dir);

@@ -46,7 +46,12 @@ public final class WorldCompat {
 
     public static void registerWorldEvents() {
         WorldRenderEvents.START.register(c -> ModuleManager.frame());
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ModuleManager::renderWorld);
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(c -> {
+            ModuleManager.renderWorld(c);
+            // В AFTER_TRANSLUCENT общий буфер мира уже сброшен ванилой, поэтому всё,
+            // что модули положили в consumers (полоски, цифры урона, надписи), нужно дорисовать здесь.
+            if (c.consumers() instanceof VertexConsumerProvider.Immediate imm) imm.draw();
+        });
         WorldRenderEvents.BEFORE_ENTITIES.register(dev.ocl.client.module.render.SkyShaderModule::render);
         WorldRenderEvents.END.register(c -> {
             if (MotionBlurModule.INSTANCE != null) MotionBlurModule.INSTANCE.apply();

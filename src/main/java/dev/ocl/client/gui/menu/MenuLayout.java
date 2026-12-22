@@ -121,7 +121,7 @@ public final class MenuLayout {
 
         Group combat = home.group("Бой");
         Tab targets = combat.tab("Цели и урон");
-        targets.sub("Цель").add(m("Target HUD", placed), m("HealthBar", placed), m("Server Ghost", placed), m("Hit Radius", placed));
+        targets.sub("Цель").add(m("HealthBar", placed), m("Server Ghost", placed), m("Hit Radius", placed));
         targets.sub("Попадания").add(m("Цифры урона", placed), m("KillEffect", placed), m("HitColor", placed), m("HitBox", placed));
         Tab defence = combat.tab("Защита");
         defence.sub("Броня").add(m("Armor Forecast", placed), m("Броня: предупреждение", placed), m("ArmorDamage", placed));

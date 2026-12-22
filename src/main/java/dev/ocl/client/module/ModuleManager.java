@@ -95,7 +95,6 @@ import dev.ocl.client.module.pvp.ComboReachHud;
 import dev.ocl.client.module.pvp.CooldownsHud;
 import dev.ocl.client.module.pvp.DamageNumbersModule;
 import dev.ocl.client.module.pvp.HealthBarModule;
-import dev.ocl.client.module.pvp.TargetHud;
 import dev.ocl.client.module.pvp.TotemPopsHud;
 import dev.ocl.client.module.render.CrosshairModule;
 import dev.ocl.client.module.render.CustomCursorModule;
@@ -140,7 +139,6 @@ public final class ModuleManager {
         register(new FriendsModule());
         register(new MusicModule());
         // PvP
-        register(new TargetHud());
         register(new HealthBarModule());
         register(new ComboReachHud());
         register(new TotemPopsHud());
