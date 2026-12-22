@@ -50,7 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class OclCloud {
     /** Адрес Cloudflare Worker. Можно поменять здесь или в config/oclclient/ocl_account.json → apiBase. */
-    public static final String DEFAULT_API_BASE = "https://ocl-cloud.oneclicklabs.workers.dev";
+    public static final String DEFAULT_API_BASE = "https://ocl-cloud.fedorbovin38.workers.dev";
     /** Страница магазина косметики на сайте. */
     public static final String STORE_URL = "https://oneclicklabs.vercel.app/cosmetics.html";
 
