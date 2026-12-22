@@ -37,8 +37,8 @@ public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderSt
     public void render(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light,
                        PlayerEntityRenderState state, float limbAngle, float limbDistance) {
         if (state.invisible) return;
-        if (!(((Object) state) instanceof LocalFlag lf) || !lf.oclIsLocal()) return;
-        Cosmetics.Item it = Cosmetics.bandana();
+        if (!(((Object) state) instanceof LocalFlag lf)) return;
+        Cosmetics.Item it = lf.oclIsLocal() ? Cosmetics.bandana() : Cosmetics.remoteBandana(lf.oclUuid());
         if (it == null) return;
         matrices.push();
         getContextModel().head.rotate(matrices);

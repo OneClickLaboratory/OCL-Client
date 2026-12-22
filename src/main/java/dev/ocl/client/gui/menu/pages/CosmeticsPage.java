@@ -1,5 +1,6 @@
 package dev.ocl.client.gui.menu.pages;
 
+import dev.ocl.client.cloud.OclCloud;
 import dev.ocl.client.util.Compat;
 
 import dev.ocl.client.cosmetics.Cosmetics;
@@ -30,6 +31,7 @@ public final class CosmeticsPage extends MenuModel.Page {
 
     private final List<Hit> hits = new ArrayList<>();
     private int tab; // 0 плащи, 1 банданы, 2 щиты
+    private String note = "";
 
     @Override
     public void render(PageContext c, int mx, int my) {
@@ -55,7 +57,10 @@ public final class CosmeticsPage extends MenuModel.Page {
         equippedRow(ctx, tr, x + 8, ry, LEFT_W - 16, "Плащ", cape, mx, my, () -> Cosmetics.setCape(""));
         equippedRow(ctx, tr, x + 8, ry + 20, LEFT_W - 16, "Бандана", band, mx, my, () -> Cosmetics.setBandana(""));
         equippedRow(ctx, tr, x + 8, ry + 40, LEFT_W - 16, "Щит", shield, mx, my, () -> Cosmetics.setShield(""));
-        ctx.drawText(tr, "Видно только тебе", x + 8, y + ph - 14, 0xFF6E6E78, false);
+        String foot = !note.isEmpty() ? note : (!OclCloud.status().isEmpty() ? OclCloud.status()
+                : (OclCloud.loggedIn() ? "Облако: " + OclCloud.username() : "Видно только тебе"));
+        ctx.drawText(tr, tr.trimToWidth(foot, LEFT_W - 12), x + 8, y + ph - 14,
+                note.isEmpty() ? 0xFF6E6E78 : 0xFFFFB86B, false);
 
         // ---------- правая часть: выбор ----------
         int rx = x + LEFT_W + 10, rw = w - LEFT_W - 10;
@@ -69,7 +74,7 @@ public final class CosmeticsPage extends MenuModel.Page {
             if (sel) ctx.fill(tx + 2, y + 16, tx + tw - 2, y + 18, Theme.ACCENT);
             ctx.drawText(tr, tabs[i], tx + 10, y + 5, sel ? Theme.TEXT : Theme.TEXT_DIM, false);
             int idx = i;
-            hits.add(new Hit(tx, y, tw, 18, () -> tab = idx));
+            hits.add(new Hit(tx, y, tw, 18, () -> { tab = idx; note = ""; }));
             tx += tw + 4;
         }
 
@@ -84,6 +89,7 @@ public final class CosmeticsPage extends MenuModel.Page {
             Cosmetics.Item it = i < 0 ? null : items.get(i);
             boolean sel = it == null ? cur == null : cur != null && cur.id().equals(it.id());
             boolean hov = mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H;
+            boolean locked = it != null && !OclCloud.isUsable(it.id());
             Render2D.round(ctx, cx, cy, CARD_W, CARD_H, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
             if (sel) ctx.fill(cx, cy + 4, cx + 2, cy + CARD_H - 4, Theme.ACCENT);
             if (it == null) {
@@ -91,10 +97,19 @@ public final class CosmeticsPage extends MenuModel.Page {
                 center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
             } else {
                 drawIcon(ctx, it, cx + CARD_W / 2, cy + 10, 0.5f, tab == 1 ? 32 : 64);
-                center(ctx, tr, it.title(), cx, cy + CARD_H - 14, sel ? Theme.TEXT : 0xFFB4B4BE);
+                center(ctx, tr, it.title(), cx, cy + CARD_H - 14, locked ? 0xFF777780 : (sel ? Theme.TEXT : 0xFFB4B4BE));
+                if (locked) {
+                    String lock = OclCloud.lockLabel(it.id());
+                    if (!lock.isEmpty()) center(ctx, tr, lock, cx, cy + 4, 0xFFFFB86B);
+                }
             }
             hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
                 String id = it == null ? "" : it.id();
+                if (it != null && !OclCloud.isUsable(id)) {
+                    note = "Недоступно: " + OclCloud.lockLabel(id) + " — купите на сайте";
+                    return;
+                }
+                note = "";
                 if (tab == 0) Cosmetics.setCape(sel ? "" : id); else if (tab == 1) Cosmetics.setBandana(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
             }));
         }

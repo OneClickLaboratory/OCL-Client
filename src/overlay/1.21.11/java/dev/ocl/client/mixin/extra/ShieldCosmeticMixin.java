@@ -36,7 +36,7 @@ public class ShieldCosmeticMixin {
     private void ocl$shield(@Coerce Object data, @Coerce Object mode, MatrixStack matrices, OrderedRenderCommandQueue queue,
                             int light, int overlay, boolean glint, int outlineColor, CallbackInfo ci) {
         ShieldStatusHud.shieldModelBegin();
-        Cosmetics.Item it = Cosmetics.shield();
+        Cosmetics.Item it = Cosmetics.shieldForContext();
         if (it == null) return;
         try {
             ShieldDraw.draw(it, matrices, queue, light, overlay, glint);

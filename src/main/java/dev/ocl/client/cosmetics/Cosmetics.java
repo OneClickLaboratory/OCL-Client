@@ -5,26 +5,51 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.util.Identifier;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
-/** Косметика: каталог плащей, бандан и щитов и то, что сейчас надето (config/oclclient/cosmetics.json). Видна только у тебя. */
+/**
+ * Косметика: каталог плащей, бандан и щитов и то, что сейчас надето.
+ * Локальный выбор хранится в config/oclclient/cosmetics.json, а при входе в OCL-аккаунт
+ * синхронизируется с облаком (облачные предметы приходят из каталога).
+ */
 public final class Cosmetics {
     /** texture — текстура на модель; icon — картинка для меню (iconW×iconH пикселей). */
     public record Item(String id, String title, Identifier texture, Identifier icon, int iconW, int iconH) {}
 
+    /** Набор косметики другого игрока (id предметов по слотам; "" — пусто). */
+    public static final class Equipped {
+        public final String cape, bandana, shield;
+        public Equipped(String cape, String bandana, String shield) {
+            this.cape = cape == null ? "" : cape;
+            this.bandana = bandana == null ? "" : bandana;
+            this.shield = shield == null ? "" : shield;
+        }
+    }
+
     private static Identifier tex(String path) { return Identifier.of("oclclient", "textures/cosmetics/" + path); }
 
-    public static final List<Item> CAPES = List.of(
-            new Item("usa", "Флаг США", tex("cape_usa.png"), tex("icons/cape_usa.png"), 80, 128),
-            new Item("white", "Белый", tex("cape_white.png"), tex("icons/cape_white.png"), 80, 128));
+    private static final List<Item> BUNDLED_CAPES = List.of(
+            new Item("cape_usa", "Флаг США", tex("cape_usa.png"), tex("icons/cape_usa.png"), 80, 128),
+            new Item("cape_white", "Белый", tex("cape_white.png"), tex("icons/cape_white.png"), 80, 128));
 
-    public static final List<Item> BANDANAS = List.of(
-            new Item("usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64),
-            new Item("white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64));
+    private static final List<Item> BUNDLED_BANDANAS = List.of(
+            new Item("bandana_usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64),
+            new Item("bandana_white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64));
 
-    public static final List<Item> SHIELDS = List.of(
-            new Item("white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128),
-            new Item("usa", "Флаг США", tex("shield_usa.png"), tex("icons/shield_usa.png"), 80, 128));
+    private static final List<Item> BUNDLED_SHIELDS = List.of(
+            new Item("shield_white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128),
+            new Item("shield_usa", "Флаг США", tex("shield_usa.png"), tex("icons/shield_usa.png"), 80, 128));
+
+    /** Актуальные списки предметов (встроенные + загруженные из облака). Меняются только в главном потоке. */
+    public static List<Item> CAPES = new ArrayList<>(BUNDLED_CAPES);
+    public static List<Item> BANDANAS = new ArrayList<>(BUNDLED_BANDANAS);
+    public static List<Item> SHIELDS = new ArrayList<>(BUNDLED_SHIELDS);
 
     private static final class State {
         String cape = "";
@@ -33,36 +58,196 @@ public final class Cosmetics {
     }
 
     private static State state;
+    private static Runnable changeListener;
+    private static volatile Map<String, Equipped> remote = Map.of();
+    private static final ThreadLocal<Deque<String>> SHIELD_CTX = ThreadLocal.withInitial(ArrayDeque::new);
 
     private Cosmetics() {}
+
+    public static synchronized void setChangeListener(Runnable listener) {
+        changeListener = listener;
+    }
 
     private static State st() {
         if (state == null) {
             state = DataStore.load("cosmetics.json", State.class, new State());
+            if (state == null) state = new State();
             if (state.cape == null) state.cape = "";
             if (state.bandana == null) state.bandana = "";
             if (state.shield == null) state.shield = "";
+            String c = normalizeId("cape", state.cape);
+            String b = normalizeId("bandana", state.bandana);
+            String s = normalizeId("shield", state.shield);
+            if (!c.equals(state.cape) || !b.equals(state.bandana) || !s.equals(state.shield)) {
+                state.cape = c;
+                state.bandana = b;
+                state.shield = s;
+                DataStore.save("cosmetics.json", state);
+            }
         }
         return state;
     }
 
+    /** Старые id без слота (usa/white) превращаются в cape_usa, bandana_white и т.п. */
+    public static String normalizeId(String slot, String id) {
+        String v = id == null ? "" : id.trim().toLowerCase(Locale.ROOT);
+        if (v.isEmpty()) return "";
+        if ("usa".equals(v) || "white".equals(v)) return slot + "_" + v;
+        return v;
+    }
+
     private static Item find(List<Item> list, String id) {
+        if (id == null || id.isEmpty()) return null;
         for (Item i : list) if (i.id().equals(id)) return i;
         return null;
     }
+
+    public static String equippedCapeId() { return st().cape; }
+    public static String equippedBandanaId() { return st().bandana; }
+    public static String equippedShieldId() { return st().shield; }
 
     public static Item cape() { return find(CAPES, st().cape); }
     public static Item bandana() { return find(BANDANAS, st().bandana); }
     public static Item shield() { return find(SHIELDS, st().shield); }
 
-    public static void setCape(String id) { st().cape = id == null ? "" : id; DataStore.save("cosmetics.json", st()); }
-    public static void setShield(String id) { st().shield = id == null ? "" : id; DataStore.save("cosmetics.json", st()); }
-    public static void setBandana(String id) { st().bandana = id == null ? "" : id; DataStore.save("cosmetics.json", st()); }
+    public static Item capeById(String id) { return find(CAPES, normalizeId("cape", id)); }
+    public static Item bandanaById(String id) { return find(BANDANAS, normalizeId("bandana", id)); }
+    public static Item shieldById(String id) { return find(SHIELDS, normalizeId("shield", id)); }
 
-    /** Плащ для подмены в SkinTextures: только для своего игрока. */
+    private static void changed() {
+        Runnable l = changeListener;
+        if (l != null) {
+            try { l.run(); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static void setCape(String id) {
+        String v = normalizeId("cape", id);
+        if (v.equals(st().cape)) return;
+        st().cape = v;
+        DataStore.save("cosmetics.json", st());
+        changed();
+    }
+
+    public static void setBandana(String id) {
+        String v = normalizeId("bandana", id);
+        if (v.equals(st().bandana)) return;
+        st().bandana = v;
+        DataStore.save("cosmetics.json", st());
+        changed();
+    }
+
+    public static void setShield(String id) {
+        String v = normalizeId("shield", id);
+        if (v.equals(st().shield)) return;
+        st().shield = v;
+        DataStore.save("cosmetics.json", st());
+        changed();
+    }
+
+    /** Применить набор с сервера без обратной отправки в облако. */
+    public static void applyCloudEquipped(String cape, String bandana, String shield) {
+        State s = st();
+        String c = normalizeId("cape", cape);
+        String b = normalizeId("bandana", bandana);
+        String sh = normalizeId("shield", shield);
+        if (c.equals(s.cape) && b.equals(s.bandana) && sh.equals(s.shield)) return;
+        s.cape = c;
+        s.bandana = b;
+        s.shield = sh;
+        DataStore.save("cosmetics.json", s);
+    }
+
+    /** Обновить облачные (не встроенные) предметы каталога. Вызывается в главном потоке. */
+    public static void setCloudItems(List<Item> capes, List<Item> bandanas, List<Item> shields) {
+        List<Item> c = new ArrayList<>(BUNDLED_CAPES);
+        List<Item> b = new ArrayList<>(BUNDLED_BANDANAS);
+        List<Item> s = new ArrayList<>(BUNDLED_SHIELDS);
+        if (capes != null) c.addAll(capes);
+        if (bandanas != null) b.addAll(bandanas);
+        if (shields != null) s.addAll(shields);
+        CAPES = c;
+        BANDANAS = b;
+        SHIELDS = s;
+    }
+
+    public static List<Item> itemsForSlot(String slot) {
+        if ("cape".equals(slot)) return CAPES;
+        if ("bandana".equals(slot)) return BANDANAS;
+        if ("shield".equals(slot)) return SHIELDS;
+        return List.of();
+    }
+
+    /** Плащ для подмены в SkinTextures: свой — локальный выбор, чужой — из облака. */
     public static Identifier capeTextureFor(AbstractClientPlayerEntity p) {
-        if (p == null || p != MinecraftClient.getInstance().player) return null;
-        Item c = cape();
+        if (p == null) return null;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        Item c = p == mc.player ? cape() : remoteCape(p.getUuid().toString());
         return c == null ? null : c.texture();
+    }
+
+    // ------------------------------------------------------------ облачная косметика других игроков
+
+    public static void setRemotePlayers(Map<String, Equipped> map) {
+        if (map == null || map.isEmpty()) {
+            remote = Map.of();
+            return;
+        }
+        Map<String, Equipped> copy = new HashMap<>();
+        for (Map.Entry<String, Equipped> e : map.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null) continue;
+            copy.put(e.getKey().toLowerCase(Locale.ROOT), e.getValue());
+        }
+        remote = Map.copyOf(copy);
+    }
+
+    public static void clearRemotePlayers() {
+        remote = Map.of();
+    }
+
+    private static Equipped remoteFor(String uuid) {
+        if (uuid == null || uuid.isEmpty()) return null;
+        return remote.get(uuid.toLowerCase(Locale.ROOT));
+    }
+
+    public static Item remoteCape(String uuid) {
+        Equipped e = remoteFor(uuid);
+        return e == null ? null : capeById(e.cape);
+    }
+
+    public static Item remoteBandana(String uuid) {
+        Equipped e = remoteFor(uuid);
+        return e == null ? null : bandanaById(e.bandana);
+    }
+
+    public static Item remoteShield(String uuid) {
+        Equipped e = remoteFor(uuid);
+        return e == null ? null : shieldById(e.shield);
+    }
+
+    // ------------------------------------------------------------ контекст щита во время рендера игрока
+
+    /** Сентинел: сейчас рисуется не игрок (моб, стойка и т.п.) — косметический щит не подменяем. */
+    public static final String NO_COSMETIC = "\u0000ocl_none";
+
+    /** key: "" — локальный игрок, uuid — другой игрок, NO_COSMETIC — не игрок. */
+    public static void enterShieldContext(String key) {
+        SHIELD_CTX.get().push(key == null ? "" : key);
+    }
+
+    public static void exitShieldContext() {
+        Deque<String> d = SHIELD_CTX.get();
+        if (!d.isEmpty()) d.pop();
+        if (d.isEmpty()) SHIELD_CTX.remove();
+    }
+
+    /** Щит для текущего рендера: вне контекста игрока (первое лицо) — свой, в контексте другого — его облачный. */
+    public static Item shieldForContext() {
+        Deque<String> d = SHIELD_CTX.get();
+        if (d.isEmpty()) return shield();
+        String ctx = d.peek();
+        if (NO_COSMETIC.equals(ctx)) return null;
+        if (ctx.isEmpty()) return shield();
+        return remoteShield(ctx);
     }
 }

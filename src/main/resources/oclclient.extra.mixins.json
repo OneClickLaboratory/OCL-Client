@@ -29,6 +29,7 @@
     "ClientPlayerInteractionManagerMixin",
     "PlayerEntityRenderStateMixin",
     "PlayerEntityRendererMixin",
+    "LivingEntityRendererMixin",
     "HeldItemFeatureRendererMixin",
     "ItemRenderStateAccessor",
     "LayerRenderStateAccessor",

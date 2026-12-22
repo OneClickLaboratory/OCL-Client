@@ -22,6 +22,7 @@ public class PlayerEntityRendererMixin {
     private void ocl$markLocal(AbstractClientPlayerEntity player, PlayerEntityRenderState state, float tickDelta, CallbackInfo ci) {
         if (((Object) state) instanceof LocalFlag lf) {
             lf.oclSetLocal(player == MinecraftClient.getInstance().player);
+            lf.oclSetUuid(player.getUuid().toString());
             lf.oclSetColorKey(player.getUuid().hashCode());
             lf.oclSetFriendArmor(dev.ocl.client.module.player.FriendsModule.armorFor(player.getName().getString()));
         }

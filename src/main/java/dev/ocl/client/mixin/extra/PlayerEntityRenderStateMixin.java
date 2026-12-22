@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 @Mixin(PlayerEntityRenderState.class)
 public class PlayerEntityRenderStateMixin implements LocalFlag, BackItems, HeldAppleState {
     private boolean oclLocal;
+    private String oclUuid = "";
     private int oclColorKey;
     private int oclFriendArmor;
     private ItemRenderState[] oclBack;
@@ -21,6 +22,8 @@ public class PlayerEntityRenderStateMixin implements LocalFlag, BackItems, HeldA
 
     @Override public boolean oclIsLocal() { return oclLocal; }
     @Override public void oclSetLocal(boolean v) { oclLocal = v; }
+    @Override public String oclUuid() { return oclUuid == null ? "" : oclUuid; }
+    @Override public void oclSetUuid(String uuid) { oclUuid = uuid == null ? "" : uuid; }
     @Override public int oclColorKey() { return oclColorKey; }
     @Override public void oclSetColorKey(int k) { oclColorKey = k; }
     @Override public int oclFriendArmor() { return oclFriendArmor; }

@@ -57,6 +57,7 @@ public class OCLClient implements ClientModInitializer {
         WaypointManager.load();
         dev.ocl.client.script.ScriptManager.init();
         ConfigManager.load();
+        dev.ocl.client.cloud.OclCloud.init();
 
         // Offline-аккаунты: при запуске возвращаем последний выбранный ник.
         ClientLifecycleEvents.CLIENT_STARTED.register(client ->
@@ -113,6 +114,7 @@ public class OCLClient implements ClientModInitializer {
                 CombatTracker.tick();
                 ModuleManager.tick();
             }
+            dev.ocl.client.cloud.OclCloud.tick(client);
         });
 
         HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
@@ -143,6 +145,7 @@ public class OCLClient implements ClientModInitializer {
             dev.ocl.client.config.AutoConfig.onLeave();
             dev.ocl.client.module.misc.AutoLoginModule.onLeaveEvent();
             dev.ocl.client.module.misc.AutoCaptchaModule.onLeaveEvent();
+            dev.ocl.client.cloud.OclCloud.onDisconnect();
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> {
@@ -158,6 +161,7 @@ public class OCLClient implements ClientModInitializer {
             if (captcha != null) captcha.shutdown();
             dev.ocl.client.script.ScriptManager.shutdown();
             dev.ocl.client.multi.MultiInstanceManager.shutdown();
+            dev.ocl.client.cloud.OclCloud.shutdown();
             ConfigManager.save();
         });
     }

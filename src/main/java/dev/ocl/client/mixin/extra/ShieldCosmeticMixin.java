@@ -24,7 +24,7 @@ public class ShieldCosmeticMixin {
     private void ocl$shield(@Coerce Object data, @Coerce Object mode, MatrixStack matrices, VertexConsumerProvider vcp,
                             int light, int overlay, boolean glint, CallbackInfo ci) {
         ShieldStatusHud.shieldModelBegin();
-        Cosmetics.Item it = Cosmetics.shield();
+        Cosmetics.Item it = Cosmetics.shieldForContext();
         if (it == null) return;
         try {
             matrices.push();

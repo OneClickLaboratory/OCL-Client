@@ -32,6 +32,7 @@ public class PlayerEntityRendererMixin {
         if (((Object) state) instanceof LocalFlag lf) {
             lf.oclSetLocal(player == MinecraftClient.getInstance().player);
             if (player instanceof net.minecraft.entity.Entity pe) {
+                lf.oclSetUuid(pe.getUuid().toString());
                 lf.oclSetColorKey(pe.getUuid().hashCode());
                 lf.oclSetFriendArmor(dev.ocl.client.module.player.FriendsModule.armorFor(pe.getName().getString()));
             }
