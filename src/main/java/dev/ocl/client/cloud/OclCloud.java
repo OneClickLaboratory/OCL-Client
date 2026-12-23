@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -75,6 +76,7 @@ public final class OclCloud {
         public String premiumUntil = "";
         public boolean premiumActive = false;
         public List<String> owned = new ArrayList<>();
+        public String installId = "";
         public String mcUuid = "";
         public String mcUsername = "";
         public String equippedCape = "";
@@ -177,6 +179,7 @@ public final class OclCloud {
     private static volatile String retryPayload;
     private static volatile long retryAfter;
     private static volatile long nextLinkAttemptAt;
+    private static volatile long nextHeartbeatAt;
 
     private static ScheduledExecutorService exec;
     private static final AtomicBoolean catalogBusy = new AtomicBoolean();
@@ -211,6 +214,7 @@ public final class OclCloud {
                     if (s.tier == null || s.tier.isEmpty()) s.tier = "free";
                     if (s.premiumUntil == null) s.premiumUntil = "";
                     if (s.owned == null) s.owned = new ArrayList<>();
+                    if (s.installId == null) s.installId = "";
                     if (s.mcUuid == null) s.mcUuid = "";
                     if (s.mcUsername == null) s.mcUsername = "";
                     if (s.equippedCape == null) s.equippedCape = "";
@@ -361,6 +365,10 @@ public final class OclCloud {
         if (initialized) return;
         initialized = true;
         State s = st();
+        if (s.installId == null || s.installId.isEmpty()) {
+            s.installId = UUID.randomUUID().toString();
+            saveState();
+        }
         if (!s.equippedCape.isEmpty() || !s.equippedBandana.isEmpty() || !s.equippedShield.isEmpty()) {
             lastEquippedPayload = s.equippedCape + "|" + s.equippedBandana + "|" + s.equippedShield;
         }
@@ -383,9 +391,32 @@ public final class OclCloud {
         refreshCatalogAsync();
     }
 
+    private static void maybeHeartbeat(MinecraftClient mc) {
+        long now = System.currentTimeMillis();
+        if (now < nextHeartbeatAt) return;
+        nextHeartbeatAt = now + 45_000L;
+        final String uuid = mc.player.getUuid().toString();
+        final String name = mc.player.getName().getString();
+        final String installId = st().installId == null ? "" : st().installId;
+        final String bearer = loggedIn() ? token() : null;
+        exec().execute(() -> {
+            try {
+                JsonObject body = new JsonObject();
+                body.addProperty("uuid", uuid);
+                body.addProperty("username", name);
+                body.addProperty("installId", installId);
+                send("POST", "/api/client/heartbeat", GSON.toJson(body), bearer);
+            } catch (Throwable ignored) {
+                // Присутствие в сети не должно мешать игре; следующая попытка через 45 секунд.
+            }
+        });
+    }
+
     /** Вызывается каждый тик клиента (главный поток). */
     public static void tick(MinecraftClient mc) {
         if (mc == null || mc.world == null || mc.player == null) return;
+
+        maybeHeartbeat(mc);
 
         List<String> ids = new ArrayList<>();
         for (AbstractClientPlayerEntity p : mc.world.getPlayers()) {
