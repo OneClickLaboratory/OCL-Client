@@ -44,15 +44,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Облачный аккаунт OCL (Cloudflare Worker): вход через Telegram-бота, каталог косметики,
+ * Облачный аккаунт OCL (сайт и API на SpaceWeb): вход через Telegram-бота, каталог косметики,
  * привязка Minecraft-профиля, синхронизация надетой косметики и её отображение у других игроков.
  * Все сетевые запросы идут в фоне; состояние хранится в config/oclclient/ocl_account.json.
  */
 public final class OclCloud {
-    /** Адрес Cloudflare Worker. Можно поменять здесь или в config/oclclient/ocl_account.json → apiBase. */
-    public static final String DEFAULT_API_BASE = "https://ocl-cloud.fedorbovin38.workers.dev";
-    /** Страница магазина косметики на сайте. */
-    public static final String STORE_URL = "https://oneclicklabs.vercel.app/cosmetics.html";
+    /** Адрес сайта и API. Можно поменять здесь или в config/oclclient/ocl_account.json → apiBase. */
+    public static final String DEFAULT_API_BASE = "http://fedorbovin.temp.swtest.ru";
 
     private static final String STATE_FILE = "ocl_account.json";
     private static final String CATALOG_FILE = "ocl_catalog.json";
@@ -258,7 +256,7 @@ public final class OclCloud {
     public static boolean busy() { return busy; }
     public static AuthFlow authFlow() { return authFlow; }
     public static String apiBaseUrl() { return apiBase(); }
-    public static String storeUrl() { return STORE_URL; }
+    public static String storeUrl() { return apiBase() + "/cosmetics.html"; }
 
     public static boolean premiumActive() {
         State s = st();
@@ -374,7 +372,7 @@ public final class OclCloud {
         }
         exec().scheduleWithFixedDelay(OclCloud::scheduledMeRefresh, 90, 90, TimeUnit.SECONDS);
         exec().scheduleWithFixedDelay(OclCloud::scheduledCatalogRefresh, 300, 300, TimeUnit.SECONDS);
-        exec().scheduleWithFixedDelay(OclCloud::scheduledRemoteRefresh, 3, 3, TimeUnit.SECONDS);
+        exec().scheduleWithFixedDelay(OclCloud::scheduledRemoteRefresh, 10, 10, TimeUnit.SECONDS);
     }
 
     private static void scheduledMeRefresh() {
