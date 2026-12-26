@@ -27,7 +27,18 @@ public final class CosmeticsPage extends MenuModel.Page {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    private static final int LEFT_W = 130, CARD_W = 72, CARD_H = 96, GAP = 8;
+    private static final int LEFT_W = 130, CARD_W = 72, CARD_H = 96, GAP = 8, TIER_STRIP = 4;
+    private static final int TIER_GOLD = 0xFFF2C94C, TIER_DIAMOND = 0xFF7DD3FC, TIER_AMETHYST = 0xFFC084FC;
+
+    private static int tierColor(int level) {
+        if (level == 2) return TIER_DIAMOND;
+        if (level == 3) return TIER_AMETHYST;
+        return TIER_GOLD;
+    }
+
+    private static int dimColor(int argb) {
+        return (argb & 0x00FFFFFF) | 0xB3000000;
+    }
 
     private final List<Hit> hits = new ArrayList<>();
     private int tab; // 0 плащи, 1 банданы, 2 щиты
@@ -58,7 +69,10 @@ public final class CosmeticsPage extends MenuModel.Page {
         equippedRow(ctx, tr, x + 8, ry + 20, LEFT_W - 16, "Бандана", band, mx, my, () -> Cosmetics.setBandana(""));
         equippedRow(ctx, tr, x + 8, ry + 40, LEFT_W - 16, "Щит", shield, mx, my, () -> Cosmetics.setShield(""));
         String foot = !note.isEmpty() ? note : (!OclCloud.status().isEmpty() ? OclCloud.status()
-                : (OclCloud.loggedIn() ? "Облако: " + OclCloud.username() : "Видно только тебе"));
+                : (OclCloud.loggedIn()
+                        ? (OclCloud.premiumActive() ? OclCloud.premiumTierLabel() + " • " + OclCloud.username()
+                                : "Без подписки • " + OclCloud.username())
+                        : "Вход через OCL-аккаунт"));
         ctx.drawText(tr, tr.trimToWidth(foot, LEFT_W - 12), x + 8, y + ph - 14,
                 note.isEmpty() ? 0xFF6E6E78 : 0xFFFFB86B, false);
 
@@ -82,6 +96,8 @@ public final class CosmeticsPage extends MenuModel.Page {
         Cosmetics.Item cur = tab == 0 ? cape : tab == 1 ? band : shield;
         int perRow = Math.max(1, (rw + GAP) / (CARD_W + GAP));
         int gy = y + 28;
+        int screenW = MinecraftClient.getInstance().getWindow().getScaledWidth();
+        String hoverHint = "";
         for (int i = -1; i < items.size(); i++) {
             int n = i + 1;
             int cx = rx + (n % perRow) * (CARD_W + GAP);
@@ -90,37 +106,53 @@ public final class CosmeticsPage extends MenuModel.Page {
             boolean sel = it == null ? cur == null : cur != null && cur.id().equals(it.id());
             boolean hov = mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H;
             boolean locked = it != null && !OclCloud.isUsable(it.id());
+            int tier = it == null ? 0 : OclCloud.itemTierLevel(it.id());
             Render2D.round(ctx, cx, cy, CARD_W, CARD_H, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
-            if (sel) ctx.fill(cx, cy + 4, cx + 2, cy + CARD_H - 4, Theme.ACCENT);
+            if (it != null) {
+                Render2D.round(ctx, cx, cy, TIER_STRIP, CARD_H, locked ? dimColor(tierColor(tier)) : tierColor(tier));
+            }
             if (it == null) {
                 ctx.drawText(tr, "—", cx + CARD_W / 2 - tr.getWidth("—") / 2, cy + 38, Theme.TEXT_DIM, false);
                 center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
             } else {
-                drawIcon(ctx, it, cx + CARD_W / 2, cy + 12, 0.5f, tab == 1 ? 32 : 64);
-                center(ctx, tr, it.title(), cx, cy + CARD_H - 14, locked ? 0xFF777780 : (sel ? Theme.TEXT : 0xFFB4B4BE));
+                drawIcon(ctx, it, cx + CARD_W / 2, cy + 14, 0.5f, tab == 1 ? 32 : 64);
                 if (locked) {
-                    String lock = OclCloud.lockLabel(it.id());
-                    if (!lock.isEmpty()) {
-                        // Заметный ценник-плашка поверх карточки: «299 ₽» / «Premium».
-                        String txt = tr.trimToWidth(lock, CARD_W - 12);
-                        int bw = tr.getWidth(txt) + 10;
-                        int bx = cx + (CARD_W - bw) / 2;
-                        Render2D.round(ctx, bx - 1, cy + 4, bw + 2, 16, 0xFFFFB86B);
-                        Render2D.round(ctx, bx, cy + 5, bw, 14, 0xF0182029);
-                        ctx.drawText(tr, txt, cx - tr.getWidth(txt) / 2, cy + 8, 0xFFFFC27A, false);
-                    }
+                    // Затемнение заблокированной карточки (на ховере чуть слабее), как .item.locked на сайте.
+                    ctx.fill(cx + TIER_STRIP, cy + 1, cx + CARD_W - 1, cy + CARD_H - 1, hov ? 0x40000000 : 0x59000000);
                 }
+                String tierTxt = OclCloud.itemTierLabel(it.id());
+                if (!tierTxt.isEmpty()) {
+                    String tt = tr.trimToWidth(tierTxt, CARD_W - TIER_STRIP - 6);
+                    ctx.drawText(tr, tt, cx + TIER_STRIP + (CARD_W - TIER_STRIP - tr.getWidth(tt)) / 2, cy + 3,
+                            locked ? 0xFF8A8A94 : tierColor(tier), false);
+                }
+                center(ctx, tr, it.title(), cx, cy + CARD_H - 14, locked ? 0xFF777780 : (sel ? Theme.TEXT : 0xFFB4B4BE));
+                if (hov && locked) {
+                    String hint = OclCloud.lockHint(it.id());
+                    if (!hint.isEmpty()) hoverHint = hint;
+                }
+            }
+            int selLeft = it == null ? cx : cx + TIER_STRIP;
+            if (sel) {
+                if (it == null) ctx.fill(cx, cy, cx + 1, cy + CARD_H, Theme.ACCENT);
+                ctx.fill(selLeft, cy, cx + CARD_W, cy + 1, Theme.ACCENT);
+                ctx.fill(selLeft, cy + CARD_H - 1, cx + CARD_W, cy + CARD_H, Theme.ACCENT);
+                ctx.fill(cx + CARD_W - 1, cy, cx + CARD_W, cy + CARD_H, Theme.ACCENT);
             }
             hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
                 String id = it == null ? "" : it.id();
-                if (it != null && !OclCloud.isUsable(id)) {
-                    String lock = OclCloud.lockLabel(id);
-                    note = "Цена: " + lock + " — купить на сайте";
+                if (it != null && !sel && !OclCloud.isUsable(id)) {
+                    note = OclCloud.itemPremiumOnly(id)
+                            ? "Нужен " + OclCloud.itemTierLabel(id)
+                            : OclCloud.lockHint(id);
                     return;
                 }
                 note = "";
                 if (tab == 0) Cosmetics.setCape(sel ? "" : id); else if (tab == 1) Cosmetics.setBandana(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
             }));
+        }
+        if (!hoverHint.isEmpty()) {
+            Render2D.tooltip(ctx, tr, hoverHint, mx, my, screenW);
         }
     }
 

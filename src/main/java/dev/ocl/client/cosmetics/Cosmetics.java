@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Косметика: каталог плащей, бандан и щитов и то, что сейчас надето.
@@ -19,8 +21,8 @@ import java.util.Map;
  * синхронизируется с облаком (облачные предметы приходят из каталога).
  */
 public final class Cosmetics {
-    /** texture — текстура на модель; icon — картинка для меню (iconW×iconH пикселей). */
-    public record Item(String id, String title, Identifier texture, Identifier icon, int iconW, int iconH) {}
+    /** texture — текстура на модель; icon — картинка для меню (iconW×iconH пикселей); tier — Tier Ⅰ–Ⅲ; premiumOnly — по подписке/покупке. */
+    public record Item(String id, String title, Identifier texture, Identifier icon, int iconW, int iconH, int tier, boolean premiumOnly) {}
 
     /** Набор косметики другого игрока (id предметов по слотам; "" — пусто). */
     public static final class Equipped {
@@ -35,16 +37,21 @@ public final class Cosmetics {
     private static Identifier tex(String path) { return Identifier.of("oclclient", "textures/cosmetics/" + path); }
 
     private static final List<Item> BUNDLED_CAPES = List.of(
-            new Item("cape_usa", "Флаг США", tex("cape_usa.png"), tex("icons/cape_usa.png"), 80, 128),
-            new Item("cape_white", "Белый", tex("cape_white.png"), tex("icons/cape_white.png"), 80, 128));
+            new Item("cape_usa", "Флаг США", tex("cape_usa.png"), tex("icons/cape_usa.png"), 80, 128, 1, true),
+            new Item("cape_white", "Белый", tex("cape_white.png"), tex("icons/cape_white.png"), 80, 128, 1, true),
+            new Item("cape_gold", "Золотой", tex("cape_gold.png"), tex("icons/cape_gold.png"), 80, 128, 1, true),
+            new Item("cape_aurora", "Северное сияние", tex("anim/cape_aurora_0.png"), tex("icons/cape_aurora.png"), 80, 128, 3, true));
 
     private static final List<Item> BUNDLED_BANDANAS = List.of(
-            new Item("bandana_usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64),
-            new Item("bandana_white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64));
+            new Item("bandana_usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64, 1, true),
+            new Item("bandana_white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64, 1, true),
+            new Item("bandana_diamond", "Алмазная", tex("bandana_diamond.png"), tex("icons/bandana_diamond.png"), 128, 64, 2, true));
 
     private static final List<Item> BUNDLED_SHIELDS = List.of(
-            new Item("shield_white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128),
-            new Item("shield_usa", "Флаг США", tex("shield_usa.png"), tex("icons/shield_usa.png"), 80, 128));
+            new Item("shield_white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128, 1, true),
+            new Item("shield_usa", "Флаг США", tex("shield_usa.png"), tex("icons/shield_usa.png"), 80, 128, 1, true),
+            new Item("shield_amethyst", "Аметистовый", tex("shield_amethyst.png"), tex("icons/shield_amethyst.png"), 80, 128, 3, true),
+            new Item("shield_aurora", "Сияние Авроры", tex("anim/shield_aurora_0.png"), tex("icons/shield_aurora.png"), 80, 128, 3, true));
 
     /** Актуальные списки предметов (встроенные + загруженные из облака). Меняются только в главном потоке. */
     public static List<Item> CAPES = new ArrayList<>(BUNDLED_CAPES);
@@ -114,6 +121,51 @@ public final class Cosmetics {
     public static Item bandanaById(String id) { return find(BANDANAS, normalizeId("bandana", id)); }
     public static Item shieldById(String id) { return find(SHIELDS, normalizeId("shield", id)); }
 
+    /** Найти предмет каталога по точному id в любом слоте. */
+    public static Item byId(String id) {
+        if (id == null || id.isEmpty()) return null;
+        Item it = find(CAPES, id);
+        if (it == null) it = find(BANDANAS, id);
+        if (it == null) it = find(SHIELDS, id);
+        return it;
+    }
+
+    /** Встроенный (локальный) предмет мода — его ресурсы лежат в jar, а не скачиваются из облака. */
+    public static boolean isBundled(String id) {
+        if (id == null || id.isEmpty()) return false;
+        return find(BUNDLED_CAPES, id) != null
+                || find(BUNDLED_BANDANAS, id) != null
+                || find(BUNDLED_SHIELDS, id) != null;
+    }
+
+    /** Покадровая анимация новых предметов Tier 3: 8 кадров PNG с шагом 140 мс (textures/cosmetics/anim/{id}_{0..7}.png). */
+    public static final int ANIM_FRAMES = 8;
+    public static final long ANIM_FRAME_MS = 140L;
+    private static final Set<String> ANIMATED = Set.of("cape_aurora", "shield_aurora");
+    private static final Map<String, Identifier> FRAME_IDS = new ConcurrentHashMap<>();
+
+    public static boolean isAnimated(String id) {
+        return id != null && ANIMATED.contains(id);
+    }
+
+    /** Текущая текстура предмета с учётом анимации (для обычных предметов — его постоянная текстура). */
+    public static Identifier textureFor(Item it) {
+        return textureFor(it, System.currentTimeMillis());
+    }
+
+    public static Identifier textureFor(Item it, long timeMs) {
+        if (it == null) return null;
+        if (!isAnimated(it.id())) return it.texture();
+        int frame = (int) ((timeMs / ANIM_FRAME_MS) % ANIM_FRAMES);
+        if (frame < 0) frame += ANIM_FRAMES;
+        String key = it.id() + "_" + frame;
+        Identifier cached = FRAME_IDS.get(key);
+        if (cached != null) return cached;
+        Identifier id = tex("anim/" + key + ".png");
+        FRAME_IDS.putIfAbsent(key, id);
+        return id;
+    }
+
     private static void changed() {
         Runnable l = changeListener;
         if (l != null) {
@@ -160,15 +212,22 @@ public final class Cosmetics {
 
     /** Обновить облачные (не встроенные) предметы каталога. Вызывается в главном потоке. */
     public static void setCloudItems(List<Item> capes, List<Item> bandanas, List<Item> shields) {
-        List<Item> c = new ArrayList<>(BUNDLED_CAPES);
-        List<Item> b = new ArrayList<>(BUNDLED_BANDANAS);
-        List<Item> s = new ArrayList<>(BUNDLED_SHIELDS);
-        if (capes != null) c.addAll(capes);
-        if (bandanas != null) b.addAll(bandanas);
-        if (shields != null) s.addAll(shields);
-        CAPES = c;
-        BANDANAS = b;
-        SHIELDS = s;
+        CAPES = mergeItems(BUNDLED_CAPES, capes);
+        BANDANAS = mergeItems(BUNDLED_BANDANAS, bandanas);
+        SHIELDS = mergeItems(BUNDLED_SHIELDS, shields);
+    }
+
+    /** Встроенные предметы идут первыми и не дублируются облачными записями с тем же id. */
+    private static List<Item> mergeItems(List<Item> bundled, List<Item> cloud) {
+        List<Item> out = new ArrayList<>(bundled);
+        if (cloud != null) {
+            for (Item it : cloud) {
+                if (it == null || it.id() == null || it.id().isEmpty()) continue;
+                if (find(out, it.id()) != null) continue;
+                out.add(it);
+            }
+        }
+        return out;
     }
 
     public static List<Item> itemsForSlot(String slot) {
@@ -183,7 +242,7 @@ public final class Cosmetics {
         if (p == null) return null;
         MinecraftClient mc = MinecraftClient.getInstance();
         Item c = p == mc.player ? cape() : remoteCape(p.getUuid().toString());
-        return c == null ? null : c.texture();
+        return c == null ? null : textureFor(c);
     }
 
     // ------------------------------------------------------------ облачная косметика других игроков

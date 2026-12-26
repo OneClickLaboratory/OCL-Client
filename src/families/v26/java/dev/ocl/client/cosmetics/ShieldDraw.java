@@ -19,7 +19,7 @@ public final class ShieldDraw {
 
     public static void draw(Cosmetics.Item it, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint) {
         ShieldModel m = model();
-        RenderType layer = RenderTypes.entityCutoutNoCull(it.texture());
+        RenderType layer = RenderTypes.entityCutoutNoCull(Cosmetics.textureFor(it));
         matrices.pushPose();
         matrices.scale(1f, -1f, -1f);
         queue.submitModelPart(m.handle(), matrices, layer, light, overlay, null, false, glint);

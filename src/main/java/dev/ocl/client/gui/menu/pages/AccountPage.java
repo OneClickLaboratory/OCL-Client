@@ -59,7 +59,9 @@ public final class AccountPage extends MenuModel.Page {
             String sub = tg == null || tg.isEmpty() ? "Telegram" : "@" + tg;
             if (OclCloud.isAdmin()) sub += " • админ";
             ctx.drawText(tr, tr.trimToWidth(sub, w - 150), x + 12, y + 36, Theme.TEXT_DIM, false);
-            String badge = OclCloud.premiumActive() ? "PREMIUM" : "FREE";
+            String badge = OclCloud.premiumActive()
+                    ? (OclCloud.premiumTierLabel().isEmpty() ? "PREMIUM" : "PREMIUM " + OclCloud.premiumTierLabel())
+                    : "FREE";
             int bw = tr.getWidth(badge) + 12;
             int bx = x + w - bw - 10, by = y + 12;
             Render2D.round(ctx, bx, by, bw, 14, OclCloud.premiumActive() ? 0xFF2D6A4F : Theme.OFF);
@@ -115,7 +117,9 @@ public final class AccountPage extends MenuModel.Page {
             int ty = y + 9;
             String premium;
             if (OclCloud.premiumActive()) {
-                premium = "OCL Premium активен до " + fmtDate(OclCloud.premiumUntil());
+                String tier = OclCloud.premiumTierLabel();
+                premium = (tier.isEmpty() ? "OCL Premium" : "OCL Premium · " + tier)
+                        + " активен до " + fmtDate(OclCloud.premiumUntil());
             } else {
                 premium = "Подписка: бесплатная";
             }

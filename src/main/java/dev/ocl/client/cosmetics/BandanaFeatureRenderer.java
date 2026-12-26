@@ -1,6 +1,5 @@
 package dev.ocl.client.cosmetics;
 
-import net.minecraft.client.model.Dilation;
 import net.minecraft.client.model.ModelData;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.model.ModelPartBuilder;
@@ -17,8 +16,9 @@ import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 
 /**
- * Бандана: повязка вокруг головы на уровне лба и небольшой узел сзади (без хвостиков).
- * Модель маленькая и простая: коробка вокруг головы (с зазором над слоем шапки) + узел.
+ * Бандана: открытая сзади повязка на лбу — передняя планка и две боковые, без задней перемычки и узла.
+ * Внешний размер чуть больше шлема (броня рендерится с дилатацией 1.0 → полуширина 5.0), поэтому бандана видна и при надетом шлеме.
+ * UV: 32×32 (PNG 256×256): передняя планка (0,0), правая боковина (0,4), левая боковина (14,4).
  */
 public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderState, PlayerEntityModel> {
     private final ModelPart model;
@@ -27,9 +27,10 @@ public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderSt
         super(context);
         ModelData data = new ModelData();
         ModelPartData root = data.getRoot();
-        // голова: x −4..4, y −8..0, z −4..4 (перед — минус z). Лента на высоте лба.
-        root.addChild("band", ModelPartBuilder.create().uv(0, 0).cuboid(-4f, -7f, -4f, 8f, 2f, 8f, new Dilation(0.6f)), ModelTransform.NONE);
-        root.addChild("knot", ModelPartBuilder.create().uv(0, 12).cuboid(-1.5f, -7f, 4.7f, 3f, 3f, 2f), ModelTransform.NONE);
+        // Голова: x −4..4, y −8..0, z −4..4 (перед — минус z). Лента на уровне лба, сзади открыта (боковины до z=+1).
+        root.addChild("front", ModelPartBuilder.create().uv(0, 0).cuboid(-5.5f, -7.75f, -5.5f, 11f, 2.5f, 1f), ModelTransform.NONE);
+        root.addChild("right", ModelPartBuilder.create().uv(0, 4).cuboid(4.5f, -7.75f, -4.5f, 1f, 2.5f, 5.5f), ModelTransform.NONE);
+        root.addChild("left", ModelPartBuilder.create().uv(14, 4).cuboid(-5.5f, -7.75f, -4.5f, 1f, 2.5f, 5.5f), ModelTransform.NONE);
         this.model = TexturedModelData.of(data, 32, 32).createModel();
     }
 
@@ -42,7 +43,7 @@ public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderSt
         if (it == null) return;
         matrices.push();
         getContextModel().head.rotate(matrices);
-        model.render(matrices, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(it.texture())), light, OverlayTexture.DEFAULT_UV);
+        model.render(matrices, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(Cosmetics.textureFor(it))), light, OverlayTexture.DEFAULT_UV);
         matrices.pop();
     }
 }

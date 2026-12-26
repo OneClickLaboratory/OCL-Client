@@ -20,9 +20,10 @@ public final class ShieldDraw {
 
     public static void draw(Cosmetics.Item it, MatrixStack matrices, OrderedRenderCommandQueue queue, int light, int overlay, boolean glint) {
         ShieldEntityModel m = model();
+        net.minecraft.util.Identifier tex = Cosmetics.textureFor(it);
         RenderLayer layer = RpToolsModule.shieldTranslucent()
-                ? RenderLayers.entityTranslucent(it.texture(), false)
-                : RenderLayers.entityCutoutNoCull(it.texture());
+                ? RenderLayers.entityTranslucent(tex, false)
+                : RenderLayers.entityCutoutNoCull(tex);
         matrices.push();
         matrices.scale(1f, -1f, -1f);
         queue.submitModelPart(m.getHandle(), matrices, layer, light, overlay, null, false, glint);

@@ -29,7 +29,7 @@ public class ShieldCosmeticMixin {
         try {
             matrices.push();
             matrices.scale(1f, -1f, -1f);
-            VertexConsumer vc = ItemRenderer.getItemGlintConsumer(vcp, this.model.getLayer(it.texture()), false, glint);
+            VertexConsumer vc = ItemRenderer.getItemGlintConsumer(vcp, this.model.getLayer(Cosmetics.textureFor(it)), false, glint);
             this.model.getHandle().render(matrices, vc, light, overlay);
             this.model.getPlate().render(matrices, vc, light, overlay);
             matrices.pop();

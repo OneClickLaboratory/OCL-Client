@@ -24,7 +24,20 @@ public final class CosmeticsPage extends MenuModel.Page {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    private static final int LEFT_W = 130, CARD_W = 72, CARD_H = 96, GAP = 8;
+    private static final int LEFT_W = 130, CARD_W = 72, CARD_H = 96, GAP = 8, TIER_STRIP = 4;
+    private static final int TIER_GOLD = 0xFFF2C94C, TIER_DIAMOND = 0xFF7DD3FC, TIER_AMETHYST = 0xFFC084FC;
+
+    private static int tierColor(int level) {
+        if (level == 2) return TIER_DIAMOND;
+        if (level == 3) return TIER_AMETHYST;
+        return TIER_GOLD;
+    }
+
+    private static String tierLabel(int level) {
+        if (level == 2) return "Tier Ⅱ";
+        if (level == 3) return "Tier Ⅲ";
+        return "Tier Ⅰ";
+    }
 
     private final List<Hit> hits = new ArrayList<>();
     private int tab; // 0 плащи, 1 банданы, 2 щиты
@@ -83,13 +96,23 @@ public final class CosmeticsPage extends MenuModel.Page {
             boolean sel = it == null ? cur == null : cur != null && cur.id().equals(it.id());
             boolean hov = mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H;
             Render2D.round(ctx, cx, cy, CARD_W, CARD_H, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
-            if (sel) ctx.fill(cx, cy + 4, cx + 2, cy + CARD_H - 4, Theme.ACCENT);
+            if (it != null) Render2D.round(ctx, cx, cy, TIER_STRIP, CARD_H, tierColor(it.tier()));
             if (it == null) {
                 ctx.text(tr, "—", cx + CARD_W / 2 - tr.width("—") / 2, cy + 38, Theme.TEXT_DIM, false);
                 center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
             } else {
-                drawIcon(ctx, it, cx + CARD_W / 2, cy + 10, 0.5f, tab == 1 ? 32 : 64);
+                drawIcon(ctx, it, cx + CARD_W / 2, cy + 14, 0.5f, tab == 1 ? 32 : 64);
+                String tl = tierLabel(it.tier());
+                String tt = tr.plainSubstrByWidth(tl, CARD_W - TIER_STRIP - 6);
+                ctx.text(tr, tt, cx + TIER_STRIP + (CARD_W - TIER_STRIP - tr.width(tt)) / 2, cy + 3, tierColor(it.tier()), false);
                 center(ctx, tr, it.title(), cx, cy + CARD_H - 14, sel ? Theme.TEXT : 0xFFB4B4BE);
+            }
+            int selLeft = it == null ? cx : cx + TIER_STRIP;
+            if (sel) {
+                if (it == null) ctx.fill(cx, cy, cx + 1, cy + CARD_H, Theme.ACCENT);
+                ctx.fill(selLeft, cy, cx + CARD_W, cy + 1, Theme.ACCENT);
+                ctx.fill(selLeft, cy + CARD_H - 1, cx + CARD_W, cy + CARD_H, Theme.ACCENT);
+                ctx.fill(cx + CARD_W - 1, cy, cx + CARD_W, cy + CARD_H, Theme.ACCENT);
             }
             hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
                 String id = it == null ? "" : it.id();

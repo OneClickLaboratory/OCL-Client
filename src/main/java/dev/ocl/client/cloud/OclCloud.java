@@ -75,6 +75,7 @@ public final class OclCloud {
         public String tier = "free";
         public String premiumUntil = "";
         public boolean premiumActive = false;
+        public int premiumTier = 0;
         public List<String> owned = new ArrayList<>();
         public String installId = "";
         public String mcUuid = "";
@@ -92,6 +93,8 @@ public final class OclCloud {
         public String telegram_username;
         public String premium_until;
         public boolean premium_active;
+        public int premium_tier;
+        public String premium_tier_label;
         public List<String> owned;
         public long telegram_id;
     }
@@ -122,6 +125,8 @@ public final class OclCloud {
         public boolean bundled = false;
         public int price_cents = 0;
         public boolean premium_only = false;
+        public int tier_level = 1;
+        public String tier_label = "";
         public int texture_w = 0;
         public int texture_h = 0;
         public int icon_w = 64;
@@ -274,6 +279,28 @@ public final class OclCloud {
     }
 
     public static String premiumUntil() { return st().premiumUntil; }
+
+    /** Уровень активной подписки OCL: 0 — нет подписки, 1..3 — Tier Ⅰ..Ⅲ. */
+    public static int premiumTier() {
+        if (!premiumActive()) return 0;
+        int t = st().premiumTier;
+        if (t < 1) return 1;
+        return Math.min(t, 3);
+    }
+
+    /** Подпись активного Tier («Tier Ⅱ»), пустая строка без подписки. */
+    public static String premiumTierLabel() {
+        int t = premiumTier();
+        return t <= 0 ? "" : tierLabel(t);
+    }
+
+    /** Подпись уровня Tier: 1 → «Tier Ⅰ», 2 → «Tier Ⅱ», 3 → «Tier Ⅲ». */
+    public static String tierLabel(int level) {
+        if (level == 1) return "Tier Ⅰ";
+        if (level == 2) return "Tier Ⅱ";
+        if (level == 3) return "Tier Ⅲ";
+        return "";
+    }
 
     public static int ownedCount() {
         synchronized (LOCK) { return st().owned.size(); }
@@ -658,6 +685,7 @@ public final class OclCloud {
             s.tier = "free";
             s.premiumUntil = "";
             s.premiumActive = false;
+            s.premiumTier = 0;
             s.owned = new ArrayList<>();
             s.mcUuid = "";
             s.mcUsername = "";
@@ -692,6 +720,7 @@ public final class OclCloud {
             s.tier = "free";
             s.premiumUntil = "";
             s.premiumActive = false;
+            s.premiumTier = 0;
             s.owned = new ArrayList<>();
         }
         lastEquippedPayload = null;
@@ -719,6 +748,7 @@ public final class OclCloud {
                 s.tier = u.tier == null ? "free" : u.tier;
                 s.premiumUntil = u.premium_until == null ? "" : u.premium_until;
                 s.premiumActive = u.premium_active;
+                s.premiumTier = u.premium_tier < 0 ? 0 : Math.min(3, u.premium_tier);
             }
             // Сервер — источник истины по купленным предметам (удалённые админом не должны оставаться доступными).
             boolean hasOwned = (me.user != null && me.user.owned != null) || me.owned != null;
@@ -920,23 +950,87 @@ public final class OclCloud {
         }
     }
 
-    /** Можно ли надеть предмет из каталога (встроенные — всегда, облачные — по владению/подписке). */
+    /** Уровень Tier предмета (1..3): из облачного каталога или из локального каталога мода. */
+    public static int itemTierLevel(String id) {
+        if (id == null || id.isEmpty()) return 1;
+        RemoteItem it = catalogById.get(id);
+        if (it != null) return tierLevelOf(it);
+        Cosmetics.Item local = Cosmetics.byId(id);
+        if (local != null && local.tier() >= 1 && local.tier() <= 3) return local.tier();
+        return 1;
+    }
+
+    private static int tierLevelOf(RemoteItem it) {
+        if (it == null) return 1;
+        int t = it.tier_level;
+        if (t >= 1 && t <= 3) return t;
+        String raw = it.tier_label == null ? "" : it.tier_label.trim();
+        if (raw.contains("Ⅲ") || raw.contains("III") || raw.contains("3")) return 3;
+        if (raw.contains("Ⅱ") || raw.contains("II") || raw.contains("2")) return 2;
+        return 1;
+    }
+
+    /** Подпись Tier предмета: как в API (tier_label) или вычисленная по уровню. */
+    public static String itemTierLabel(String id) {
+        if (id == null || id.isEmpty()) return "";
+        RemoteItem it = catalogById.get(id);
+        if (it != null && it.tier_label != null && !it.tier_label.trim().isEmpty()) {
+            return it.tier_label.trim();
+        }
+        return tierLabel(itemTierLevel(id));
+    }
+
+    /** Доступен ли предмет только по подписке (или требует покупки при её отсутствии). */
+    public static boolean itemPremiumOnly(String id) {
+        if (id == null || id.isEmpty()) return false;
+        RemoteItem it = catalogById.get(id);
+        if (it != null) return it.premium_only;
+        Cosmetics.Item local = Cosmetics.byId(id);
+        return local != null && local.premiumOnly();
+    }
+
+    /** Можно ли надеть предмет: куплено → да; иначе по подписке нужен активный Tier не ниже Tier предмета. */
     public static boolean isUsable(String id) {
         if (id == null || id.isEmpty()) return true;
         RemoteItem it = catalogById.get(id);
-        if (it == null || it.bundled) return true;
-        if (owns(id)) return true;
-        if (it.premium_only) return premiumActive();
-        return it.price_cents <= 0;
+        boolean premiumOnly;
+        int needTier;
+        boolean bundled;
+        int priceCents;
+        if (it != null) {
+            if (!it.active) return false;
+            premiumOnly = it.premium_only;
+            needTier = tierLevelOf(it);
+            bundled = it.bundled;
+            priceCents = it.price_cents;
+        } else {
+            Cosmetics.Item local = Cosmetics.byId(id);
+            if (local == null) return true;
+            premiumOnly = local.premiumOnly();
+            needTier = local.tier() >= 1 && local.tier() <= 3 ? local.tier() : 1;
+            bundled = false;
+            priceCents = 0;
+        }
+        if (owns(id) || bundled) return true;
+        if (!premiumOnly) return priceCents <= 0;
+        return premiumActive() && premiumTier() >= needTier;
     }
 
     /** Короткая подпись для заблокированного предмета ("" — доступен). */
     public static String lockLabel(String id) {
         if (isUsable(id)) return "";
+        if (itemPremiumOnly(id)) return itemTierLabel(id);
         RemoteItem it = catalogById.get(id);
-        if (it == null) return "";
-        if (it.premium_only) return "Premium";
-        if (it.price_cents > 0) return rub(it.price_cents);
+        if (it != null && it.price_cents > 0) return rub(it.price_cents);
+        return "Недоступно";
+    }
+
+    /** Подсказка при наведении на заблокированную карточку (как на сайте). */
+    public static String lockHint(String id) {
+        if (isUsable(id)) return "";
+        if (itemPremiumOnly(id)) return "Эта косметика доступна с " + itemTierLabel(id);
+        RemoteItem it = catalogById.get(id);
+        if (it != null && it.price_cents > 0) return "Цена: " + rub(it.price_cents) + " — купить на сайте";
         return "Недоступно";
     }
 
@@ -1008,6 +1102,7 @@ public final class OclCloud {
             if (it == null || it.bundled || !it.active) continue;
             if (it.id == null || it.id.isEmpty() || it.slot == null) continue;
             if (!"cape".equals(it.slot) && !"bandana".equals(it.slot) && !"shield".equals(it.slot)) continue;
+            if (Cosmetics.isBundled(it.id)) continue; // локальные ресурсы уже в jar
             try {
                 if (it.texture_url != null && !it.texture_url.isEmpty()) {
                     Path p = assetFile(it, false);
@@ -1097,6 +1192,7 @@ public final class OclCloud {
             if (it == null || it.id == null || it.id.isEmpty()) continue;
             map.put(it.id, it);
             if (it.bundled) continue;
+            if (Cosmetics.isBundled(it.id)) continue; // встроенный предмет с локальными текстурой и иконкой
             try {
                 Path texFile = assetFile(it, false);
                 Path iconFile = assetFile(it, true);
@@ -1107,7 +1203,9 @@ public final class OclCloud {
                 if (!registerPng(iconId, iconFile)) continue;
                 int iw = it.icon_w > 0 ? it.icon_w : 64;
                 int ih = it.icon_h > 0 ? it.icon_h : 64;
-                Cosmetics.Item item = new Cosmetics.Item(it.id, it.title == null || it.title.isEmpty() ? it.id : it.title, texId, iconId, iw, ih);
+                int tier = tierLevelOf(it);
+                Cosmetics.Item item = new Cosmetics.Item(it.id, it.title == null || it.title.isEmpty() ? it.id : it.title,
+                        texId, iconId, iw, ih, tier, it.premium_only);
                 if ("cape".equals(it.slot)) capes.add(item);
                 else if ("bandana".equals(it.slot)) bandanas.add(item);
                 else if ("shield".equals(it.slot)) shields.add(item);

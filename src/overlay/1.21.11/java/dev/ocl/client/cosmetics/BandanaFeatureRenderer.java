@@ -1,6 +1,5 @@
 package dev.ocl.client.cosmetics;
 
-import net.minecraft.client.model.Dilation;
 import net.minecraft.client.model.ModelData;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.model.ModelPartBuilder;
@@ -16,7 +15,7 @@ import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 
-/** [1.21.11] Бандана: FeatureRenderer.render теперь отправляет модель в OrderedRenderCommandQueue. */
+/** [1.21.11] Бандана: открытая сзади повязка (перед + две боковины, без узла), чуть больше шлема — видна при надетом шлеме. */
 public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderState, PlayerEntityModel> {
     private final ModelPart model;
 
@@ -24,8 +23,9 @@ public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderSt
         super(context);
         ModelData data = new ModelData();
         ModelPartData root = data.getRoot();
-        root.addChild("band", ModelPartBuilder.create().uv(0, 0).cuboid(-4f, -7f, -4f, 8f, 2f, 8f, new Dilation(0.6f)), ModelTransform.NONE);
-        root.addChild("knot", ModelPartBuilder.create().uv(0, 12).cuboid(-1.5f, -7f, 4.7f, 3f, 3f, 2f), ModelTransform.NONE);
+        root.addChild("front", ModelPartBuilder.create().uv(0, 0).cuboid(-5.5f, -7.75f, -5.5f, 11f, 2.5f, 1f), ModelTransform.NONE);
+        root.addChild("right", ModelPartBuilder.create().uv(0, 4).cuboid(4.5f, -7.75f, -4.5f, 1f, 2.5f, 5.5f), ModelTransform.NONE);
+        root.addChild("left", ModelPartBuilder.create().uv(14, 4).cuboid(-5.5f, -7.75f, -4.5f, 1f, 2.5f, 5.5f), ModelTransform.NONE);
         this.model = TexturedModelData.of(data, 32, 32).createModel();
     }
 
@@ -38,7 +38,7 @@ public class BandanaFeatureRenderer extends FeatureRenderer<PlayerEntityRenderSt
         if (it == null) return;
         matrices.push();
         getContextModel().head.applyTransform(matrices); // 1.21.11: ModelPart.rotate(MatrixStack) переименован в applyTransform
-        queue.submitModelPart(model, matrices, RenderLayers.entityCutoutNoCull(it.texture()), light, OverlayTexture.DEFAULT_UV, null);
+        queue.submitModelPart(model, matrices, RenderLayers.entityCutoutNoCull(Cosmetics.textureFor(it)), light, OverlayTexture.DEFAULT_UV, null);
         matrices.pop();
     }
 }
