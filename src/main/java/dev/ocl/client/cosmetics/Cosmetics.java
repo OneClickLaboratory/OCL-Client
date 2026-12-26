@@ -42,10 +42,12 @@ public final class Cosmetics {
             new Item("cape_gold", "Золотой", tex("cape_gold.png"), tex("icons/cape_gold.png"), 80, 128, 1, true),
             new Item("cape_aurora", "Северное сияние", tex("anim/cape_aurora_0.png"), tex("icons/cape_aurora.png"), 80, 128, 3, true));
 
+    // Банданы вырезаны из каталога (PNG и рендерер оставлены, при необходимости вернуть — раскомментировать).
     private static final List<Item> BUNDLED_BANDANAS = List.of(
-            new Item("bandana_usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64, 1, true),
-            new Item("bandana_white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64, 1, true),
-            new Item("bandana_diamond", "Алмазная", tex("bandana_diamond.png"), tex("icons/bandana_diamond.png"), 128, 64, 2, true));
+            // new Item("bandana_usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64, 1, true),
+            // new Item("bandana_white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64, 1, true),
+            // new Item("bandana_diamond", "Алмазная", tex("bandana_diamond.png"), tex("icons/bandana_diamond.png"), 128, 64, 2, true)
+    );
 
     private static final List<Item> BUNDLED_SHIELDS = List.of(
             new Item("shield_white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128, 1, true),
@@ -217,12 +219,18 @@ public final class Cosmetics {
         SHIELDS = mergeItems(BUNDLED_SHIELDS, shields);
     }
 
+    /** Банданы вырезаны из каталога, меню и облачной выдачи (ресурсы и рендерер оставлены). */
+    public static boolean isCutId(String id) {
+        return id != null && (id.startsWith("bandana_") || "bandana".equals(id));
+    }
+
     /** Встроенные предметы идут первыми и не дублируются облачными записями с тем же id. */
     private static List<Item> mergeItems(List<Item> bundled, List<Item> cloud) {
         List<Item> out = new ArrayList<>(bundled);
         if (cloud != null) {
             for (Item it : cloud) {
                 if (it == null || it.id() == null || it.id().isEmpty()) continue;
+                if (isCutId(it.id())) continue;
                 if (find(out, it.id()) != null) continue;
                 out.add(it);
             }

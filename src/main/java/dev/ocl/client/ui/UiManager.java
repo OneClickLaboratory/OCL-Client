@@ -102,8 +102,9 @@ public final class UiManager {
         return g;
     }
 
-    /** Экран, который открывает клавиша клиента: свой GUI, если он включён, иначе обычный. */
+    /** Экран, который открывает клавиша клиента: вход через сайт, если аккаунта ещё нет; иначе свой GUI или обычный. */
     public static Screen openClientGui() {
+        if (!dev.ocl.client.cloud.OclCloud.loggedIn()) return new dev.ocl.client.gui.SiteLoginScreen();
         if (isEnabled("clickgui") && graph("clickgui") != null) return new UiHostScreen("clickgui", null);
         return ClickGuiScreen.create(null);
     }

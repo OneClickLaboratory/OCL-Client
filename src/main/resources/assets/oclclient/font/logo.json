@@ -1,0 +1,17 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "oclclient:font/logo.png",
+      "height": 8,
+      "ascent": 7,
+      "chars": ["\uE000"]
+    },
+    {
+      "type": "space",
+      "advances": {
+        " ": 2
+      }
+    }
+  ]
+}

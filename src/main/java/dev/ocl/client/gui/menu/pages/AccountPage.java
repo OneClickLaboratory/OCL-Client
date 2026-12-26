@@ -14,7 +14,7 @@ import net.minecraft.client.gui.DrawContext;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Аккаунт OCL: вход через Telegram-бота, подписка, привязка Minecraft и синхронизация косметики. */
+/** Аккаунт OCL: вход через сайт, подписка, привязка Minecraft и синхронизация косметики. */
 public final class AccountPage extends MenuModel.Page {
     private record Hit(int x, int y, int w, int h, Runnable action) {
         boolean in(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -74,37 +74,35 @@ public final class AccountPage extends MenuModel.Page {
 
         int bottom = c.y() + h;
         if (!OclCloud.loggedIn()) {
-            // ---------- вход ----------
+            // ---------- вход через сайт ----------
             Render2D.round(ctx, x, y, w, 78, MenuBackground.panel(Theme.CARD));
-            ctx.drawText(tr, "Вход через Telegram", x + 12, y + 9, Theme.TEXT, true);
-            ctx.drawText(tr, tr.trimToWidth("1. Нажмите кнопку — откроется бот в приложении Telegram.", w - 24), x + 12, y + 24, Theme.TEXT_DIM, false);
-            ctx.drawText(tr, tr.trimToWidth("2. Нажмите Start. Без VPN можно вставить команду вручную.", w - 24), x + 12, y + 37, Theme.TEXT_DIM, false);
+            ctx.drawText(tr, "Вход через сайт OCL", x + 12, y + 9, Theme.TEXT, true);
+            ctx.drawText(tr, tr.trimToWidth("1. Нажмите кнопку — откроется сайт connect.html.", w - 24), x + 12, y + 24, Theme.TEXT_DIM, false);
+            ctx.drawText(tr, tr.trimToWidth("2. Войдите в OCL-ID и подтвердите подключение.", w - 24), x + 12, y + 37, Theme.TEXT_DIM, false);
             ctx.drawText(tr, tr.trimToWidth("3. Вход подтвердится здесь автоматически (10 минут).", w - 24), x + 12, y + 50, Theme.TEXT_DIM, false);
             y += 86;
 
             OclCloud.AuthFlow flow = OclCloud.authFlow();
-            if (flow != null) {
+            if (flow != null && flow.site) {
                 long left = Math.max(0, (flow.expiresAt - System.currentTimeMillis()) / 1000L);
-                ctx.drawText(tr, "Ожидаем подтверждение в Telegram… (" + left + " с)", x + 2, y, 0xFF7CE38B, false);
-                y += 12;
-                String cmd = tr.trimToWidth(flow.loginCommand, w - 8);
-                Render2D.round(ctx, x, y, w, 18, MenuBackground.panel(Theme.CARD));
-                ctx.drawText(tr, cmd, x + 6, y + 5, Theme.TEXT, false);
-                y += 24;
-                button(c, x, y, 116, 20, "Открыть Telegram", mx, my, true, OclCloud::openAuthUrl);
-                button(c, x + 122, y, 128, 20, "Копировать команду", mx, my, false, () -> {
-                    mc.keyboard.setClipboard(flow.loginCommand);
-                    note = "Команда скопирована — отправьте её боту в Telegram";
+                ctx.drawText(tr, "Код подключения: " + flow.userCode, x + 2, y, Theme.TEXT, false);
+                ctx.drawText(tr, "Ожидаем подтверждение на сайте… (" + left + " с)", x + 2, y + 13, 0xFF7CE38B, false);
+                y += 26;
+                button(c, x, y, 116, 20, "Открыть сайт", mx, my, true, OclCloud::openAuthUrl);
+                button(c, x + 122, y, 128, 20, "Получить новый код", mx, my, false, () -> {
+                    note = "";
+                    OclCloud.cancelSiteAuth();
+                    OclCloud.startSiteAuth();
                 });
                 button(c, x + 256, y, 76, 20, "Отменить", mx, my, false, () -> {
                     note = "";
-                    OclCloud.cancelTelegramAuth();
+                    OclCloud.cancelSiteAuth();
                 });
                 y += 28;
             } else {
-                button(c, x, y, 170, 22, OclCloud.busy() ? "Создаём ссылку…" : "Войти через Telegram", mx, my, true, () -> {
+                button(c, x, y, 170, 22, OclCloud.busy() ? "Создаём код…" : "Войти через сайт", mx, my, true, () -> {
                     note = "";
-                    OclCloud.startTelegramAuth();
+                    OclCloud.startSiteAuth();
                 });
                 button(c, x + 178, y, 150, 22, "Магазин косметики", mx, my, false,
                         () -> OclCloud.openUrl(OclCloud.storeUrl()));
@@ -132,9 +130,8 @@ public final class AccountPage extends MenuModel.Page {
                     : "Minecraft: " + OclCloud.mcUsername() + " (" + OclCloud.mcUuid() + ")";
             ctx.drawText(tr, tr.trimToWidth(mcProfile, w - 24), x + 12, ty, Theme.TEXT_DIM, false);
             ty += 14;
-            Cosmetics.Item ce = Cosmetics.cape(), ba = Cosmetics.bandana(), sh = Cosmetics.shield();
+            Cosmetics.Item ce = Cosmetics.cape(), sh = Cosmetics.shield();
             String equipped = "Надето: плащ — " + (ce == null ? "—" : ce.title())
-                    + ", бандана — " + (ba == null ? "—" : ba.title())
                     + ", щит — " + (sh == null ? "—" : sh.title());
             ctx.drawText(tr, tr.trimToWidth(equipped, w - 24), x + 12, ty, Theme.TEXT_DIM, false);
             y += cardH + 8;

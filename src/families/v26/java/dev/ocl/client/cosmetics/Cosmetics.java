@@ -19,10 +19,12 @@ public final class Cosmetics {
             new Item("cape_gold", "Золотой", tex("cape_gold.png"), tex("icons/cape_gold.png"), 80, 128, 1),
             new Item("cape_aurora", "Северное сияние", tex("anim/cape_aurora_0.png"), tex("icons/cape_aurora.png"), 80, 128, 3));
 
+    // Банданы вырезаны из каталога (PNG и рендерер оставлены).
     public static final List<Item> BANDANAS = List.of(
-            new Item("usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64, 1),
-            new Item("white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64, 1),
-            new Item("bandana_diamond", "Алмазная", tex("bandana_diamond.png"), tex("icons/bandana_diamond.png"), 128, 64, 2));
+            // new Item("bandana_usa", "Флаг США", tex("bandana_usa.png"), tex("icons/bandana_usa.png"), 128, 64, 1),
+            // new Item("bandana_white", "Белая", tex("bandana_white.png"), tex("icons/bandana_white.png"), 128, 64, 1),
+            // new Item("bandana_diamond", "Алмазная", tex("bandana_diamond.png"), tex("icons/bandana_diamond.png"), 128, 64, 2)
+    );
 
     public static final List<Item> SHIELDS = List.of(
             new Item("white", "Белый", tex("shield_white.png"), tex("icons/shield_white.png"), 80, 128, 1),

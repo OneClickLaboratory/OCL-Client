@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * Косметика. Слева — панель «Надето на твой скин» (превью игрока и что на нём надето, крестик снимает),
- * справа — выбор: вкладки «Плащи» / «Банданы» и карточки предметов (клик — надеть, ещё клик — снять).
+ * справа — выбор: вкладки «Плащи» / «Щиты» и карточки предметов (клик — надеть, ещё клик — снять).
  */
 public final class CosmeticsPage extends MenuModel.Page {
     private record Hit(int x, int y, int w, int h, Runnable action) {
@@ -41,7 +41,7 @@ public final class CosmeticsPage extends MenuModel.Page {
     }
 
     private final List<Hit> hits = new ArrayList<>();
-    private int tab; // 0 плащи, 1 банданы, 2 щиты
+    private int tab; // 0 плащи, 1 щиты
     private String note = "";
 
     @Override
@@ -64,10 +64,9 @@ public final class CosmeticsPage extends MenuModel.Page {
             ctx.drawText(tr, "Превью — в игре", bx1 + 10, by1 + 50, Theme.TEXT_DIM, false);
         }
         int ry = by2 + 8;
-        Cosmetics.Item cape = Cosmetics.cape(), band = Cosmetics.bandana(), shield = Cosmetics.shield();
+        Cosmetics.Item cape = Cosmetics.cape(), shield = Cosmetics.shield();
         equippedRow(ctx, tr, x + 8, ry, LEFT_W - 16, "Плащ", cape, mx, my, () -> Cosmetics.setCape(""));
-        equippedRow(ctx, tr, x + 8, ry + 20, LEFT_W - 16, "Бандана", band, mx, my, () -> Cosmetics.setBandana(""));
-        equippedRow(ctx, tr, x + 8, ry + 40, LEFT_W - 16, "Щит", shield, mx, my, () -> Cosmetics.setShield(""));
+        equippedRow(ctx, tr, x + 8, ry + 20, LEFT_W - 16, "Щит", shield, mx, my, () -> Cosmetics.setShield(""));
         String foot = !note.isEmpty() ? note : (!OclCloud.status().isEmpty() ? OclCloud.status()
                 : (OclCloud.loggedIn()
                         ? (OclCloud.premiumActive() ? OclCloud.premiumTierLabel() + " • " + OclCloud.username()
@@ -78,7 +77,7 @@ public final class CosmeticsPage extends MenuModel.Page {
 
         // ---------- правая часть: выбор ----------
         int rx = x + LEFT_W + 10, rw = w - LEFT_W - 10;
-        String[] tabs = {"Плащи", "Банданы", "Щиты"};
+        String[] tabs = {"Плащи", "Щиты"};
         int tx = rx;
         for (int i = 0; i < tabs.length; i++) {
             int tw = tr.getWidth(tabs[i]) + 20;
@@ -92,8 +91,8 @@ public final class CosmeticsPage extends MenuModel.Page {
             tx += tw + 4;
         }
 
-        List<Cosmetics.Item> items = tab == 0 ? Cosmetics.CAPES : tab == 1 ? Cosmetics.BANDANAS : Cosmetics.SHIELDS;
-        Cosmetics.Item cur = tab == 0 ? cape : tab == 1 ? band : shield;
+        List<Cosmetics.Item> items = tab == 0 ? Cosmetics.CAPES : Cosmetics.SHIELDS;
+        Cosmetics.Item cur = tab == 0 ? cape : shield;
         int perRow = Math.max(1, (rw + GAP) / (CARD_W + GAP));
         int gy = y + 28;
         int screenW = MinecraftClient.getInstance().getWindow().getScaledWidth();
@@ -115,7 +114,7 @@ public final class CosmeticsPage extends MenuModel.Page {
                 ctx.drawText(tr, "—", cx + CARD_W / 2 - tr.getWidth("—") / 2, cy + 38, Theme.TEXT_DIM, false);
                 center(ctx, tr, "Нет", cx, cy + CARD_H - 14, sel ? Theme.TEXT : Theme.TEXT_DIM);
             } else {
-                drawIcon(ctx, it, cx + CARD_W / 2, cy + 14, 0.5f, tab == 1 ? 32 : 64);
+                drawIcon(ctx, it, cx + CARD_W / 2, cy + 14, 0.5f, 64);
                 if (locked) {
                     // Затемнение заблокированной карточки (на ховере чуть слабее), как .item.locked на сайте.
                     ctx.fill(cx + TIER_STRIP, cy + 1, cx + CARD_W - 1, cy + CARD_H - 1, hov ? 0x40000000 : 0x59000000);
@@ -148,7 +147,7 @@ public final class CosmeticsPage extends MenuModel.Page {
                     return;
                 }
                 note = "";
-                if (tab == 0) Cosmetics.setCape(sel ? "" : id); else if (tab == 1) Cosmetics.setBandana(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
+                if (tab == 0) Cosmetics.setCape(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
             }));
         }
         if (!hoverHint.isEmpty()) {

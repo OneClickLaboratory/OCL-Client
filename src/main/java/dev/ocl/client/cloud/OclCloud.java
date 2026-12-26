@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Облачный аккаунт OCL (сайт и API на SpaceWeb): вход через Telegram-бота, каталог косметики,
+ * Облачный аккаунт OCL (сайт и API на SpaceWeb): вход через сайт (connect.html, device flow), каталог косметики,
  * привязка Minecraft-профиля, синхронизация надетой косметики и её отображение у других игроков.
  * Все сетевые запросы идут в фоне; состояние хранится в config/oclclient/ocl_account.json.
  */
@@ -159,6 +159,11 @@ public final class OclCloud {
         public final String tgUrl;
         public final String loginCommand;
         public final long expiresAt;
+        /** Вход через сайт (connect.html): код устройства, код для показа и ссылка на connect.html. */
+        public final String deviceCode;
+        public final String userCode;
+        public final String verificationUrl;
+        public final boolean site;
 
         AuthFlow(String requestId, String pollToken, String botUrl, String tgUrl, String loginCommand, long expiresAt) {
             this.requestId = requestId;
@@ -167,6 +172,23 @@ public final class OclCloud {
             this.tgUrl = tgUrl;
             this.loginCommand = loginCommand;
             this.expiresAt = expiresAt;
+            this.deviceCode = "";
+            this.userCode = "";
+            this.verificationUrl = "";
+            this.site = false;
+        }
+
+        AuthFlow(String deviceCode, String userCode, String verificationUrl, long expiresAt) {
+            this.requestId = "";
+            this.pollToken = "";
+            this.botUrl = "";
+            this.tgUrl = "";
+            this.loginCommand = "";
+            this.expiresAt = expiresAt;
+            this.deviceCode = deviceCode;
+            this.userCode = userCode;
+            this.verificationUrl = verificationUrl;
+            this.site = true;
         }
     }
 
@@ -502,6 +524,132 @@ public final class OclCloud {
         if (e != null) e.shutdownNow();
     }
 
+    // ------------------------------------------------------------------ вход через сайт OCL (connect.html, device flow)
+
+    /** Запускает вход через сайт: получает код подключения и открывает connect.html в браузере. */
+    public static void startSiteAuth() {
+        if (busy) return;
+        AuthFlow cur = authFlow;
+        if (cur != null && cur.site) {
+            openUrl(cur.verificationUrl);
+            return;
+        }
+        busy = true;
+        setStatus("Создаём код для входа через сайт…");
+        exec().execute(() -> {
+            try {
+                JsonObject req = new JsonObject();
+                req.addProperty("hwid", st().installId == null ? "" : st().installId);
+                req.addProperty("client_name", "OCL-Client");
+                Resp r = api("POST", "/api/client/device/start", GSON.toJson(req), false);
+                if (r.status != 200) {
+                    setStatus(errorText(r));
+                    busy = false;
+                    return;
+                }
+                JsonObject o = parseObj(r.body);
+                if (o == null) {
+                    setStatus("Некорректный ответ сервера");
+                    busy = false;
+                    return;
+                }
+                String deviceCode = getString(o, "device_code");
+                String userCode = getString(o, "user_code");
+                String verificationUrl = getString(o, "verification_uri_complete");
+                if (verificationUrl.isEmpty()) verificationUrl = getString(o, "verification_uri");
+                if (deviceCode.isEmpty() || userCode.isEmpty() || verificationUrl.isEmpty()) {
+                    setStatus("Сервер не вернул код подключения");
+                    busy = false;
+                    return;
+                }
+                long expiresAt = System.currentTimeMillis() + 10 * 60 * 1000L;
+                if (o.has("expires_in")) {
+                    try { expiresAt = System.currentTimeMillis() + Math.max(60, o.get("expires_in").getAsInt()) * 1000L; } catch (Throwable ignored) {}
+                }
+                AuthFlow flow = new AuthFlow(deviceCode, userCode, verificationUrl, expiresAt);
+                authFlow = flow;
+                busy = false;
+                setStatus("Подтвердите вход на сайте connect.html");
+                openUrl(verificationUrl);
+                Thread poller = new Thread(() -> pollSiteAuth(flow), "OCL-Site-Auth");
+                poller.setDaemon(true);
+                poller.start();
+            } catch (Throwable t) {
+                setStatus("Нет связи с сервером входа");
+                busy = false;
+            }
+        });
+    }
+
+    public static void cancelSiteAuth() {
+        AuthFlow f = authFlow;
+        if (f != null && f.site) {
+            authFlow = null;
+            setStatus("Вход отменён");
+        }
+    }
+
+    private static void pollSiteAuth(AuthFlow flow) {
+        while (true) {
+            if (authFlow != flow) return;
+            if (System.currentTimeMillis() > flow.expiresAt + 4000L) {
+                if (authFlow == flow) authFlow = null;
+                setStatus("Код истёк — получите новый");
+                return;
+            }
+            try {
+                JsonObject body = new JsonObject();
+                body.addProperty("device_code", flow.deviceCode);
+                Resp r = api("POST", "/api/client/device/poll", GSON.toJson(body), false);
+                if (r.status == 200) {
+                    JsonObject o = parseObj(r.body);
+                    String stt = o == null ? "" : getString(o, "status");
+                    if ("ok".equals(stt)) {
+                        String newToken = getString(o, "token");
+                        String expires = getString(o, "tokenExpiresAt");
+                        if (newToken.isEmpty()) {
+                            setStatus("Сервер не выдал токен");
+                            if (authFlow == flow) authFlow = null;
+                            return;
+                        }
+                        synchronized (LOCK) {
+                            State s = st();
+                            s.token = newToken;
+                            s.tokenExpiresAt = expires;
+                        }
+                        MeResponse me = GSON.fromJson(o, MeResponse.class);
+                        if (me != null) applyMePayload(me, true, true);
+                        saveState();
+                        if (authFlow == flow) authFlow = null;
+                        setStatus("Вход выполнен");
+                        toast("Вход выполнен: " + username());
+                        refreshCatalogAsync();
+                        return;
+                    }
+                    if ("expired".equals(stt)) {
+                        if (authFlow == flow) authFlow = null;
+                        setStatus("Код истёк — получите новый");
+                        return;
+                    }
+                } else if (r.status == 401 || r.status == 403 || r.status == 404 || r.status == 409 || r.status == 410) {
+                    String msg = errorText(r);
+                    if (authFlow == flow) authFlow = null;
+                    setStatus(msg);
+                    return;
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (Throwable ignored) {
+                // временная сетевая ошибка — пробуем ещё раз
+            }
+            try {
+                Thread.sleep(2000L);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ Telegram-вход
 
     public static void startTelegramAuth() {
@@ -566,7 +714,9 @@ public final class OclCloud {
 
     public static void openAuthUrl() {
         AuthFlow f = authFlow;
-        if (f != null) openTelegram(f.tgUrl.isEmpty() ? f.botUrl : f.tgUrl);
+        if (f == null) return;
+        if (f.site) openUrl(f.verificationUrl);
+        else openTelegram(f.tgUrl.isEmpty() ? f.botUrl : f.tgUrl);
     }
 
     /** Открывает Telegram-приложение по tg:// (работает без VPN и браузера), с запасным вариантом через ОС. */
@@ -597,7 +747,7 @@ public final class OclCloud {
     }
 
     public static void cancelTelegramAuth() {
-        if (authFlow != null) {
+        if (authFlow != null && !authFlow.site) {
             authFlow = null;
             setStatus("Вход отменён");
         }
@@ -726,7 +876,7 @@ public final class OclCloud {
         lastEquippedPayload = null;
         linkedPushKey = "";
         saveState();
-        setStatus("Сессия истекла — войдите снова через Telegram");
+        setStatus("Сессия истекла — войдите снова через сайт OCL");
         toast("Сессия OCL истекла — войдите заново");
     }
 
@@ -1101,7 +1251,8 @@ public final class OclCloud {
         for (RemoteItem it : items) {
             if (it == null || it.bundled || !it.active) continue;
             if (it.id == null || it.id.isEmpty() || it.slot == null) continue;
-            if (!"cape".equals(it.slot) && !"bandana".equals(it.slot) && !"shield".equals(it.slot)) continue;
+            // Банданы вырезаны из каталога — их ресурсы не скачиваем.
+            if (!"cape".equals(it.slot) && !"shield".equals(it.slot)) continue;
             if (Cosmetics.isBundled(it.id)) continue; // локальные ресурсы уже в jar
             try {
                 if (it.texture_url != null && !it.texture_url.isEmpty()) {
@@ -1139,6 +1290,7 @@ public final class OclCloud {
                 List<RemoteItem> items = new ArrayList<>();
                 for (RemoteItem it : cr.items) {
                     if (it == null || it.id == null || it.id.isEmpty()) continue;
+                    if ("bandana".equals(it.slot) || Cosmetics.isCutId(it.id)) continue;
                     if (!it.active) continue;
                     items.add(it);
                 }
@@ -1190,6 +1342,8 @@ public final class OclCloud {
         List<Cosmetics.Item> shields = new ArrayList<>();
         for (RemoteItem it : items) {
             if (it == null || it.id == null || it.id.isEmpty()) continue;
+            // Банданы вырезаны из выдачи (в т.ч. из старого кэша каталога).
+            if ("bandana".equals(it.slot) || Cosmetics.isCutId(it.id)) continue;
             map.put(it.id, it);
             if (it.bundled) continue;
             if (Cosmetics.isBundled(it.id)) continue; // встроенный предмет с локальными текстурой и иконкой
@@ -1207,7 +1361,6 @@ public final class OclCloud {
                 Cosmetics.Item item = new Cosmetics.Item(it.id, it.title == null || it.title.isEmpty() ? it.id : it.title,
                         texId, iconId, iw, ih, tier, it.premium_only);
                 if ("cape".equals(it.slot)) capes.add(item);
-                else if ("bandana".equals(it.slot)) bandanas.add(item);
                 else if ("shield".equals(it.slot)) shields.add(item);
             } catch (Throwable ignored) {
             }
