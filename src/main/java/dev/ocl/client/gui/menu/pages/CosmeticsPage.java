@@ -8,6 +8,7 @@ import dev.ocl.client.gui.Theme;
 import dev.ocl.client.gui.menu.MenuBackground;
 import dev.ocl.client.gui.menu.MenuModel;
 import dev.ocl.client.gui.menu.PageContext;
+import dev.ocl.client.gui.menu.SmoothScroll;
 import dev.ocl.client.util.Render2D;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -41,6 +42,7 @@ public final class CosmeticsPage extends MenuModel.Page {
     }
 
     private final List<Hit> hits = new ArrayList<>();
+    private final SmoothScroll scroll = new SmoothScroll();
     private int tab; // 0 плащи, 1 щиты
     private String note = "";
 
@@ -72,7 +74,7 @@ public final class CosmeticsPage extends MenuModel.Page {
                         ? (OclCloud.premiumActive() ? OclCloud.premiumTierLabel() + " • " + OclCloud.username()
                                 : "Без подписки • " + OclCloud.username())
                         : "Вход через OCL-аккаунт"));
-        ctx.drawText(tr, tr.trimToWidth(foot, LEFT_W - 12), x + 8, y + ph - 14,
+        ctx.drawText(tr, ellipsize(tr, foot, LEFT_W - 12), x + 8, y + ph - 14,
                 note.isEmpty() ? 0xFF6E6E78 : 0xFFFFB86B, false);
 
         // ---------- правая часть: выбор ----------
@@ -87,23 +89,35 @@ public final class CosmeticsPage extends MenuModel.Page {
             if (sel) ctx.fill(tx + 2, y + 16, tx + tw - 2, y + 18, Theme.ACCENT);
             ctx.drawText(tr, tabs[i], tx + 10, y + 5, sel ? Theme.TEXT : Theme.TEXT_DIM, false);
             int idx = i;
-            hits.add(new Hit(tx, y, tw, 18, () -> { tab = idx; note = ""; }));
+            hits.add(new Hit(tx, y, tw, 18, () -> {
+                if (tab != idx) scroll.reset();
+                tab = idx;
+                note = "";
+            }));
             tx += tw + 4;
         }
 
         List<Cosmetics.Item> items = tab == 0 ? Cosmetics.CAPES : Cosmetics.SHIELDS;
         Cosmetics.Item cur = tab == 0 ? cape : shield;
-        int perRow = Math.max(1, (rw + GAP) / (CARD_W + GAP));
         int gy = y + 28;
+        int gh = Math.max(0, y + h - gy);
+        int perRow = Math.max(1, (rw + GAP) / (CARD_W + GAP));
+        int total = items.size() + 1;
+        int rows = (total + perRow - 1) / perRow;
+        int contentH = rows * CARD_H + Math.max(0, rows - 1) * GAP;
+        int maxScroll = Math.max(0, contentH - gh);
+        int offset = (int) Math.round(scroll.update(maxScroll));
         int screenW = MinecraftClient.getInstance().getWindow().getScaledWidth();
         String hoverHint = "";
+        if (gh > 0) ctx.enableScissor(rx, gy, rx + rw, y + h);
         for (int i = -1; i < items.size(); i++) {
             int n = i + 1;
             int cx = rx + (n % perRow) * (CARD_W + GAP);
-            int cy = gy + (n / perRow) * (CARD_H + GAP);
+            int cy = gy + (n / perRow) * (CARD_H + GAP) - offset;
+            if (cy + CARD_H <= gy || cy >= y + h) continue;
             Cosmetics.Item it = i < 0 ? null : items.get(i);
             boolean sel = it == null ? cur == null : cur != null && cur.id().equals(it.id());
-            boolean hov = mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H;
+            boolean hov = mx >= cx && mx < cx + CARD_W && my >= Math.max(cy, gy) && my < Math.min(cy + CARD_H, y + h);
             boolean locked = it != null && !OclCloud.isUsable(it.id());
             int tier = it == null ? 0 : OclCloud.itemTierLevel(it.id());
             Render2D.round(ctx, cx, cy, CARD_W, CARD_H, MenuBackground.panel(sel || hov ? Theme.CARD_HI : Theme.CARD));
@@ -121,7 +135,7 @@ public final class CosmeticsPage extends MenuModel.Page {
                 }
                 String tierTxt = OclCloud.itemTierLabel(it.id());
                 if (!tierTxt.isEmpty()) {
-                    String tt = tr.trimToWidth(tierTxt, CARD_W - TIER_STRIP - 6);
+                    String tt = ellipsize(tr, tierTxt, CARD_W - TIER_STRIP - 6);
                     ctx.drawText(tr, tt, cx + TIER_STRIP + (CARD_W - TIER_STRIP - tr.getWidth(tt)) / 2, cy + 3,
                             locked ? 0xFF8A8A94 : tierColor(tier), false);
                 }
@@ -138,28 +152,45 @@ public final class CosmeticsPage extends MenuModel.Page {
                 ctx.fill(selLeft, cy + CARD_H - 1, cx + CARD_W, cy + CARD_H, Theme.ACCENT);
                 ctx.fill(cx + CARD_W - 1, cy, cx + CARD_W, cy + CARD_H, Theme.ACCENT);
             }
-            hits.add(new Hit(cx, cy, CARD_W, CARD_H, () -> {
-                String id = it == null ? "" : it.id();
-                if (it != null && !sel && !OclCloud.isUsable(id)) {
-                    note = OclCloud.itemPremiumOnly(id)
-                            ? "Нужен " + OclCloud.itemTierLabel(id)
-                            : OclCloud.lockHint(id);
-                    return;
-                }
-                note = "";
-                if (tab == 0) Cosmetics.setCape(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
-            }));
+            int hy0 = Math.max(cy, gy), hy1 = Math.min(cy + CARD_H, y + h);
+            if (hy1 > hy0) {
+                hits.add(new Hit(cx, hy0, CARD_W, hy1 - hy0, () -> {
+                    String id = it == null ? "" : it.id();
+                    if (it != null && !sel && !OclCloud.isUsable(id)) {
+                        note = OclCloud.itemPremiumOnly(id)
+                                ? "Нужен " + OclCloud.itemTierLabel(id)
+                                : OclCloud.lockHint(id);
+                        return;
+                    }
+                    note = "";
+                    if (tab == 0) Cosmetics.setCape(sel ? "" : id); else Cosmetics.setShield(sel ? "" : id);
+                }));
+            }
+        }
+        if (gh > 0) ctx.disableScissor();
+        if (maxScroll > 0) {
+            int trackX = x + w - 3, trackY = gy, trackH = gh;
+            int thumbH = Math.max(14, (int) (trackH * (double) gh / contentH));
+            int thumbY = trackY + (int) ((trackH - thumbH) * scroll.fraction());
+            ctx.fill(trackX, trackY, trackX + 2, trackY + trackH, 0x22FFFFFF);
+            ctx.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, 0x66FFFFFF);
         }
         if (!hoverHint.isEmpty()) {
             Render2D.tooltip(ctx, tr, hoverHint, mx, my, screenW);
         }
     }
 
+    @Override
+    public boolean scrolled(double amount) {
+        scroll.scrollBy(-amount * 28);
+        return true;
+    }
+
     private void equippedRow(DrawContext ctx, TextRenderer tr, int x, int y, int w, String label, Cosmetics.Item it, int mx, int my, Runnable remove) {
         Render2D.round(ctx, x, y, w, 16, MenuBackground.panel(Theme.CARD_HI));
         String v = it == null ? "—" : it.title();
         ctx.drawText(tr, label + ": ", x + 5, y + 4, Theme.TEXT_DIM, false);
-        ctx.drawText(tr, tr.trimToWidth(v, w - 50 - tr.getWidth(label + ": ") + 20), x + 5 + tr.getWidth(label + ": "), y + 4, it == null ? Theme.TEXT_DIM : Theme.TEXT, false);
+        ctx.drawText(tr, ellipsize(tr, v, w - 50 - tr.getWidth(label + ": ") + 20), x + 5 + tr.getWidth(label + ": "), y + 4, it == null ? Theme.TEXT_DIM : Theme.TEXT, false);
         if (it != null) {
             boolean hov = mx >= x + w - 14 && mx < x + w && my >= y && my < y + 16;
             ctx.drawText(tr, "×", x + w - 10, y + 4, hov ? 0xFFFF6B6B : Theme.TEXT_DIM, false);
@@ -167,8 +198,17 @@ public final class CosmeticsPage extends MenuModel.Page {
         }
     }
 
+    private static String ellipsize(TextRenderer tr, String s, int maxW) {
+        if (s == null || s.isEmpty() || maxW <= 0) return "";
+        if (tr.getWidth(s) <= maxW) return s;
+        String dots = "…";
+        int dw = tr.getWidth(dots);
+        if (maxW <= dw) return tr.trimToWidth(dots, maxW);
+        return tr.trimToWidth(s, maxW - dw) + dots;
+    }
+
     private static void center(DrawContext ctx, TextRenderer tr, String s, int cardX, int y, int color) {
-        String t = tr.trimToWidth(s, CARD_W - 6);
+        String t = ellipsize(tr, s, CARD_W - 6);
         ctx.drawText(tr, t, cardX + (CARD_W - tr.getWidth(t)) / 2, y, color, false);
     }
 

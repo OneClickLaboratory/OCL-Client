@@ -1,5 +1,6 @@
 package dev.ocl.client.cosmetics;
 
+import dev.ocl.client.cloud.OclCloud;
 import dev.ocl.client.util.DataStore;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -115,9 +116,14 @@ public final class Cosmetics {
     public static String equippedBandanaId() { return st().bandana; }
     public static String equippedShieldId() { return st().shield; }
 
-    public static Item cape() { return find(CAPES, st().cape); }
-    public static Item bandana() { return find(BANDANAS, st().bandana); }
-    public static Item shield() { return find(SHIELDS, st().shield); }
+    /** Косметика на своём скине действует только при входе в OCL-аккаунт; без входа она снята. */
+    public static boolean activeInAccount() {
+        return OclCloud.loggedIn();
+    }
+
+    public static Item cape() { return activeInAccount() ? find(CAPES, st().cape) : null; }
+    public static Item bandana() { return activeInAccount() ? find(BANDANAS, st().bandana) : null; }
+    public static Item shield() { return activeInAccount() ? find(SHIELDS, st().shield) : null; }
 
     public static Item capeById(String id) { return find(CAPES, normalizeId("cape", id)); }
     public static Item bandanaById(String id) { return find(BANDANAS, normalizeId("bandana", id)); }

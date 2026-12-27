@@ -38,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -211,6 +212,8 @@ public final class OclCloud {
     private static ScheduledExecutorService exec;
     private static final AtomicBoolean catalogBusy = new AtomicBoolean();
     private static final AtomicBoolean meBusy = new AtomicBoolean();
+    private static final Object REFRESH_WAITERS_LOCK = new Object();
+    private static final List<java.util.function.Consumer<Boolean>> refreshWaiters = new CopyOnWriteArrayList<>();
     private static volatile boolean initialized;
 
     // главный поток
@@ -418,7 +421,14 @@ public final class OclCloud {
             s.installId = UUID.randomUUID().toString();
             saveState();
         }
-        if (!s.equippedCape.isEmpty() || !s.equippedBandana.isEmpty() || !s.equippedShield.isEmpty()) {
+        // Без входа в аккаунт косметика на своём скине снята (остатки локального выбора не применяем).
+        if (!loggedIn()) {
+            s.equippedCape = "";
+            s.equippedBandana = "";
+            s.equippedShield = "";
+            saveState();
+            Cosmetics.applyCloudEquipped("", "", "");
+        } else if (!s.equippedCape.isEmpty() || !s.equippedBandana.isEmpty() || !s.equippedShield.isEmpty()) {
             lastEquippedPayload = s.equippedCape + "|" + s.equippedBandana + "|" + s.equippedShield;
         }
         Cosmetics.setChangeListener(OclCloud::onLocalEquippedChanged);
@@ -849,6 +859,7 @@ public final class OclCloud {
         lastLinkRequestKey = "";
         rejectedLinkKey = "";
         linkedPushKey = "";
+        runMain(() -> Cosmetics.applyCloudEquipped("", "", ""));
         saveState();
         setStatus("Вы вышли из аккаунта");
         if (!old.isEmpty()) {
@@ -872,9 +883,14 @@ public final class OclCloud {
             s.premiumActive = false;
             s.premiumTier = 0;
             s.owned = new ArrayList<>();
+            s.equippedCape = "";
+            s.equippedBandana = "";
+            s.equippedShield = "";
         }
         lastEquippedPayload = null;
+        retryPayload = null;
         linkedPushKey = "";
+        runMain(() -> Cosmetics.applyCloudEquipped("", "", ""));
         saveState();
         setStatus("Сессия истекла — войдите снова через сайт OCL");
         toast("Сессия OCL истекла — войдите заново");
@@ -960,29 +976,53 @@ public final class OclCloud {
     }
 
     public static void refreshMeAsync(boolean applyEquipped) {
-        if (!loggedIn()) return;
+        refreshMeAsync(applyEquipped, null);
+    }
+
+    /** Запрашивает /api/me; onDone получает true при успехе и вызывается в главном потоке. */
+    public static void refreshMeAsync(boolean applyEquipped, java.util.function.Consumer<Boolean> onDone) {
+        if (!loggedIn()) {
+            if (onDone != null) runMain(() -> onDone.accept(false));
+            return;
+        }
+        if (onDone != null) {
+            synchronized (REFRESH_WAITERS_LOCK) { refreshWaiters.add(onDone); }
+        }
         if (!meBusy.compareAndSet(false, true)) return;
         exec().execute(() -> {
+            boolean ok = false;
             try {
                 Resp r = api("GET", "/api/me", null, true);
                 if (r.status == 401) {
                     handleUnauthorized();
-                    return;
-                }
-                if (r.status != 200) {
+                } else if (r.status != 200) {
                     setStatus(errorText(r));
-                    return;
+                } else {
+                    MeResponse me = GSON.fromJson(r.body, MeResponse.class);
+                    if (me == null) {
+                        setStatus("Некорректный ответ сервера");
+                    } else {
+                        applyMePayload(me, applyEquipped, true);
+                        ok = true;
+                    }
                 }
-                MeResponse me = GSON.fromJson(r.body, MeResponse.class);
-                if (me == null) {
-                    setStatus("Некорректный ответ сервера");
-                    return;
-                }
-                applyMePayload(me, applyEquipped, true);
             } catch (Throwable t) {
                 setStatus("Нет связи с облаком OCL");
             } finally {
-                meBusy.set(false);
+                List<java.util.function.Consumer<Boolean>> waiters;
+                synchronized (REFRESH_WAITERS_LOCK) {
+                    waiters = new ArrayList<>(refreshWaiters);
+                    refreshWaiters.clear();
+                    meBusy.set(false);
+                }
+                if (!waiters.isEmpty()) {
+                    final boolean success = ok;
+                    runMain(() -> {
+                        for (java.util.function.Consumer<Boolean> w : waiters) {
+                            try { w.accept(success); } catch (Throwable ignored) {}
+                        }
+                    });
+                }
             }
         });
     }
